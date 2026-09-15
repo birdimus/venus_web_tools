@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#121514" />
+  <meta name="theme-color" content="#100d09" />
   <link rel="icon" href="data:," />
   <title>Normal Map Generator</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
     :root {
-      --ink: #f4f5f1;
-      --muted: #aeb5ad;
-      --dim: #747c75;
-      --bg: #0e1110;
-      --panel: #171b19;
-      --panel-2: #1d221f;
-      --line: #343b36;
-      --accent: #72f5bd;
-      --accent-ink: #06120d;
-      --blue: #7da7ff;
-      --error: #ff907e;
+      --ink: #f5eee3;
+      --muted: #b8aa98;
+      --dim: #8b7b68;
+      --bg: #100d09;
+      --panel: #19140f;
+      --panel-2: #211a13;
+      --line: #3d3125;
+      --accent: #e8930c;
+      --accent-ink: #1a0f03;
+      --blue: #f0c65a;
+      --error: #ff8a70;
       --radius: 14px;
     }
     * { box-sizing: border-box; }
@@ -105,7 +105,7 @@
       cursor: pointer;
     }
     .ai-button:disabled { border-color: #3d4540; color: #737b75; cursor: not-allowed; }
-    .ai-button:not(:disabled):active { background: rgba(114,245,189,.08); }
+    .ai-button:not(:disabled):active { background: rgba(232, 147, 12, .10); }
     .drop {
       position: relative;
       min-height: 142px;
@@ -232,7 +232,7 @@
       border: 2px solid #fff;
       border-radius: 50%;
       background: var(--accent);
-      box-shadow: 0 0 0 4px rgba(114,245,189,.18);
+      box-shadow: 0 0 0 4px rgba(232, 147, 12, .20);
       transform: translate(-50%, -50%);
       pointer-events: none;
       display: none;
@@ -349,111 +349,496 @@
       .statusbar { align-items: flex-start; }
       .statusbar span:last-child { text-align: right; }
     }
+    /* Suite workbench ------------------------------------------------------ */
+    :root {
+      --bg: #100d09;
+      --panel: #19140f;
+      --panel-2: #211a13;
+      --line: #3d3125;
+      --line-strong: #5b4934;
+      --accent: #e8930c;
+      --radius: 10px;
+    }
+    body { background: #0b0e0d; }
+    .suitebar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 8px clamp(14px, 2.5vw, 34px);
+      border-bottom: 1px solid var(--line);
+      background: rgba(11, 14, 13, .97);
+    }
+    .suite-wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      color: var(--ink);
+      text-decoration: none;
+      flex: none;
+    }
+    .suite-wordmark span {
+      font-family: "Azeret Mono", monospace;
+      font-size: 19px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: -.05em;
+    }
+    .suite-wordmark small {
+      color: var(--accent);
+      font-family: "Azeret Mono", monospace;
+      font-size: 9px;
+      letter-spacing: .16em;
+    }
+    .tool-switcher {
+      position: relative;
+      width: min(330px, 100%);
+      min-width: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .tool-switcher > span {
+      color: var(--dim);
+      font-family: "Azeret Mono", monospace;
+      font-size: 9px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .tool-switcher select {
+      min-width: 0;
+      width: 100%;
+      height: 42px;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      appearance: none;
+      color: var(--ink);
+      background: transparent;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tool-switcher:focus-within { border-color: var(--accent); }
+    .tool-switcher svg { color: var(--muted); pointer-events: none; }
+    .shell {
+      width: min(1700px, 100%);
+      margin: 0 auto;
+      padding: 12px clamp(10px, 1.5vw, 24px) calc(30px + env(safe-area-inset-bottom));
+    }
+    .workbench {
+      display: grid;
+      grid-template-columns: 304px minmax(420px, 1.55fr) minmax(320px, .82fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .toolrail {
+      position: sticky;
+      top: 74px;
+      max-height: calc(100vh - 86px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+    .rail-section { padding: 14px; border-bottom: 1px solid var(--line); }
+    .rail-section:last-child { border-bottom: 0; }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .section-heading > span, .pane-index {
+      color: var(--accent);
+      font-family: "Azeret Mono", monospace;
+      font-size: 9px;
+    }
+    .section-heading h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .uploads { grid-template-columns: 1fr; gap: 8px; margin: 0; }
+    .drop {
+      min-height: 86px;
+      grid-template-columns: 48px minmax(0, 1fr);
+      gap: 11px;
+      padding: 11px;
+      border-radius: 8px;
+      background: #101311;
+    }
+    .drop-art { width: 48px; height: 48px; border-radius: 6px; }
+    .drop-copy strong { font-size: 13px; }
+    .drop-copy small { margin-top: 3px; padding: 0 0 27px; font-size: 11px; }
+    .drop input { right: 9px; bottom: 8px; width: 92px; height: 28px; }
+    .drop input::file-selector-button { width: 92px; height: 28px; border-radius: 5px; font-size: 11px; }
+    .ai-depth { display: block; margin: 10px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
+    .ai-depth p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .ai-progress { margin-top: 8px; }
+    .ai-button { width: 100%; min-width: 0; min-height: 42px; margin-top: 8px; border-radius: 7px; font-size: 13px; }
+    .controls { padding: 14px; }
+    .controls .section-heading { margin-bottom: 13px; }
+    .control-group { padding: 12px 0 2px; border-top: 1px solid var(--line); }
+    .control-group:first-of-type { padding-top: 0; border-top: 0; }
+    .control-group h3 { margin: 0 0 10px; color: var(--muted); font-family: "Azeret Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+    .group-note { margin: -4px 0 10px; color: var(--dim); font-size: 10px; line-height: 1.35; }
+    .compact-group, .last-group { padding-bottom: 0; }
+    .control { margin-bottom: 13px; }
+    .control-head { margin-bottom: 3px; }
+    .control-head label, .toggle-row strong { font-size: 13px; }
+    .control-note { display: none; }
+    .toggle-row { padding: 11px 0; }
+    .toggle-row small { font-size: 11px; }
+    .convention-row { display: block; }
+    .seg { margin-top: 8px; }
+    .seg button { min-height: 38px; padding: 0 7px; font-size: 11px; }
+    .exports { padding-top: 13px; }
+    .action { min-height: 46px; margin-top: 0; border-radius: 7px; font-size: 13px; }
+    .action.secondary { margin-top: 7px; }
+    .export-note { margin: 8px 0 0; text-align: left; font-size: 10px; }
+    .normal-column, .preview-column { min-width: 0; overflow: hidden; }
+    .preview-top { min-height: 48px; padding: 6px 10px 6px 13px; }
+    .pane-title > div { display: flex; align-items: center; gap: 9px; }
+    .pane-title strong { font-size: 13px; }
+    .pane-title .hint { font-family: "Azeret Mono", monospace; font-size: 9px; letter-spacing: .08em; }
+    .preview-toolbar { justify-content: flex-start; }
+    .mode-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .mode-tabs button { min-height: 36px; min-width: 0; padding: 0 7px; font-size: 12px; }
+    .stage {
+      min-height: 0;
+      max-height: none;
+      aspect-ratio: var(--stage-ratio, 1 / 1);
+      background-color: #0e1110;
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+    #preview { display: block; width: 100%; height: 100%; }
+    .normal-stage .output-canvas {
+      position: absolute;
+      inset: 0;
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+    }
+    .normal-stage .output-canvas.is-active { display: block; }
+    .normal-stage:not(.ready) .output-canvas { opacity: 0; }
+    .normal-stage.ready .empty { display: none; }
+    .output-toolbar { align-items: center; }
+    .output-tabs { flex: 1; width: auto; }
+    .output-toolbar .hint { margin-left: 8px; }
+    .statusbar { min-height: 42px; padding: 8px 12px; font-size: 10px; }
+    .preview-footer {
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .drag-icon {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      color: var(--accent);
+      font-size: 12px;
+    }
+    .empty { background: rgba(14, 17, 16, .76); }
+    .empty strong { font-size: 15px; }
+    .empty span { font-size: 12px; }
+    @media (max-width: 1180px) {
+      .workbench { grid-template-columns: 286px minmax(360px, 1.25fr) minmax(280px, .8fr); }
+    }
+    @media (max-width: 940px) {
+      .workbench { grid-template-columns: minmax(0, 1fr) minmax(280px, .72fr); }
+      .toolrail { position: static; max-height: none; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .rail-section { border-bottom: 0; border-right: 1px solid var(--line); }
+      .rail-section:last-child { border-right: 0; }
+    }
+    @media (max-width: 700px) {
+      .suitebar { position: relative; gap: 12px; padding: 8px 10px; }
+      .suite-wordmark small { display: none; }
+      .tool-switcher { flex: 1; width: auto; }
+      .shell { padding-top: 8px; }
+      .workbench { grid-template-columns: 1fr; gap: 8px; }
+      .toolrail { grid-column: auto; display: block; }
+      .rail-section { border-right: 0; border-bottom: 1px solid var(--line); }
+      .normal-column, .preview-column { width: 100%; }
+      .hint { display: inline; }
+    }
+    @media (max-width: 420px) {
+      .suite-wordmark span { font-size: 17px; }
+      .tool-switcher { gap: 7px; padding: 0 9px; }
+      .tool-switcher > span { display: none; }
+      .tool-switcher select { font-size: 13px; }
+      .preview-top { min-height: 46px; }
+    }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+    /* Warm sepia tool palette --------------------------------------------- */
+    :root {
+      --ink: #f5eee3;
+      --muted: #b8aa98;
+      --dim: #8b7b68;
+      --bg: #100d09;
+      --panel: #19140f;
+      --panel-2: #211a13;
+      --line: #3d3125;
+      --line-strong: #5b4934;
+      --accent: #e8930c;
+      --accent-ink: #1a0f03;
+      --highlight: #f0c65a;
+      --blue: #f0c65a;
+      --error: #ff8a70;
+      --track: #4a3c2c;
+    }
+    html, body { background: var(--bg); }
+    .suitebar { background: rgba(16, 13, 9, .97); }
+    .drop { border-color: #66533d; background: #15110d; }
+    .drop:hover, .drop:focus-visible, .drop.drag { border-color: var(--accent); background: #21180e; }
+    .drop input::file-selector-button { border-color: #67533b; color: var(--ink); background: #2a2117; }
+    .drop-art {
+      background:
+        linear-gradient(45deg, #30261b 25%, transparent 25%, transparent 75%, #30261b 75%),
+        linear-gradient(45deg, #30261b 25%, #211a13 25%, #211a13 75%, #30261b 75%);
+    }
+    .ai-button:disabled { border-color: #4b3c2b; color: #817360; }
+    .ai-button:not(:disabled):active { background: rgba(232, 147, 12, .10); }
+    .stage {
+      background-color: #120f0b;
+      background-image:
+        linear-gradient(45deg, #1b1610 25%, transparent 25%, transparent 75%, #1b1610 75%),
+        linear-gradient(45deg, #1b1610 25%, transparent 25%, transparent 75%, #1b1610 75%);
+    }
+    .light-dot { border-color: var(--highlight); box-shadow: 0 0 0 4px rgba(232, 147, 12, .20); }
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: linear-gradient(to right, var(--accent) 0 var(--range-fill, 0%), var(--track) var(--range-fill, 0%) 100%);
+    }
+    input[type="range"]::-moz-range-track { background: var(--track); }
+    input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+    input[type="range"]::-webkit-slider-thumb { border-color: var(--panel); }
+    input[type="range"]::-moz-range-thumb { border-color: var(--panel); }
+    .switch input { background: #44382a; }
+    .switch span::after { background: #eee3d4; }
+    .switch input:focus-visible + span { outline-color: var(--accent); }
+    .seg { background: #130f0b; }
+    .action:disabled { background: #352b20; color: #827360; }
+    .action.secondary { border-color: #66533d; color: var(--ink); background: #2a2117; }
+    .action.secondary:disabled { border-color: #403327; color: #817360; background: #211a13; }
+    .empty { background: rgba(18, 15, 11, .78); }
+    button:focus-visible, input[type="file"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </style>
 </head>
 <body>
-  <main class="shell">
-    <section class="intro" aria-labelledby="headline">
-      <h1 id="headline">Turn height into light.</h1>
-      <p>Build a tangent-space normal map from a depth image, inspect it under a movable light, and export every source pixel.</p>
-    </section>
+  <header class="suitebar">
+    <a class="suite-wordmark" href="#workspace" aria-label="Nyx Graphics tools">
+      <span>NYX</span><small>GRAPHICS</small>
+    </a>
+    <label class="tool-switcher">
+      <span>Tool</span>
+      <select aria-label="Tool switcher">
+        <option selected>Normal Map Generator</option>
+        <option disabled>More tools coming soon</option>
+      </select>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </label>
+  </header>
 
-    <div class="workspace">
-      <section class="left">
-        <div class="uploads" aria-label="Image inputs">
-          <label class="drop" id="depthDrop">
-            <input id="depthInput" type="file" accept="image/*" aria-label="Choose depth image" />
-            <span class="drop-art" aria-hidden="true">
-              <img id="depthThumb" alt="" />
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 14v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </span>
-            <span class="drop-copy">
-              <strong>Depth image <span style="color:var(--dim);font-weight:400">optional</span></strong>
-              <small id="depthFile">Choose a height map or generate one below</small>
-            </span>
-          </label>
-          <label class="drop" id="textureDrop">
-            <input id="textureInput" type="file" accept="image/*" aria-label="Choose texture image" />
-            <span class="drop-art" aria-hidden="true">
-              <img id="textureThumb" alt="" />
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 5h14v14H5zM5 15l4-4 3 3 2-2 5 5M15.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </span>
-            <span class="drop-copy">
-              <strong>Texture / source <span class="req">AI input</span></strong>
-              <small id="textureFile">Used for preview or AI depth generation</small>
-            </span>
-          </label>
-        </div>
-
-        <section class="panel ai-depth" aria-label="AI depth generation">
-          <div>
-            <strong>Generate depth from the texture</strong>
-            <p>Depth Anything V2 Small runs locally as a phone-friendly fallback. Depth Anything 3 is newer, but its current models are too large for a reliable browser workflow. First use downloads the model; your image is not uploaded.</p>
-            <div class="ai-progress" id="aiStatus" aria-live="polite">ADD A TEXTURE TO ENABLE</div>
+  <main class="shell" id="workspace">
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Height and normal map controls">
+        <section class="rail-section" aria-labelledby="sourceHeading">
+          <div class="section-heading"><span>01</span><h2 id="sourceHeading">Height source</h2></div>
+          <div class="uploads" aria-label="Image inputs">
+            <label class="drop" id="depthDrop">
+              <input id="depthInput" type="file" accept="image/*" aria-label="Choose depth image" />
+              <span class="drop-art" aria-hidden="true">
+                <img id="depthThumb" alt="" />
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 14v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="drop-copy">
+                <strong>Depth image</strong>
+                <small id="depthFile">Choose height map</small>
+              </span>
+            </label>
+            <label class="drop" id="textureDrop">
+              <input id="textureInput" type="file" accept="image/*" aria-label="Choose texture image" />
+              <span class="drop-art" aria-hidden="true">
+                <img id="textureThumb" alt="" />
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 5h14v14H5zM5 15l4-4 3 3 2-2 5 5M15.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="drop-copy">
+                <strong>Texture / source</strong>
+                <small id="textureFile">Preview or AI input</small>
+              </span>
+            </label>
           </div>
-          <button class="ai-button" id="generateDepth" type="button" disabled>Generate AI depth</button>
+          <div class="ai-depth" aria-label="AI depth generation">
+            <p>Depth Anything V2 Small runs on-device. First use downloads the model.</p>
+            <div class="ai-progress" id="aiStatus" aria-live="polite">ADD A TEXTURE TO ENABLE</div>
+            <button class="ai-button" id="generateDepth" type="button" disabled>Generate AI depth</button>
+          </div>
         </section>
 
-        <section class="panel preview-panel" aria-label="Preview">
-          <div class="preview-top">
-            <div class="mode-tabs" role="group" aria-label="Preview mode">
-              <button type="button" data-mode="0" aria-pressed="true">Lit</button>
-              <button type="button" data-mode="1" aria-pressed="false">Normals</button>
-              <button type="button" data-mode="2" aria-pressed="false">Depth</button>
-              <button type="button" data-mode="3" aria-pressed="false">Texture</button>
+        <section class="rail-section controls" aria-labelledby="adjustHeading">
+          <div class="section-heading"><span>02</span><h2 id="adjustHeading">Adjust</h2></div>
+
+          <div class="control-group">
+            <h3>Levels</h3>
+            <div class="control">
+              <div class="control-head"><label for="blackPoint">Black point</label><span class="value" id="blackPointValue">0%</span></div>
+              <input id="blackPoint" type="range" min="0" max="99" step="1" value="0" aria-label="Height black point" />
             </div>
-            <span class="hint">Drag the light</span>
+            <div class="control">
+              <div class="control-head"><label for="whitePoint">White point</label><span class="value" id="whitePointValue">100%</span></div>
+              <input id="whitePoint" type="range" min="1" max="100" step="1" value="100" aria-label="Height white point" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="gamma">Gamma</label><span class="value" id="gammaValue">1.00</span></div>
+              <input id="gamma" type="range" min="0.25" max="4" step="0.05" value="1" aria-label="Height gamma" />
+            </div>
           </div>
-          <div class="stage lit" id="stage">
-            <canvas id="preview" aria-label="WebGL material preview"></canvas>
-            <div class="empty" id="emptyState">
-              <div>
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="m4 16 4.5-5 3 3 2.2-2.5L20 18M7.5 8.5h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/></svg>
-                <strong>Add a depth image</strong>
-                <span>White is high, black is low. The preview will appear here.</span>
+
+          <div class="control-group">
+            <h3>Detail bands</h3>
+            <p class="group-note">Scale-separated height detail. 1.00× preserves the source.</p>
+            <div class="control">
+              <div class="control-head"><label for="detailFine">Fine</label><span class="value" id="detailFineValue">1.00×</span></div>
+              <input id="detailFine" type="range" min="0" max="3" step="0.05" value="1" aria-label="Fine detail intensity" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="detailMedium">Medium</label><span class="value" id="detailMediumValue">1.00×</span></div>
+              <input id="detailMedium" type="range" min="0" max="3" step="0.05" value="1" aria-label="Medium detail intensity" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="detailLarge">Large</label><span class="value" id="detailLargeValue">1.00×</span></div>
+              <input id="detailLarge" type="range" min="0" max="3" step="0.05" value="1" aria-label="Large detail intensity" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="detailVeryLarge">Very large</label><span class="value" id="detailVeryLargeValue">1.00×</span></div>
+              <input id="detailVeryLarge" type="range" min="0" max="3" step="0.05" value="1" aria-label="Very large detail intensity" />
+            </div>
+          </div>
+
+          <div class="control-group">
+            <h3>Sharpen</h3>
+            <div class="control">
+              <div class="control-head"><label for="sharpen">Amount</label><span class="value" id="sharpenValue">0.00×</span></div>
+              <input id="sharpen" type="range" min="0" max="2" step="0.05" value="0" aria-label="Unsharp mask amount" />
+            </div>
+          </div>
+
+          <div class="control-group compact-group">
+            <h3>Finish</h3>
+            <div class="control">
+              <div class="control-head"><label for="smooth">Smoothing</label><span class="value" id="smoothValue">1</span></div>
+              <input id="smooth" type="range" min="0" max="8" step="1" value="1" aria-label="Smoothing passes" />
+            </div>
+            <div class="toggle-row">
+              <div><strong>Invert height</strong><small>Dark pixels become high.</small></div>
+              <label class="switch"><input id="invert" type="checkbox" aria-label="Invert height" /><span></span></label>
+            </div>
+          </div>
+        </section>
+
+        <section class="rail-section controls exports" aria-labelledby="outputHeading">
+          <div class="section-heading"><span>03</span><h2 id="outputHeading">Output</h2></div>
+          <div class="control-group">
+            <h3>Normal map</h3>
+            <div class="control">
+              <div class="control-head"><label for="strength">Strength</label><span class="value" id="strengthValue">2.0×</span></div>
+              <input id="strength" type="range" min="0.1" max="8" step="0.1" value="2" aria-label="Normal strength" />
+            </div>
+            <div class="toggle-row convention-row">
+              <div><strong>Y convention</strong><small>Choose the target renderer.</small></div>
+              <div class="seg" role="group" aria-label="Normal Y convention">
+                <button type="button" data-convention="gl" aria-pressed="true">OpenGL +Y</button>
+                <button type="button" data-convention="dx" aria-pressed="false">DirectX −Y</button>
               </div>
             </div>
-            <div class="light-dot" id="lightDot" aria-hidden="true"></div>
+            <button class="action" id="download" type="button" disabled>Download normal PNG</button>
           </div>
-          <div class="statusbar">
-            <span id="status">WAITING FOR DEPTH</span>
-            <span id="dimensions">—</span>
+          <div class="control-group">
+            <h3>Height map</h3>
+            <button class="action secondary" id="downloadDepth" type="button" disabled>Download 16-bit depth</button>
           </div>
+          <div class="control-group last-group">
+            <h3>AO / cavity</h3>
+            <div class="control">
+              <div class="control-head"><label for="aoIntensity">Intensity</label><span class="value" id="aoIntensityValue">1.00×</span></div>
+              <input id="aoIntensity" type="range" min="0" max="4" step="0.05" value="1" aria-label="Ambient occlusion and cavity intensity" />
+            </div>
+            <button class="action secondary" id="downloadAO" type="button" disabled>Download AO PNG</button>
+          </div>
+          <p class="export-note" id="exportNote">Exports preserve the source image resolution.</p>
         </section>
+      </aside>
+
+      <section class="normal-column panel preview-panel" aria-label="Height pipeline output">
+        <div class="preview-top output-toolbar">
+          <div class="mode-tabs output-tabs" role="group" aria-label="Output view">
+            <button type="button" data-output-view="height" aria-pressed="false">Height</button>
+            <button type="button" data-output-view="normal" aria-pressed="true">Normals</button>
+            <button type="button" data-output-view="ao" aria-pressed="false">AO</button>
+          </div>
+          <span class="hint">FULL RESOLUTION</span>
+        </div>
+        <div class="stage normal-stage" id="normalStage" data-output-view="normal">
+          <canvas id="heightCanvas" class="output-canvas" aria-label="Adjusted height map"></canvas>
+          <canvas id="normalCanvas" class="output-canvas is-active" aria-label="Generated tangent-space normal map"></canvas>
+          <canvas id="aoCanvas" class="output-canvas" aria-label="Generated ambient occlusion and cavity map"></canvas>
+          <div class="empty" id="normalEmpty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M4 18 10 6l3.2 7L16 9l4 9H4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              <strong>Pipeline output</strong>
+              <span>Add a depth image or generate one from a texture.</span>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <span id="status">WAITING FOR DEPTH</span>
+          <span id="dimensions">—</span>
+        </div>
       </section>
 
-      <aside class="right panel controls" aria-label="Normal map controls">
-        <h2>Surface controls</h2>
-        <div class="control">
-          <div class="control-head"><label for="strength">Normal strength</label><span class="value" id="strengthValue">2.0×</span></div>
-          <input id="strength" type="range" min="0.1" max="8" step="0.1" value="2" aria-label="Normal strength" />
-          <p class="control-note">Scales the Sobel slope before normalization.</p>
+      <aside class="preview-column panel preview-panel" aria-label="Lit material preview">
+        <div class="preview-top pane-title">
+          <div><span class="pane-index">B</span><strong>Lit preview</strong></div>
+          <span class="hint">DRAG LIGHT</span>
         </div>
-        <div class="control">
-          <div class="control-head"><label for="smooth">Smoothing passes</label><span class="value" id="smoothValue">1</span></div>
-          <input id="smooth" type="range" min="0" max="8" step="1" value="1" aria-label="Smoothing passes" />
-          <p class="control-note">Repeated 3-tap Gaussian blur on the depth field.</p>
-        </div>
-        <div class="toggle-row">
-          <div><strong>Invert depth</strong><small>Treat dark pixels as high.</small></div>
-          <label class="switch"><input id="invert" type="checkbox" aria-label="Invert depth" /><span></span></label>
-        </div>
-        <div class="toggle-row" style="display:block">
-          <div><strong>Normal Y convention</strong><small>OpenGL stores +Y in green; DirectX stores −Y.</small></div>
-          <div class="seg" role="group" aria-label="Normal Y convention">
-            <button type="button" data-convention="gl" aria-pressed="true">OpenGL +Y</button>
-            <button type="button" data-convention="dx" aria-pressed="false">DirectX −Y</button>
+        <div class="stage lit" id="stage">
+          <canvas id="preview" aria-label="WebGL material preview"></canvas>
+          <div class="empty" id="emptyState">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="m4 16 4.5-5 3 3 2.2-2.5L20 18M7.5 8.5h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/></svg>
+              <strong>Material preview</strong>
+              <span>The lit surface appears with your generated normals.</span>
+            </div>
           </div>
+          <div class="light-dot" id="lightDot" aria-hidden="true"></div>
         </div>
-        <button class="action" id="download" type="button" disabled>Download normal map PNG</button>
-        <button class="action secondary" id="downloadDepth" type="button" disabled>Download 16-bit depth PNG</button>
-        <p class="export-note" id="exportNote">Normal maps export at the depth image’s original resolution.</p>
+        <div class="preview-footer">
+          <span class="drag-icon" aria-hidden="true">↗</span>
+          <span>Drag on the preview to move the light</span>
+        </div>
       </aside>
     </div>
   </main>
-
-  <canvas id="normalCanvas" hidden></canvas>
 
   <script>
   (() => {
@@ -461,20 +846,33 @@
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => [...document.querySelectorAll(s)];
     const state = {
-      width: 0, height: 0, luma: null, depth16: null, textureBitmap: null,
-      convention: 'gl', mode: 0, token: 0, ready: false,
-      lightX: .44, lightY: .44, normalName: 'normal-map', depthName: 'ai-depth-16bit',
+      width: 0, height: 0, luma: null, depth16: null, processedHeight: null, textureBitmap: null,
+      convention: 'gl', mode: 0, outputView: 'normal', token: 0, ready: false,
+      lightX: .44, lightY: .44, normalName: 'normal-map', depthName: 'height-16bit', aoName: 'ao-cavity',
       aiModel: null, aiProcessor: null, aiRawImage: null, aiBackend: ''
     };
 
     const depthInput = $('#depthInput'), textureInput = $('#textureInput');
     const depthDrop = $('#depthDrop'), textureDrop = $('#textureDrop');
-    const normalCanvas = $('#normalCanvas');
+    const normalCanvas = $('#normalCanvas'), heightCanvas = $('#heightCanvas'), aoCanvas = $('#aoCanvas');
     const statusEl = $('#status'), dimensionsEl = $('#dimensions');
-    const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth');
+    const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth'), downloadAOBtn = $('#downloadAO');
     const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus'), emptyState = $('#emptyState');
-    const stage = $('#stage'), lightDot = $('#lightDot');
+    const stage = $('#stage'), normalStage = $('#normalStage'), normalEmpty = $('#normalEmpty'), lightDot = $('#lightDot');
     const strength = $('#strength'), smooth = $('#smooth'), invert = $('#invert');
+    const blackPoint = $('#blackPoint'), whitePoint = $('#whitePoint'), gamma = $('#gamma');
+    const detailFine = $('#detailFine'), detailMedium = $('#detailMedium'), detailLarge = $('#detailLarge'), detailVeryLarge = $('#detailVeryLarge');
+    const sharpen = $('#sharpen'), aoIntensity = $('#aoIntensity');
+
+    function syncRangeFill(input) {
+      const min = Number(input.min || 0), max = Number(input.max || 100), value = Number(input.value);
+      const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+      input.style.setProperty('--range-fill', `${Math.max(0, Math.min(100, percent))}%`);
+    }
+    $$('input[type="range"]').forEach(input => {
+      syncRangeFill(input);
+      input.addEventListener('input', () => syncRangeFill(input));
+    });
 
     function setStatus(text, busy = false, error = false) {
       statusEl.textContent = text;
@@ -518,17 +916,21 @@
         }
         if (bitmap.close) bitmap.close();
         readCanvas.width = readCanvas.height = 1;
-        state.width = w; state.height = h; state.luma = luma; state.depth16 = null; state.ready = false;
-        downloadDepthBtn.disabled = true;
-        state.normalName = (file.name.replace(/\.[^.]+$/, '') || 'normal-map') + '-normal';
+        state.width = w; state.height = h; state.luma = luma; state.depth16 = null; state.processedHeight = null; state.ready = false;
+        downloadDepthBtn.disabled = true; downloadAOBtn.disabled = true;
+        const base = file.name.replace(/\.[^.]+$/, '') || 'height-map';
+        state.normalName = base + '-normal';
+        state.depthName = base + '-height-16bit';
+        state.aoName = base + '-ao-cavity';
         depthDrop.classList.add('has-file');
         $('#depthFile').textContent = file.name;
         $('#depthFile').className = 'filename';
         thumbFromFile(file, $('#depthThumb'));
         dimensionsEl.textContent = `${w} × ${h} PX`;
         stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
-        emptyState.hidden = true;
-        stage.classList.add('ready');
+        normalStage.style.setProperty('--stage-ratio', `${w} / ${h}`);
+        emptyState.hidden = true; normalEmpty.hidden = true;
+        stage.classList.add('ready'); normalStage.classList.add('ready');
         await generate();
       } catch (err) {
         setStatus(err.message || 'IMAGE READ FAILED', false, true);
@@ -546,7 +948,8 @@
         thumbFromFile(file, $('#textureThumb'));
         const base = file.name.replace(/\.[^.]+$/, '') || 'image';
         state.normalName = base + '-normal';
-        state.depthName = base + '-depth-16bit';
+        state.depthName = base + '-height-16bit';
+        state.aoName = base + '-ao-cavity';
         generateDepthBtn.disabled = false;
         aiStatus.textContent = state.aiModel ? `MODEL READY · ${state.aiBackend.toUpperCase()}` : 'READY TO GENERATE';
         updateTexturePreview();
@@ -623,6 +1026,7 @@
       if (!state.textureBitmap) return;
       generateDepthBtn.disabled = true;
       downloadDepthBtn.disabled = true;
+      downloadAOBtn.disabled = true;
       state.ready = false;
       setStatus('AI DEPTH', true);
       try {
@@ -661,14 +1065,15 @@
           }
           if ((y & 127) === 127) await new Promise(r => setTimeout(r, 0));
         }
-        state.width = w; state.height = h; state.depth16 = depth16; state.luma = luma;
+        state.width = w; state.height = h; state.depth16 = depth16; state.luma = luma; state.processedHeight = null;
         depthDrop.classList.add('has-file');
         $('#depthFile').textContent = 'AI depth · 16-bit'; $('#depthFile').className = 'filename';
         setGeneratedDepthThumb(luma, w, h);
         dimensionsEl.textContent = `${w} × ${h} PX`;
         stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
-        emptyState.hidden = true; stage.classList.add('ready');
-        downloadDepthBtn.disabled = false;
+        normalStage.style.setProperty('--stage-ratio', `${w} / ${h}`);
+        emptyState.hidden = true; normalEmpty.hidden = true;
+        stage.classList.add('ready'); normalStage.classList.add('ready');
         await generate();
         aiStatus.textContent = `DEPTH READY · 16-BIT · ${state.aiBackend.toUpperCase()}`;
       } catch (err) {
@@ -712,30 +1117,125 @@
       }
     }
 
-    let debounce = 0;
-    function scheduleGenerate() {
-      clearTimeout(debounce);
-      debounce = setTimeout(generate, 90);
+    function boxBlurFloatInto(src, w, h, radius, tmp, out) {
+      const size = radius * 2 + 1;
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        let sum = 0;
+        for (let k = -radius; k <= radius; k++) sum += src[row + Math.max(0, Math.min(w - 1, k))];
+        for (let x = 0; x < w; x++) {
+          tmp[row + x] = sum / size;
+          sum += src[row + Math.min(w - 1, x + radius + 1)] - src[row + Math.max(0, x - radius)];
+        }
+      }
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let k = -radius; k <= radius; k++) sum += tmp[Math.max(0, Math.min(h - 1, k)) * w + x];
+        for (let y = 0; y < h; y++) {
+          out[y * w + x] = sum / size;
+          sum += tmp[Math.min(h - 1, y + radius + 1) * w + x] - tmp[Math.max(0, y - radius) * w + x];
+        }
+      }
     }
+
+    function asFloat(src) {
+      if (src instanceof Float32Array) return src;
+      const out = new Float32Array(src.length);
+      for (let i = 0; i < src.length; i++) out[i] = src[i];
+      return out;
+    }
+
+    function quantizeHeight(src) {
+      if (src instanceof Uint8Array) return new Uint8Array(src);
+      const out = new Uint8Array(src.length);
+      for (let i = 0; i < src.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(src[i])));
+      return out;
+    }
+
+    async function buildHeightPipeline(myToken, w, h) {
+      let work = new Uint8Array(state.luma);
+      const black = +blackPoint.value / 100, white = +whitePoint.value / 100, g = +gamma.value;
+      if (black !== 0 || white !== 1 || g !== 1) {
+        const f = new Float32Array(work.length), span = Math.max(1e-5, white - black), invGamma = 1 / g;
+        for (let i = 0; i < work.length; i++) {
+          const n = Math.max(0, Math.min(1, (work[i] / 255 - black) / span));
+          f[i] = Math.pow(n, invGamma) * 255;
+        }
+        work = f;
+      }
+      if (myToken !== state.token) return null;
+
+      const gains = [+detailFine.value, +detailMedium.value, +detailLarge.value, +detailVeryLarge.value];
+      if (gains.some(v => Math.abs(v - 1) > 1e-6)) {
+        let previous = asFloat(work);
+        const shaped = new Float32Array(previous);
+        const scratch = new Float32Array(previous.length);
+        let next = new Float32Array(previous.length);
+        const radii = [1, 2, 4, 8];
+        for (let band = 0; band < 4; band++) {
+          boxBlurFloatInto(previous, w, h, radii[band], scratch, next);
+          const delta = gains[band] - 1;
+          if (delta !== 0) for (let i = 0; i < shaped.length; i++) shaped[i] += (previous[i] - next[i]) * delta;
+          const reusable = previous; previous = next; next = reusable;
+          if (myToken !== state.token) return null;
+          await new Promise(r => setTimeout(r, 0));
+        }
+        work = shaped;
+      }
+      if (myToken !== state.token) return null;
+
+      const sharp = +sharpen.value;
+      if (sharp > 0) {
+        const base = asFloat(work), scratch = new Float32Array(base.length), soft = new Float32Array(base.length);
+        boxBlurFloatInto(base, w, h, 1, scratch, soft);
+        for (let i = 0; i < base.length; i++) base[i] += (base[i] - soft[i]) * sharp;
+        work = base;
+      }
+
+      const src = quantizeHeight(work), tmp = new Uint8Array(work.length);
+      const passes = +smooth.value;
+      for (let p = 0; p < passes; p++) {
+        blurPass(src, tmp, w, h);
+        if (myToken !== state.token) return null;
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (invert.checked) for (let i = 0; i < src.length; i++) src[i] = 255 - src[i];
+      return src;
+    }
+
+    function grayscaleImage(values, w, h) {
+      const out = new ImageData(w, h), d = out.data;
+      for (let i = 0, p = 0; i < values.length; i++, p += 4) {
+        const v = values[i]; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255;
+      }
+      return out;
+    }
+
+    function buildCavityAO(src, w, h, intensity) {
+      const scratch = new Float32Array(src.length), surround = new Float32Array(src.length);
+      boxBlurFloatInto(src, w, h, 8, scratch, surround);
+      const ao = new Uint8Array(src.length);
+      for (let i = 0; i < src.length; i++) {
+        const cavity = Math.max(0, (surround[i] - src[i]) / 255);
+        ao[i] = Math.round(255 * (1 - Math.min(1, cavity * intensity * 6)));
+      }
+      return ao;
+    }
+
+    function scheduleGenerate() { generate(); }
 
     async function generate() {
       if (!state.luma) return;
       const myToken = ++state.token;
       const w = state.width, h = state.height;
       setStatus('GENERATING', true);
-      downloadBtn.disabled = true;
+      downloadBtn.disabled = true; downloadDepthBtn.disabled = true; downloadAOBtn.disabled = true;
       await new Promise(r => requestAnimationFrame(r));
-      const src = new Uint8Array(state.luma);
-      const tmp = new Uint8Array(src.length);
-      const passes = +smooth.value;
-      for (let p = 0; p < passes; p++) {
-        blurPass(src, tmp, w, h);
-        if (myToken !== state.token) return;
-        await new Promise(r => setTimeout(r, 0));
-      }
-      const out = new ImageData(w, h), d = out.data;
+      const src = await buildHeightPipeline(myToken, w, h);
+      if (!src || myToken !== state.token) return;
+
+      const normalOut = new ImageData(w, h), d = normalOut.data;
       const s = +strength.value;
-      const inv = invert.checked ? -1 : 1;
       const ySign = state.convention === 'gl' ? 1 : -1;
       const at = (x, y) => src[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)];
       for (let y = 0; y < h; y++) {
@@ -745,8 +1245,8 @@
           const bl = at(x-1,y+1), bc = at(x,y+1), br = at(x+1,y+1);
           const gx = ((tr + (mr << 1) + br) - (tl + (ml << 1) + bl)) / 1020;
           const gy = ((bl + (bc << 1) + br) - (tl + (tc << 1) + tr)) / 1020;
-          let nx = -gx * s * inv;
-          let ny = gy * s * inv * ySign;
+          let nx = -gx * s;
+          let ny = gy * s * ySign;
           const iz = 1 / Math.sqrt(nx*nx + ny*ny + 1);
           nx *= iz; ny *= iz;
           const i = (y*w+x)*4;
@@ -761,19 +1261,46 @@
         }
       }
       if (myToken !== state.token) return;
-      normalCanvas.width = w; normalCanvas.height = h;
-      normalCanvas.getContext('2d').putImageData(out, 0, 0);
+
+      const ao = buildCavityAO(src, w, h, +aoIntensity.value);
+      if (myToken !== state.token) return;
+      state.processedHeight = src;
+      normalCanvas.width = heightCanvas.width = aoCanvas.width = w;
+      normalCanvas.height = heightCanvas.height = aoCanvas.height = h;
+      normalCanvas.getContext('2d').putImageData(normalOut, 0, 0);
+      heightCanvas.getContext('2d').putImageData(grayscaleImage(src, w, h), 0, 0);
+      aoCanvas.getContext('2d').putImageData(grayscaleImage(ao, w, h), 0, 0);
       updateGeneratedPreviews(src);
       state.ready = true;
       setStatus('READY');
-      downloadBtn.disabled = false;
-      $('#exportNote').textContent = state.depth16
-        ? `Normal + true 16-bit grayscale depth · ${w} × ${h} · ${state.convention === 'gl' ? 'OpenGL +Y' : 'DirectX −Y'}`
-        : `Normal PNG · ${w} × ${h} · ${state.convention === 'gl' ? 'OpenGL +Y' : 'DirectX −Y'}`;
+      downloadBtn.disabled = false; downloadDepthBtn.disabled = false; downloadAOBtn.disabled = false;
+      $('#exportNote').textContent = `${w} × ${h} · ${state.convention === 'gl' ? 'OpenGL +Y' : 'DirectX −Y'} · full-resolution Sobel`;
     }
 
-    strength.addEventListener('input', () => { $('#strengthValue').textContent = (+strength.value).toFixed(1) + '×'; scheduleGenerate(); });
-    smooth.addEventListener('input', () => { $('#smoothValue').textContent = smooth.value; scheduleGenerate(); });
+    function bindRange(input, valueEl, format) {
+      input.addEventListener('input', () => { $(valueEl).textContent = format(+input.value); scheduleGenerate(); });
+    }
+    bindRange(strength, '#strengthValue', v => v.toFixed(1) + '×');
+    bindRange(smooth, '#smoothValue', v => String(v));
+    blackPoint.addEventListener('input', () => {
+      if (+blackPoint.value >= +whitePoint.value) { whitePoint.value = Math.min(100, +blackPoint.value + 1); syncRangeFill(whitePoint); }
+      $('#blackPointValue').textContent = (+blackPoint.value).toFixed(0) + '%';
+      $('#whitePointValue').textContent = (+whitePoint.value).toFixed(0) + '%';
+      scheduleGenerate();
+    });
+    whitePoint.addEventListener('input', () => {
+      if (+whitePoint.value <= +blackPoint.value) { blackPoint.value = Math.max(0, +whitePoint.value - 1); syncRangeFill(blackPoint); }
+      $('#blackPointValue').textContent = (+blackPoint.value).toFixed(0) + '%';
+      $('#whitePointValue').textContent = (+whitePoint.value).toFixed(0) + '%';
+      scheduleGenerate();
+    });
+    bindRange(gamma, '#gammaValue', v => v.toFixed(2));
+    bindRange(detailFine, '#detailFineValue', v => v.toFixed(2) + '×');
+    bindRange(detailMedium, '#detailMediumValue', v => v.toFixed(2) + '×');
+    bindRange(detailLarge, '#detailLargeValue', v => v.toFixed(2) + '×');
+    bindRange(detailVeryLarge, '#detailVeryLargeValue', v => v.toFixed(2) + '×');
+    bindRange(sharpen, '#sharpenValue', v => v.toFixed(2) + '×');
+    bindRange(aoIntensity, '#aoIntensityValue', v => v.toFixed(2) + '×');
     invert.addEventListener('change', scheduleGenerate);
 
     $$('[data-convention]').forEach(btn => btn.addEventListener('click', () => {
@@ -781,11 +1308,11 @@
       $$('[data-convention]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
       scheduleGenerate();
     }));
-    $$('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
-      state.mode = +btn.dataset.mode;
-      $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      stage.classList.toggle('lit', state.mode === 0);
-      render();
+    $$('[data-output-view]').forEach(btn => btn.addEventListener('click', () => {
+      state.outputView = btn.dataset.outputView;
+      $$('[data-output-view]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      $$('.output-canvas').forEach(c => c.classList.toggle('is-active', c.id === `${state.outputView}Canvas`));
+      normalStage.dataset.outputView = state.outputView;
     }));
 
     function downloadBlob(blob, name) {
@@ -871,14 +1398,24 @@
     }
 
     downloadDepthBtn.addEventListener('click', async () => {
-      if (!state.depth16) return;
+      if (!state.processedHeight) return;
       downloadDepthBtn.disabled = true; setStatus('ENCODING 16-BIT PNG', true);
       try {
-        const blob = await encodeGray16PNG(state.width, state.height, state.depth16, invert.checked);
+        const values = new Uint16Array(state.processedHeight.length);
+        for (let i = 0; i < values.length; i++) values[i] = state.processedHeight[i] * 257;
+        const blob = await encodeGray16PNG(state.width, state.height, values, false);
         downloadBlob(blob, `${state.depthName}.png`); setStatus('READY');
       } catch (err) {
         console.error(err); setStatus('16-BIT EXPORT FAILED', false, true);
-      } finally { downloadDepthBtn.disabled = !state.depth16; }
+      } finally { downloadDepthBtn.disabled = !state.processedHeight; }
+    });
+
+    downloadAOBtn.addEventListener('click', () => {
+      if (!state.ready) return;
+      aoCanvas.toBlob(blob => {
+        if (!blob) { setStatus('AO EXPORT FAILED', false, true); return; }
+        downloadBlob(blob, `${state.aoName}.png`);
+      }, 'image/png');
     });
 
     // WebGL preview ---------------------------------------------------------
@@ -932,7 +1469,7 @@
       const [pw,ph]=previewSize(state.width,state.height);
       const n=document.createElement('canvas'); n.width=pw;n.height=ph; n.getContext('2d').drawImage(normalCanvas,0,0,pw,ph); uploadCanvas(texNormal,0,n);
       const dc=document.createElement('canvas'); dc.width=pw;dc.height=ph; const di=dc.getContext('2d').createImageData(pw,ph);
-      for(let y=0;y<ph;y++) for(let x=0;x<pw;x++) { const sx=Math.min(state.width-1,Math.floor(x*state.width/pw)), sy=Math.min(state.height-1,Math.floor(y*state.height/ph)); let v=src[sy*state.width+sx]; if(invert.checked)v=255-v; const i=(y*pw+x)*4; di.data[i]=di.data[i+1]=di.data[i+2]=v;di.data[i+3]=255; }
+      for(let y=0;y<ph;y++) for(let x=0;x<pw;x++) { const sx=Math.min(state.width-1,Math.floor(x*state.width/pw)), sy=Math.min(state.height-1,Math.floor(y*state.height/ph)); const v=src[sy*state.width+sx]; const i=(y*pw+x)*4; di.data[i]=di.data[i+1]=di.data[i+2]=v;di.data[i+3]=255; }
       dc.getContext('2d').putImageData(di,0,0); uploadCanvas(texDepth,1,dc); updateTexturePreview(); render();
     }
     function updateTexturePreview() {
