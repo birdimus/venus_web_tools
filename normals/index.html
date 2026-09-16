@@ -1483,30 +1483,6 @@
       }
     }
 
-    // Edge-aware lowpass: He, Sun & Tang's guided filter with the image as its own
-    // guide. Per window of the given radius it fits out = a*src + b with
-    // a = var / (var + eps): flat or low-amplitude regions get a box blur (a -> 0),
-    // regions whose variance exceeds eps pass through nearly unchanged (a -> 1).
-    // O(N) regardless of radius: four box blurs per call.
-    function guidedLowpassInto(src, w, h, radius, eps, scratch, out) {
-      const n = src.length;
-      const { tmp, mean, sq, corr } = scratch;
-      boxBlurFloatInto(src, w, h, radius, tmp, mean);
-      for (let i = 0; i < n; i++) sq[i] = src[i] * src[i];
-      boxBlurFloatInto(sq, w, h, radius, tmp, corr);
-      // Reuse sq as the per-window slope a and corr as the intercept b.
-      for (let i = 0; i < n; i++) {
-        const m = mean[i];
-        const variance = corr[i] - m * m;
-        const a = variance > 0 ? variance / (variance + eps) : 0;
-        sq[i] = a;
-        corr[i] = m - a * m;
-      }
-      boxBlurFloatInto(sq, w, h, radius, tmp, mean);   // mean of a
-      boxBlurFloatInto(corr, w, h, radius, tmp, out);  // mean of b
-      for (let i = 0; i < n; i++) out[i] = mean[i] * src[i] + out[i];
-    }
-
     function gaussianKernel1D(sigma) {
       const s = Math.max(1e-4, Number(sigma) || 0);
       const radius = Math.max(1, Math.ceil(3 * s));
@@ -1596,10 +1572,6 @@
     }
 
     const EQ_LOG_MAX = Math.log(101);
-    // Edge threshold for the EQ's guided pyramid, as a fraction of the 0..255 height
-    // range. Variation below it is detail (band gains apply); variation above it is
-    // structure (kept out of the bands, so gains cannot halo it).
-    const EQ_EDGE_PROTECT = 0.06;
     const EQ_BAND_NAMES = ['finest', 'fine', 'medium', 'coarse', 'low'];
     function gainToEQPosition(gain) {
       const sign = Math.sign(gain);
@@ -1689,18 +1661,8 @@
       } else {
         base = asFloat(src);
         blurs = new Array(radii.length);
-        // Cascaded edge-aware pyramid: each level filters the previous one with the
-        // guided filter, so structure above EQ_EDGE_PROTECT never enters a band and
-        // band gains cannot ring around it. The bands still telescope exactly to base.
-        const eps = (EQ_EDGE_PROTECT * 255) ** 2;
-        const scratch = {
-          tmp: new Float32Array(src.length), mean: new Float32Array(src.length),
-          sq: new Float32Array(src.length), corr: new Float32Array(src.length)
-        };
         for (let i = 0; i < radii.length; i++) {
-          const level = new Float32Array(src.length);
-          guidedLowpassInto(i === 0 ? base : blurs[i - 1], w, h, radii[i], eps, scratch, level);
-          blurs[i] = level;
+          blurs[i] = gaussianLowpass(base, w, h, radii[i]);
           if (myToken !== state.token) return null;
           if (i < radii.length - 1) await new Promise(r => setTimeout(r, 0));
         }
@@ -1729,6 +1691,25 @@
       if (myToken !== state.token) return null;
       state.bandEnergy = energy.map(sum => Math.sqrt(sum / Math.max(1, src.length)));
       drawFrequencyEQ();
+      // Store per-band images for individual-Sobel normal computation.
+      // bands[b][i] corresponds to the height contribution of band b.
+      if (!equalGain) {
+        const bandImgs = [];
+        for (let b = 0; b < 5; b++) {
+          const img = new Float32Array(src.length);
+          for (let i = 0; i < src.length; i++) {
+            img[i] = b === 0 ? base[i] - blurs[0][i]
+              : b < 4 ? blurs[b - 1][i] - blurs[b][i]
+              : blurs[3][i];
+          }
+          bandImgs.push(img);
+        }
+        state.eqBandImgs = bandImgs;
+        state.eqGains = gains.slice();
+        state.eqPower = overallPower;
+      } else {
+        state.eqBandImgs = null;
+      }
       return weighted;
     }
 
@@ -2014,13 +1995,35 @@
       const normalFloat = new Float32Array(w * h * 3);
       const ySign = state.convention === 'gl' ? 1 : -1;
       const at = (x, y) => src[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)];
+      // Individual Sobel per EQ band: blend gradients before normalize.
+      // Mathematically equivalent to Sobel(sum) by linearity, but differences
+      // are taken on unamplified band values, avoiding catastrophic cancellation
+      // when a band has large gain (e.g. 41.4x on near-zero residuals).
+      const useBandSobel = !!(state.eqBandImgs && state.eqBandImgs.length === 5);
+      const bandAt = useBandSobel ? state.eqBandImgs.map(band =>
+        (x, y) => band[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)]
+      ) : null;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          const tl = at(x-1,y-1), tc = at(x,y-1), tr = at(x+1,y-1);
-          const ml = at(x-1,y),                         mr = at(x+1,y);
-          const bl = at(x-1,y+1), bc = at(x,y+1), br = at(x+1,y+1);
-          const gx = ((tr + mr * 2 + br) - (tl + ml * 2 + bl)) / 1020;
-          const gy = ((bl + bc * 2 + br) - (tl + tc * 2 + tr)) / 1020;
+          let gx, gy;
+          if (useBandSobel) {
+            gx = 0; gy = 0;
+            for (let b = 0; b < 5; b++) {
+              const bat = bandAt[b], g = state.eqGains[b];
+              const tl = bat(x-1,y-1), tc = bat(x,y-1), tr = bat(x+1,y-1);
+              const ml = bat(x-1,y),                         mr = bat(x+1,y);
+              const bl = bat(x-1,y+1), bc = bat(x,y+1), br = bat(x+1,y+1);
+              gx += (((tr + mr * 2 + br) - (tl + ml * 2 + bl)) / 1020) * g;
+              gy += (((bl + bc * 2 + br) - (tl + tc * 2 + tr)) / 1020) * g;
+            }
+            gx *= state.eqPower; gy *= state.eqPower;
+          } else {
+            const tl = at(x-1,y-1), tc = at(x,y-1), tr = at(x+1,y-1);
+            const ml = at(x-1,y),                         mr = at(x+1,y);
+            const bl = at(x-1,y+1), bc = at(x,y+1), br = at(x+1,y+1);
+            gx = ((tr + mr * 2 + br) - (tl + ml * 2 + bl)) / 1020;
+            gy = ((bl + bc * 2 + br) - (tl + tc * 2 + tr)) / 1020;
+          }
           let nx = -gx;
           let ny = gy * ySign;
           const iz = 1 / Math.sqrt(nx*nx + ny*ny + 1);
