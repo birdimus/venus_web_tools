@@ -611,6 +611,7 @@
       flex: none;
     }
     .ad-copy {
+      position: relative;
       min-width: 0;
       flex: 1;
       display: grid;
@@ -658,12 +659,17 @@
       text-transform: uppercase;
     }
     .ad-disclosure {
-      width: 100%;
-      max-width: 728px;
-      margin: 5px auto 0;
-      color: var(--dim);
-      font-size: 10px;
-      line-height: 1.35;
+      position: absolute;
+      left: 8px;
+      right: 11px;
+      bottom: 5px;
+      z-index: 2;
+      justify-self: stretch;
+      color: #b8aa98;
+      font-size: 6px;
+      line-height: 1;
+      text-align: right;
+      white-space: nowrap;
     }
     .ad-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 760px) {
@@ -680,7 +686,16 @@
       .ad-tagline { display: none; }
       .ad-cta { font-size: 8.5px; line-height: 1.1; }
       .ad-label { top: 5px; right: 7px; font-size: 6px; }
-      .ad-disclosure { max-width: 320px; margin-top: 4px; font-size: 9px; }
+      .ad-disclosure {
+        left: 7px;
+        right: 7px;
+        bottom: 3px;
+        max-width: none;
+        font-size: 4.5px;
+        line-height: 1.05;
+        letter-spacing: -.01em;
+        white-space: normal;
+      }
     }
     @media (max-width: 1180px) {
       .workbench { grid-template-columns: 286px minmax(360px, 1.25fr) minmax(280px, .8fr); }
@@ -763,6 +778,68 @@
     .action.secondary:disabled { border-color: #403327; color: #817360; background: #211a13; }
     .empty { background: rgba(18, 15, 11, .78); }
     button:focus-visible, input[type="file"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* Compact control rail: roughly 40% less vertical footprint. */
+    .workbench { grid-template-columns: 244px minmax(400px, 1.62fr) minmax(292px, .78fr); gap: 10px; }
+    .rail-section, .controls { padding: 9px 10px; }
+    .section-heading { gap: 7px; margin-bottom: 8px; }
+    .section-heading h2 { font-size: 12px; }
+    .uploads { gap: 6px; }
+    .depth-source { min-width: 0; }
+    .drop { min-height: 64px; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 7px; }
+    .drop-art { width: 38px; height: 38px; }
+    .drop-copy strong { font-size: 11.5px; }
+    .drop-copy small { margin-top: 1px; padding-bottom: 22px; font-size: 9.5px; }
+    .drop input { right: 6px; bottom: 5px; width: 76px; height: 24px; }
+    .drop input::file-selector-button { width: 76px; height: 24px; font-size: 9px; }
+    .ai-depth {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 7px;
+      margin: 5px 0 0;
+      padding: 0;
+      border: 0;
+    }
+    .ai-button { width: auto; min-height: 32px; margin: 0; padding: 0 9px; font-size: 10px; }
+    .ai-progress { margin: 0; min-height: 0; font-size: 7.5px; line-height: 1.15; text-align: right; }
+    .control-group { padding: 7px 0 1px; }
+    .control-group h3 { margin-bottom: 6px; font-size: 8.5px; }
+    .group-note { margin: -2px 0 6px; font-size: 8.5px; }
+    #frequencyEQ { height: 126px; border-radius: 6px; }
+    .eq-caption { margin-top: 4px; font-size: 7.5px; }
+    .control { margin-bottom: 7px; }
+    .control-head { margin-bottom: 1px; }
+    .control-head label, .toggle-row strong { font-size: 11px; }
+    .value { font-size: 9.5px; }
+    input[type="range"] { height: 24px; }
+    input[type="range"]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px; }
+    input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; }
+    .toggle-row { gap: 8px; padding: 7px 0; }
+    .toggle-row small { margin-top: 1px; font-size: 9px; }
+    .switch, .switch input { width: 44px; height: 26px; }
+    .switch input { border-radius: 13px; }
+    .switch span { border-radius: 13px; }
+    .switch span::after { width: 18px; height: 18px; }
+    .switch input:checked + span::after { transform: translateX(18px); }
+    .seg { margin-top: 5px; padding: 3px; }
+    .seg button { min-height: 32px; font-size: 9px; }
+    .exports { padding-top: 9px; }
+    .action { min-height: 38px; font-size: 11px; }
+    .action.secondary { margin-top: 5px; }
+    .export-note { margin-top: 5px; font-size: 8.5px; }
+
+    @media (max-width: 1180px) {
+      .workbench { grid-template-columns: 232px minmax(350px, 1.35fr) minmax(270px, .76fr); }
+    }
+    @media (max-width: 940px) {
+      .workbench { grid-template-columns: minmax(0, 1fr) minmax(270px, .72fr); }
+    }
+    @media (max-width: 700px) {
+      .workbench { grid-template-columns: 1fr; }
+      .toolrail { display: grid; grid-template-columns: 1fr; }
+      .rail-section { padding: 9px 10px; }
+    }
   </style>
 </head>
 <body>
@@ -788,10 +865,10 @@
         <span class="ad-name ad-name-short">Moccamaster</span>
         <span class="ad-tagline">The brewer on my counter.</span>
         <span class="ad-cta">View on Amazon</span>
+        <span class="ad-disclosure">As an Amazon Associate I earn from qualifying purchases.</span>
       </span>
       <span class="ad-label">Advertisement</span>
     </a>
-    <p class="ad-disclosure">As an Amazon Associate I earn from qualifying purchases.</p>
   </div>
 
   <main class="shell" id="workspace">
@@ -800,6 +877,7 @@
         <section class="rail-section" aria-labelledby="sourceHeading">
           <div class="section-heading"><span>01</span><h2 id="sourceHeading">Height source</h2></div>
           <div class="uploads" aria-label="Image inputs">
+            <div class="depth-source">
             <label class="drop" id="depthDrop">
               <input id="depthInput" type="file" accept="image/*" aria-label="Choose depth image" />
               <span class="drop-art" aria-hidden="true">
@@ -811,6 +889,11 @@
                 <small id="depthFile">Choose height map</small>
               </span>
             </label>
+              <div class="ai-depth" aria-label="AI depth generation">
+                <button class="ai-button" id="generateDepth" type="button" disabled>Generate depth</button>
+                <span class="ai-progress" id="aiStatus" aria-live="polite">TEXTURE REQUIRED</span>
+              </div>
+            </div>
             <label class="drop" id="textureDrop">
               <input id="textureInput" type="file" accept="image/*" aria-label="Choose texture image" />
               <span class="drop-art" aria-hidden="true">
@@ -823,15 +906,27 @@
               </span>
             </label>
           </div>
-          <div class="ai-depth" aria-label="AI depth generation">
-            <p>Depth Anything V2 Small runs on-device. First use downloads the model.</p>
-            <div class="ai-progress" id="aiStatus" aria-live="polite">ADD A TEXTURE TO ENABLE</div>
-            <button class="ai-button" id="generateDepth" type="button" disabled>Generate AI depth</button>
-          </div>
         </section>
 
         <section class="rail-section controls" aria-labelledby="adjustHeading">
           <div class="section-heading"><span>02</span><h2 id="adjustHeading">Adjust</h2></div>
+
+          <div class="control-group">
+            <h3>5-band detail EQ</h3>
+            <p class="group-note">Drag a band above or below center. Double-tap to reset.</p>
+            <div class="frequency-eq">
+              <canvas id="frequencyEQ" height="126" tabindex="0" role="application" aria-roledescription="five-band equalizer" aria-label="Five-band height detail equalizer with adaptive feature-size bands. Gain ranges logarithmically from negative one hundred through zero to positive one hundred. Use left and right arrows to select a band, up and down arrows to change gain, and Enter to reset."></canvas>
+              <div class="eq-caption" aria-hidden="true"><span>FINE</span><span>FEATURE SIZE · PX</span><span>BROAD</span></div>
+            </div>
+          </div>
+
+          <div class="control-group compact-group">
+            <h3>Power</h3>
+            <div class="control">
+              <div class="control-head"><label for="power">Overall height</label><span class="value" id="powerValue">×1.0</span></div>
+              <input id="power" type="range" min="0" max="100" step="0.01" value="15.02" aria-label="Overall height power from zero to one hundred, logarithmic" />
+            </div>
+          </div>
 
           <div class="control-group">
             <h3>Levels</h3>
@@ -846,19 +941,6 @@
             <div class="control">
               <div class="control-head"><label for="gamma">Gamma</label><span class="value" id="gammaValue">1.00</span></div>
               <input id="gamma" type="range" min="0.25" max="4" step="0.05" value="1" aria-label="Height gamma" />
-            </div>
-          </div>
-
-          <div class="control-group">
-            <h3>5-band detail EQ</h3>
-            <p class="group-note">Drag above or below center to add or subtract a band. Double-tap a node to reset it to ×2.0.</p>
-            <div class="frequency-eq">
-              <canvas id="frequencyEQ" height="210" tabindex="0" role="application" aria-roledescription="five-band equalizer" aria-label="Five-band height detail equalizer with adaptive feature-size bands. Gain ranges logarithmically from negative one hundred through zero to positive one hundred. Use left and right arrows to select a band, up and down arrows to change gain, and Enter to reset."></canvas>
-              <div class="eq-caption" aria-hidden="true"><span>FINE DETAIL</span><span>FEATURE SIZE · PX</span><span>BROAD FORM</span></div>
-            </div>
-            <div class="control eq-power">
-              <div class="control-head"><label for="power">Power</label><span class="value" id="powerValue">×1.0</span></div>
-              <input id="power" type="range" min="0" max="100" step="0.01" value="15.02" aria-label="Overall height power from zero to one hundred, logarithmic" />
             </div>
           </div>
 
