@@ -492,6 +492,29 @@
     .control-group:first-of-type { padding-top: 0; border-top: 0; }
     .control-group h3 { margin: 0 0 10px; color: var(--muted); font-family: "Azeret Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
     .group-note { margin: -4px 0 10px; color: var(--dim); font-size: 10px; line-height: 1.35; }
+    .frequency-eq { position: relative; width: 100%; }
+    #frequencyEQ {
+      display: block;
+      width: 100%;
+      height: 210px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: #130f0b;
+      touch-action: none;
+      cursor: ns-resize;
+    }
+    #frequencyEQ:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .eq-caption {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 7px;
+      color: var(--dim);
+      font-family: "Azeret Mono", monospace;
+      font-size: 9px;
+      line-height: 1.35;
+    }
+    .eq-caption span:last-child { text-align: right; }
     .compact-group, .last-group { padding-bottom: 0; }
     .control { margin-bottom: 13px; }
     .control-head { margin-bottom: 3px; }
@@ -715,23 +738,11 @@
           </div>
 
           <div class="control-group">
-            <h3>Detail bands</h3>
-            <p class="group-note">Scale-separated height detail. 1.00× preserves the source.</p>
-            <div class="control">
-              <div class="control-head"><label for="detailFine">Fine</label><span class="value" id="detailFineValue">1.00×</span></div>
-              <input id="detailFine" type="range" min="0" max="3" step="0.05" value="1" aria-label="Fine detail intensity" />
-            </div>
-            <div class="control">
-              <div class="control-head"><label for="detailMedium">Medium</label><span class="value" id="detailMediumValue">1.00×</span></div>
-              <input id="detailMedium" type="range" min="0" max="3" step="0.05" value="1" aria-label="Medium detail intensity" />
-            </div>
-            <div class="control">
-              <div class="control-head"><label for="detailLarge">Large</label><span class="value" id="detailLargeValue">1.00×</span></div>
-              <input id="detailLarge" type="range" min="0" max="3" step="0.05" value="1" aria-label="Large detail intensity" />
-            </div>
-            <div class="control">
-              <div class="control-head"><label for="detailVeryLarge">Very large</label><span class="value" id="detailVeryLargeValue">1.00×</span></div>
-              <input id="detailVeryLarge" type="range" min="0" max="3" step="0.05" value="1" aria-label="Very large detail intensity" />
+            <h3>5-band detail EQ</h3>
+            <p class="group-note">Drag a band vertically. Double-tap a node to reset it to ×2.0.</p>
+            <div class="frequency-eq">
+              <canvas id="frequencyEQ" height="210" tabindex="0" role="application" aria-roledescription="five-band equalizer" aria-label="Five-band height detail equalizer. Feature size increases from 2 pixels to 16 pixels and above. Gain ranges logarithmically from zero to one hundred. Use left and right arrows to select a band, up and down arrows to change gain, and Enter to reset."></canvas>
+              <div class="eq-caption" aria-hidden="true"><span>FINE DETAIL</span><span>FEATURE SIZE · PX</span><span>BROAD FORM</span></div>
             </div>
           </div>
 
@@ -760,10 +771,6 @@
           <div class="section-heading"><span>03</span><h2 id="outputHeading">Output</h2></div>
           <div class="control-group">
             <h3>Normal map</h3>
-            <div class="control">
-              <div class="control-head"><label for="strength">Strength</label><span class="value" id="strengthValue">2.0×</span></div>
-              <input id="strength" type="range" min="0.1" max="8" step="0.1" value="2" aria-label="Normal strength" />
-            </div>
             <div class="toggle-row convention-row">
               <div><strong>Y convention</strong><small>Choose the target renderer.</small></div>
               <div class="seg" role="group" aria-label="Normal Y convention">
@@ -849,7 +856,8 @@
       width: 0, height: 0, luma: null, depth16: null, processedHeight: null, textureBitmap: null,
       convention: 'gl', mode: 0, outputView: 'normal', token: 0, ready: false,
       lightX: .44, lightY: .44, normalName: 'normal-map', depthName: 'height-16bit', aoName: 'ao-cavity',
-      aiModel: null, aiProcessor: null, aiRawImage: null, aiBackend: ''
+      aiModel: null, aiProcessor: null, aiRawImage: null, aiBackend: '',
+      eqGains: [2, 2, 2, 2, 2], bandEnergy: [0, 0, 0, 0, 0]
     };
 
     const depthInput = $('#depthInput'), textureInput = $('#textureInput');
@@ -859,15 +867,21 @@
     const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth'), downloadAOBtn = $('#downloadAO');
     const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus'), emptyState = $('#emptyState');
     const stage = $('#stage'), normalStage = $('#normalStage'), normalEmpty = $('#normalEmpty'), lightDot = $('#lightDot');
-    const strength = $('#strength'), smooth = $('#smooth'), invert = $('#invert');
+    const smooth = $('#smooth'), invert = $('#invert');
     const blackPoint = $('#blackPoint'), whitePoint = $('#whitePoint'), gamma = $('#gamma');
-    const detailFine = $('#detailFine'), detailMedium = $('#detailMedium'), detailLarge = $('#detailLarge'), detailVeryLarge = $('#detailVeryLarge');
+    const frequencyEQ = $('#frequencyEQ');
     const sharpen = $('#sharpen'), aoIntensity = $('#aoIntensity');
 
     function syncRangeFill(input) {
       const min = Number(input.min || 0), max = Number(input.max || 100), value = Number(input.value);
       const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
-      input.style.setProperty('--range-fill', `${Math.max(0, Math.min(100, percent))}%`);
+      const clamped = Math.max(0, Math.min(100, percent));
+      input.style.setProperty('--range-fill', `${clamped}%`);
+      const knob = input.closest('.knob');
+      if (knob) {
+        knob.style.setProperty('--knob-angle', `${-135 + clamped * 2.7}deg`);
+        knob.style.setProperty('--knob-progress', `${clamped * 2.7}deg`);
+      }
     }
     $$('input[type="range"]').forEach(input => {
       syncRangeFill(input);
@@ -1165,25 +1179,6 @@
       }
       if (myToken !== state.token) return null;
 
-      const gains = [+detailFine.value, +detailMedium.value, +detailLarge.value, +detailVeryLarge.value];
-      if (gains.some(v => Math.abs(v - 1) > 1e-6)) {
-        let previous = asFloat(work);
-        const shaped = new Float32Array(previous);
-        const scratch = new Float32Array(previous.length);
-        let next = new Float32Array(previous.length);
-        const radii = [1, 2, 4, 8];
-        for (let band = 0; band < 4; band++) {
-          boxBlurFloatInto(previous, w, h, radii[band], scratch, next);
-          const delta = gains[band] - 1;
-          if (delta !== 0) for (let i = 0; i < shaped.length; i++) shaped[i] += (previous[i] - next[i]) * delta;
-          const reusable = previous; previous = next; next = reusable;
-          if (myToken !== state.token) return null;
-          await new Promise(r => setTimeout(r, 0));
-        }
-        work = shaped;
-      }
-      if (myToken !== state.token) return null;
-
       const sharp = +sharpen.value;
       if (sharp > 0) {
         const base = asFloat(work), scratch = new Float32Array(base.length), soft = new Float32Array(base.length);
@@ -1201,6 +1196,251 @@
       }
       if (invert.checked) for (let i = 0; i < src.length; i++) src[i] = 255 - src[i];
       return src;
+    }
+
+    const EQ_LOG_MAX = Math.log(101);
+    const EQ_LABELS = ['2', '4', '8', '16', '16+'];
+    const EQ_BAND_NAMES = ['finest', 'fine', 'medium', 'coarse', 'low'];
+    function gainToEQPosition(gain) { return Math.log1p(Math.max(0, Math.min(100, gain))) / EQ_LOG_MAX; }
+    function eqPositionToGain(position) {
+      const gain = Math.expm1(EQ_LOG_MAX * Math.max(0, Math.min(1, position)));
+      return Math.abs(gain - 2) < .025 ? 2 : gain;
+    }
+
+    async function buildFrequencyHeight(src, w, h, myToken) {
+      const gains = state.eqGains;
+      const weighted = new Float32Array(src.length);
+      const base = asFloat(src);
+      const scratch = new Float32Array(src.length);
+      const blur2 = new Float32Array(src.length);
+      const blur4 = new Float32Array(src.length);
+      const blur8 = new Float32Array(src.length);
+      const blur16 = new Float32Array(src.length);
+
+      boxBlurFloatInto(base, w, h, 2, scratch, blur2);
+      if (myToken !== state.token) return null;
+      await new Promise(r => setTimeout(r, 0));
+      boxBlurFloatInto(base, w, h, 4, scratch, blur4);
+      if (myToken !== state.token) return null;
+      await new Promise(r => setTimeout(r, 0));
+      boxBlurFloatInto(base, w, h, 8, scratch, blur8);
+      if (myToken !== state.token) return null;
+      await new Promise(r => setTimeout(r, 0));
+      boxBlurFloatInto(base, w, h, 16, scratch, blur16);
+      if (myToken !== state.token) return null;
+
+      const energy = [0, 0, 0, 0, 0];
+      const equalGain = gains.every(gain => gain === gains[0]);
+      for (let i = 0; i < src.length; i++) {
+        const bands = [
+          base[i] - blur2[i],
+          blur2[i] - blur4[i],
+          blur4[i] - blur8[i],
+          blur8[i] - blur16[i],
+          blur16[i]
+        ];
+        for (let band = 0; band < 5; band++) energy[band] += bands[band] * bands[band];
+        if (equalGain) {
+          weighted[i] = base[i] * gains[0];
+        } else {
+          weighted[i] = bands[0] * gains[0] + bands[1] * gains[1] + bands[2] * gains[2] + bands[3] * gains[3] + bands[4] * gains[4];
+        }
+      }
+      if (myToken !== state.token) return null;
+      state.bandEnergy = energy.map(sum => Math.sqrt(sum / Math.max(1, src.length)));
+      drawFrequencyEQ();
+      return weighted;
+    }
+
+    const eqInteraction = { active: -1, lastTapBand: -1, lastTapTime: 0 };
+
+    function frequencyEQGeometry() {
+      const width = frequencyEQ.clientWidth || 260;
+      const height = frequencyEQ.clientHeight || 210;
+      const pad = { left: 32, right: 10, top: 16, bottom: 43 };
+      const plotWidth = Math.max(1, width - pad.left - pad.right);
+      const plotHeight = Math.max(1, height - pad.top - pad.bottom);
+      const points = state.eqGains.map((gain, index) => ({
+        x: pad.left + plotWidth * index / 4,
+        y: pad.top + (1 - gainToEQPosition(gain)) * plotHeight
+      }));
+      return { width, height, pad, plotWidth, plotHeight, points };
+    }
+
+    function drawFrequencyEQ() {
+      const rect = frequencyEQ.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+      const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+      if (frequencyEQ.width !== pixelWidth || frequencyEQ.height !== pixelHeight) {
+        frequencyEQ.width = pixelWidth;
+        frequencyEQ.height = pixelHeight;
+      }
+      const ctx = frequencyEQ.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const g = frequencyEQGeometry();
+      const bottom = g.pad.top + g.plotHeight;
+      ctx.clearRect(0, 0, g.width, g.height);
+      ctx.fillStyle = '#130f0b';
+      ctx.fillRect(0, 0, g.width, g.height);
+
+      ctx.font = '9px "Azeret Mono", monospace';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 1;
+      [0, 1, 10, 100].forEach(gain => {
+        const y = g.pad.top + (1 - gainToEQPosition(gain)) * g.plotHeight;
+        ctx.strokeStyle = gain === 0 ? '#5b4934' : '#33291f';
+        ctx.beginPath(); ctx.moveTo(g.pad.left, y + .5); ctx.lineTo(g.width - g.pad.right, y + .5); ctx.stroke();
+        ctx.fillStyle = '#8b7b68';
+        ctx.textAlign = 'right';
+        ctx.fillText(gain === 0 ? '0' : `×${gain}`, g.pad.left - 6, y);
+      });
+
+      const energyLogs = state.bandEnergy.map(value => Math.log1p(Math.max(0, value)));
+      const strongest = Math.max(1e-8, ...energyLogs);
+      for (let i = 0; i < 5; i++) {
+        const left = i === 0 ? g.pad.left : (g.points[i - 1].x + g.points[i].x) * .5;
+        const right = i === 4 ? g.width - g.pad.right : (g.points[i].x + g.points[i + 1].x) * .5;
+        const barHeight = g.plotHeight * energyLogs[i] / strongest;
+        ctx.fillStyle = i === eqInteraction.active ? 'rgba(232,147,12,.22)' : 'rgba(184,170,152,.12)';
+        ctx.fillRect(left + 2, bottom - barHeight, Math.max(1, right - left - 4), barHeight);
+      }
+
+      const referenceY = g.pad.top + (1 - gainToEQPosition(2)) * g.plotHeight;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(240,198,90,.65)';
+      ctx.beginPath(); ctx.moveTo(g.pad.left, referenceY + .5); ctx.lineTo(g.width - g.pad.right, referenceY + .5); ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = '#e8930c';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(g.points[0].x, g.points[0].y);
+      for (let i = 0; i < g.points.length - 1; i++) {
+        const p0 = g.points[Math.max(0, i - 1)], p1 = g.points[i];
+        const p2 = g.points[i + 1], p3 = g.points[Math.min(g.points.length - 1, i + 2)];
+        ctx.bezierCurveTo(
+          p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6,
+          p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6,
+          p2.x, p2.y
+        );
+      }
+      ctx.stroke();
+
+      g.points.forEach((point, index) => {
+        if (index === eqInteraction.active) {
+          ctx.fillStyle = 'rgba(232,147,12,.17)';
+          ctx.beginPath(); ctx.arc(point.x, point.y, 22, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#130f0b';
+        ctx.strokeStyle = index === eqInteraction.active ? '#f5eee3' : '#f0c65a';
+        ctx.lineWidth = index === eqInteraction.active ? 3 : 2;
+        ctx.beginPath(); ctx.arc(point.x, point.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f5eee3';
+        ctx.textAlign = 'center';
+        ctx.font = '9px "Azeret Mono", monospace';
+        ctx.fillText(`${EQ_LABELS[index]}px`, point.x, bottom + 12);
+        ctx.fillStyle = '#e8930c';
+        ctx.fillText(`×${state.eqGains[index].toFixed(1)}`, point.x, bottom + 27);
+      });
+
+      ctx.font = '9px "Azeret Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#b8aa98';
+      const active = eqInteraction.active;
+      ctx.fillText(active >= 0 ? `${EQ_BAND_NAMES[active].toUpperCase()} · ×${state.eqGains[active].toFixed(1)}` : 'RMS SPECTRUM', g.pad.left + 4, g.pad.top + 8);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#f0c65a';
+      ctx.fillText('REF ×2', g.width - g.pad.right - 4, referenceY - 8);
+      frequencyEQ.setAttribute('aria-label', `Five-band height detail equalizer. Gains ${state.eqGains.map((v, i) => `${EQ_BAND_NAMES[i]} ${v.toFixed(1)}`).join(', ')}.`);
+    }
+
+    function frequencyEQPoint(event) {
+      const rect = frequencyEQ.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }
+
+    function setEQBandFromY(index, y) {
+      const g = frequencyEQGeometry();
+      const position = 1 - (y - g.pad.top) / g.plotHeight;
+      state.eqGains[index] = eqPositionToGain(position);
+      drawFrequencyEQ();
+      scheduleGenerate();
+    }
+
+    frequencyEQ.addEventListener('pointerdown', event => {
+      const point = frequencyEQPoint(event), g = frequencyEQGeometry();
+      let band = -1, best = Infinity;
+      g.points.forEach((node, index) => {
+        const distance = Math.hypot(point.x - node.x, point.y - node.y);
+        if (distance <= 22 && distance < best) { best = distance; band = index; }
+      });
+      if (band < 0) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (eqInteraction.lastTapBand === band && now - eqInteraction.lastTapTime < 340) {
+        state.eqGains[band] = 2;
+        eqInteraction.active = band;
+        eqInteraction.lastTapBand = -1;
+        drawFrequencyEQ();
+        scheduleGenerate();
+        return;
+      }
+      eqInteraction.lastTapBand = band;
+      eqInteraction.lastTapTime = now;
+      eqInteraction.active = band;
+      frequencyEQ.setPointerCapture(event.pointerId);
+      drawFrequencyEQ();
+    });
+    frequencyEQ.addEventListener('pointermove', event => {
+      if (eqInteraction.active < 0 || !frequencyEQ.hasPointerCapture(event.pointerId)) return;
+      event.preventDefault();
+      setEQBandFromY(eqInteraction.active, frequencyEQPoint(event).y);
+    });
+    function releaseEQPointer(event) {
+      if (frequencyEQ.hasPointerCapture(event.pointerId)) frequencyEQ.releasePointerCapture(event.pointerId);
+      eqInteraction.active = -1;
+      drawFrequencyEQ();
+    }
+    frequencyEQ.addEventListener('pointerup', releaseEQPointer);
+    frequencyEQ.addEventListener('pointercancel', releaseEQPointer);
+    frequencyEQ.addEventListener('keydown', event => {
+      if (eqInteraction.active < 0) eqInteraction.active = 0;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        eqInteraction.active = Math.max(0, Math.min(4, eqInteraction.active + (event.key === 'ArrowRight' ? 1 : -1)));
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const position = gainToEQPosition(state.eqGains[eqInteraction.active]) + (event.key === 'ArrowUp' ? .015 : -.015);
+        state.eqGains[eqInteraction.active] = eqPositionToGain(position);
+        scheduleGenerate();
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        state.eqGains[eqInteraction.active] = 2;
+        scheduleGenerate();
+      } else return;
+      event.preventDefault();
+      drawFrequencyEQ();
+    });
+    frequencyEQ.addEventListener('blur', () => { eqInteraction.active = -1; drawFrequencyEQ(); });
+    new ResizeObserver(drawFrequencyEQ).observe(frequencyEQ);
+    drawFrequencyEQ();
+
+    function displayHeight(values) {
+      let min = Infinity, max = -Infinity;
+      for (let i = 0; i < values.length; i++) {
+        if (values[i] < min) min = values[i];
+        if (values[i] > max) max = values[i];
+      }
+      const out = new Uint8Array(values.length);
+      if (min >= 0 && max <= 255) {
+        for (let i = 0; i < values.length; i++) out[i] = Math.round(values[i]);
+      } else {
+        const scale = 255 / Math.max(1e-8, max - min);
+        for (let i = 0; i < values.length; i++) out[i] = Math.max(0, Math.min(255, Math.round((values[i] - min) * scale)));
+      }
+      return out;
     }
 
     function grayscaleImage(values, w, h) {
@@ -1231,11 +1471,13 @@
       setStatus('GENERATING', true);
       downloadBtn.disabled = true; downloadDepthBtn.disabled = true; downloadAOBtn.disabled = true;
       await new Promise(r => requestAnimationFrame(r));
-      const src = await buildHeightPipeline(myToken, w, h);
+      const baseHeight = await buildHeightPipeline(myToken, w, h);
+      if (!baseHeight || myToken !== state.token) return;
+      const src = await buildFrequencyHeight(baseHeight, w, h, myToken);
       if (!src || myToken !== state.token) return;
+      const visibleHeight = displayHeight(src);
 
       const normalOut = new ImageData(w, h), d = normalOut.data;
-      const s = +strength.value;
       const ySign = state.convention === 'gl' ? 1 : -1;
       const at = (x, y) => src[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)];
       for (let y = 0; y < h; y++) {
@@ -1243,10 +1485,10 @@
           const tl = at(x-1,y-1), tc = at(x,y-1), tr = at(x+1,y-1);
           const ml = at(x-1,y),                         mr = at(x+1,y);
           const bl = at(x-1,y+1), bc = at(x,y+1), br = at(x+1,y+1);
-          const gx = ((tr + (mr << 1) + br) - (tl + (ml << 1) + bl)) / 1020;
-          const gy = ((bl + (bc << 1) + br) - (tl + (tc << 1) + tr)) / 1020;
-          let nx = -gx * s;
-          let ny = gy * s * ySign;
+          const gx = ((tr + mr * 2 + br) - (tl + ml * 2 + bl)) / 1020;
+          const gy = ((bl + bc * 2 + br) - (tl + tc * 2 + tr)) / 1020;
+          let nx = -gx;
+          let ny = gy * ySign;
           const iz = 1 / Math.sqrt(nx*nx + ny*ny + 1);
           nx *= iz; ny *= iz;
           const i = (y*w+x)*4;
@@ -1264,13 +1506,13 @@
 
       const ao = buildCavityAO(src, w, h, +aoIntensity.value);
       if (myToken !== state.token) return;
-      state.processedHeight = src;
+      state.processedHeight = visibleHeight;
       normalCanvas.width = heightCanvas.width = aoCanvas.width = w;
       normalCanvas.height = heightCanvas.height = aoCanvas.height = h;
       normalCanvas.getContext('2d').putImageData(normalOut, 0, 0);
-      heightCanvas.getContext('2d').putImageData(grayscaleImage(src, w, h), 0, 0);
+      heightCanvas.getContext('2d').putImageData(grayscaleImage(visibleHeight, w, h), 0, 0);
       aoCanvas.getContext('2d').putImageData(grayscaleImage(ao, w, h), 0, 0);
-      updateGeneratedPreviews(src);
+      updateGeneratedPreviews(visibleHeight);
       state.ready = true;
       setStatus('READY');
       downloadBtn.disabled = false; downloadDepthBtn.disabled = false; downloadAOBtn.disabled = false;
@@ -1280,7 +1522,6 @@
     function bindRange(input, valueEl, format) {
       input.addEventListener('input', () => { $(valueEl).textContent = format(+input.value); scheduleGenerate(); });
     }
-    bindRange(strength, '#strengthValue', v => v.toFixed(1) + '×');
     bindRange(smooth, '#smoothValue', v => String(v));
     blackPoint.addEventListener('input', () => {
       if (+blackPoint.value >= +whitePoint.value) { whitePoint.value = Math.min(100, +blackPoint.value + 1); syncRangeFill(whitePoint); }
@@ -1295,10 +1536,6 @@
       scheduleGenerate();
     });
     bindRange(gamma, '#gammaValue', v => v.toFixed(2));
-    bindRange(detailFine, '#detailFineValue', v => v.toFixed(2) + '×');
-    bindRange(detailMedium, '#detailMediumValue', v => v.toFixed(2) + '×');
-    bindRange(detailLarge, '#detailLargeValue', v => v.toFixed(2) + '×');
-    bindRange(detailVeryLarge, '#detailVeryLargeValue', v => v.toFixed(2) + '×');
     bindRange(sharpen, '#sharpenValue', v => v.toFixed(2) + '×');
     bindRange(aoIntensity, '#aoIntensityValue', v => v.toFixed(2) + '×');
     invert.addEventListener('change', scheduleGenerate);
