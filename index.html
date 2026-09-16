@@ -1329,9 +1329,9 @@
     }
     function adaptiveEQRadii(w = state.width, h = state.height) {
       if (!w || !h) return [2, 4, 8, 16];
-      // Four integer radii spanning 2 px to one quarter of the short image edge.
+      // Four integer radii spanning 2 px to one sixteenth of the short image edge.
       // A four-cutoff layout needs at least 2,3,4,5; tiny images use that minimum.
-      const last = Math.max(5, Math.round(Math.min(w, h) / 4));
+      const last = Math.max(5, Math.round(Math.min(w, h) / 16));
       const radii = [2];
       for (let i = 1; i < 3; i++) {
         const ideal = Math.round(Math.exp(Math.log(2) + (Math.log(last) - Math.log(2)) * i / 3));
