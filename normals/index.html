@@ -1483,6 +1483,30 @@
       }
     }
 
+    // Edge-aware lowpass: He, Sun & Tang's guided filter with the image as its own
+    // guide. Per window of the given radius it fits out = a*src + b with
+    // a = var / (var + eps): flat or low-amplitude regions get a box blur (a -> 0),
+    // regions whose variance exceeds eps pass through nearly unchanged (a -> 1).
+    // O(N) regardless of radius: four box blurs per call.
+    function guidedLowpassInto(src, w, h, radius, eps, scratch, out) {
+      const n = src.length;
+      const { tmp, mean, sq, corr } = scratch;
+      boxBlurFloatInto(src, w, h, radius, tmp, mean);
+      for (let i = 0; i < n; i++) sq[i] = src[i] * src[i];
+      boxBlurFloatInto(sq, w, h, radius, tmp, corr);
+      // Reuse sq as the per-window slope a and corr as the intercept b.
+      for (let i = 0; i < n; i++) {
+        const m = mean[i];
+        const variance = corr[i] - m * m;
+        const a = variance > 0 ? variance / (variance + eps) : 0;
+        sq[i] = a;
+        corr[i] = m - a * m;
+      }
+      boxBlurFloatInto(sq, w, h, radius, tmp, mean);   // mean of a
+      boxBlurFloatInto(corr, w, h, radius, tmp, out);  // mean of b
+      for (let i = 0; i < n; i++) out[i] = mean[i] * src[i] + out[i];
+    }
+
     function gaussianKernel1D(sigma) {
       const s = Math.max(1e-4, Number(sigma) || 0);
       const radius = Math.max(1, Math.ceil(3 * s));
@@ -1572,6 +1596,10 @@
     }
 
     const EQ_LOG_MAX = Math.log(101);
+    // Edge threshold for the EQ's guided pyramid, as a fraction of the 0..255 height
+    // range. Variation below it is detail (band gains apply); variation above it is
+    // structure (kept out of the bands, so gains cannot halo it).
+    const EQ_EDGE_PROTECT = 0.06;
     const EQ_BAND_NAMES = ['finest', 'fine', 'medium', 'coarse', 'low'];
     function gainToEQPosition(gain) {
       const sign = Math.sign(gain);
@@ -1661,8 +1689,18 @@
       } else {
         base = asFloat(src);
         blurs = new Array(radii.length);
+        // Cascaded edge-aware pyramid: each level filters the previous one with the
+        // guided filter, so structure above EQ_EDGE_PROTECT never enters a band and
+        // band gains cannot ring around it. The bands still telescope exactly to base.
+        const eps = (EQ_EDGE_PROTECT * 255) ** 2;
+        const scratch = {
+          tmp: new Float32Array(src.length), mean: new Float32Array(src.length),
+          sq: new Float32Array(src.length), corr: new Float32Array(src.length)
+        };
         for (let i = 0; i < radii.length; i++) {
-          blurs[i] = gaussianLowpass(base, w, h, radii[i]);
+          const level = new Float32Array(src.length);
+          guidedLowpassInto(i === 0 ? base : blurs[i - 1], w, h, radii[i], eps, scratch, level);
+          blurs[i] = level;
           if (myToken !== state.token) return null;
           if (i < radii.length - 1) await new Promise(r => setTimeout(r, 0));
         }
