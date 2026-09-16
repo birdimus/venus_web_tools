@@ -515,6 +515,7 @@
       line-height: 1.35;
     }
     .eq-caption span:last-child { text-align: right; }
+    .eq-power { margin: 13px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
     .compact-group, .last-group { padding-bottom: 0; }
     .control { margin-bottom: 13px; }
     .control-head { margin-bottom: 3px; }
@@ -584,6 +585,103 @@
     .empty { background: rgba(14, 17, 16, .76); }
     .empty strong { font-size: 15px; }
     .empty span { font-size: 12px; }
+    .ad-wrap {
+      width: min(1160px, 100%);
+      margin: 0 auto;
+      padding: 10px clamp(14px, 3vw, 30px) 2px;
+    }
+    .ad-slot {
+      position: relative;
+      width: min(728px, 100%);
+      height: 90px;
+      margin: 0 auto;
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      border-radius: 10px;
+      color: var(--ink);
+      background: var(--panel);
+      box-shadow: 0 0 0 1px var(--line);
+      text-decoration: none;
+    }
+    .ad-photo {
+      height: 100%;
+      width: auto;
+      display: block;
+      flex: none;
+    }
+    .ad-copy {
+      min-width: 0;
+      flex: 1;
+      display: grid;
+      align-content: center;
+      justify-items: start;
+      gap: 2px;
+      padding: 8px 66px 8px 18px;
+      background: var(--panel);
+      text-align: left;
+    }
+    .ad-name {
+      display: block;
+      max-width: 100%;
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    .ad-name-short { display: none; }
+    .ad-tagline {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.25;
+    }
+    .ad-cta {
+      display: block;
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .ad-label {
+      position: absolute;
+      top: 7px;
+      right: 11px;
+      color: var(--dim);
+      font-family: "Azeret Mono", monospace;
+      font-size: 7px;
+      font-weight: 500;
+      letter-spacing: .12em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .ad-disclosure {
+      width: 100%;
+      max-width: 728px;
+      margin: 5px auto 0;
+      color: var(--dim);
+      font-size: 10px;
+      line-height: 1.35;
+    }
+    .ad-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (max-width: 760px) {
+      .ad-wrap { padding-top: 8px; padding-bottom: 0; }
+      .ad-slot {
+        width: 320px;
+        max-width: 100%;
+        height: 50px;
+      }
+      .ad-copy { gap: 2px; padding: 5px 48px 5px 9px; }
+      .ad-name { font-size: 10px; line-height: 1.1; }
+      .ad-name-full { display: none; }
+      .ad-name-short { display: block; }
+      .ad-tagline { display: none; }
+      .ad-cta { font-size: 8.5px; line-height: 1.1; }
+      .ad-label { top: 5px; right: 7px; font-size: 6px; }
+      .ad-disclosure { max-width: 320px; margin-top: 4px; font-size: 9px; }
+    }
     @media (max-width: 1180px) {
       .workbench { grid-template-columns: 286px minmax(360px, 1.25fr) minmax(280px, .8fr); }
     }
@@ -682,6 +780,20 @@
     </label>
   </header>
 
+  <div class="ad-wrap">
+    <a class="ad-slot" href="https://amzn.to/4rgH0i2" rel="sponsored noopener" target="_blank" aria-label="Affiliate link to the Technivorm Moccamaster on Amazon">
+      <img class="ad-photo" src="data:image/webp;base64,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" alt="Technivorm Moccamaster coffee brewer" />
+      <span class="ad-copy">
+        <span class="ad-name ad-name-full">Technivorm Moccamaster</span>
+        <span class="ad-name ad-name-short">Moccamaster</span>
+        <span class="ad-tagline">The brewer on my counter.</span>
+        <span class="ad-cta">View on Amazon</span>
+      </span>
+      <span class="ad-label">Advertisement</span>
+    </a>
+    <p class="ad-disclosure">As an Amazon Associate I earn from qualifying purchases.</p>
+  </div>
+
   <main class="shell" id="workspace">
     <div class="workbench">
       <aside class="toolrail panel" aria-label="Height and normal map controls">
@@ -739,10 +851,14 @@
 
           <div class="control-group">
             <h3>5-band detail EQ</h3>
-            <p class="group-note">Drag a band vertically. Double-tap a node to reset it to ×2.0.</p>
+            <p class="group-note">Drag above or below center to add or subtract a band. Double-tap a node to reset it to ×2.0.</p>
             <div class="frequency-eq">
-              <canvas id="frequencyEQ" height="210" tabindex="0" role="application" aria-roledescription="five-band equalizer" aria-label="Five-band height detail equalizer. Feature size increases from 2 pixels to 16 pixels and above. Gain ranges logarithmically from zero to one hundred. Use left and right arrows to select a band, up and down arrows to change gain, and Enter to reset."></canvas>
+              <canvas id="frequencyEQ" height="210" tabindex="0" role="application" aria-roledescription="five-band equalizer" aria-label="Five-band height detail equalizer with adaptive feature-size bands. Gain ranges logarithmically from negative one hundred through zero to positive one hundred. Use left and right arrows to select a band, up and down arrows to change gain, and Enter to reset."></canvas>
               <div class="eq-caption" aria-hidden="true"><span>FINE DETAIL</span><span>FEATURE SIZE · PX</span><span>BROAD FORM</span></div>
+            </div>
+            <div class="control eq-power">
+              <div class="control-head"><label for="power">Power</label><span class="value" id="powerValue">×1.0</span></div>
+              <input id="power" type="range" min="0" max="100" step="0.01" value="15.02" aria-label="Overall height power from zero to one hundred, logarithmic" />
             </div>
           </div>
 
@@ -830,13 +946,6 @@
         </div>
         <div class="stage lit" id="stage">
           <canvas id="preview" aria-label="WebGL material preview"></canvas>
-          <div class="empty" id="emptyState">
-            <div>
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="m4 16 4.5-5 3 3 2.2-2.5L20 18M7.5 8.5h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/></svg>
-              <strong>Material preview</strong>
-              <span>The lit surface appears with your generated normals.</span>
-            </div>
-          </div>
           <div class="light-dot" id="lightDot" aria-hidden="true"></div>
         </div>
         <div class="preview-footer">
@@ -865,11 +974,11 @@
     const normalCanvas = $('#normalCanvas'), heightCanvas = $('#heightCanvas'), aoCanvas = $('#aoCanvas');
     const statusEl = $('#status'), dimensionsEl = $('#dimensions');
     const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth'), downloadAOBtn = $('#downloadAO');
-    const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus'), emptyState = $('#emptyState');
+    const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus');
     const stage = $('#stage'), normalStage = $('#normalStage'), normalEmpty = $('#normalEmpty'), lightDot = $('#lightDot');
     const smooth = $('#smooth'), invert = $('#invert');
     const blackPoint = $('#blackPoint'), whitePoint = $('#whitePoint'), gamma = $('#gamma');
-    const frequencyEQ = $('#frequencyEQ');
+    const frequencyEQ = $('#frequencyEQ'), power = $('#power');
     const sharpen = $('#sharpen'), aoIntensity = $('#aoIntensity');
 
     function syncRangeFill(input) {
@@ -943,7 +1052,7 @@
         dimensionsEl.textContent = `${w} × ${h} PX`;
         stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
         normalStage.style.setProperty('--stage-ratio', `${w} / ${h}`);
-        emptyState.hidden = true; normalEmpty.hidden = true;
+        normalEmpty.hidden = true;
         stage.classList.add('ready'); normalStage.classList.add('ready');
         await generate();
       } catch (err) {
@@ -1086,7 +1195,7 @@
         dimensionsEl.textContent = `${w} × ${h} PX`;
         stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
         normalStage.style.setProperty('--stage-ratio', `${w} / ${h}`);
-        emptyState.hidden = true; normalEmpty.hidden = true;
+        normalEmpty.hidden = true;
         stage.classList.add('ready'); normalStage.classList.add('ready');
         await generate();
         aiStatus.textContent = `DEPTH READY · 16-BIT · ${state.aiBackend.toUpperCase()}`;
@@ -1199,12 +1308,53 @@
     }
 
     const EQ_LOG_MAX = Math.log(101);
-    const EQ_LABELS = ['2', '4', '8', '16', '16+'];
     const EQ_BAND_NAMES = ['finest', 'fine', 'medium', 'coarse', 'low'];
-    function gainToEQPosition(gain) { return Math.log1p(Math.max(0, Math.min(100, gain))) / EQ_LOG_MAX; }
+    function gainToEQPosition(gain) {
+      const sign = Math.sign(gain);
+      return sign * Math.log1p(Math.min(100, Math.abs(gain))) / EQ_LOG_MAX;
+    }
     function eqPositionToGain(position) {
-      const gain = Math.expm1(EQ_LOG_MAX * Math.max(0, Math.min(1, position)));
-      return Math.abs(gain - 2) < .025 ? 2 : gain;
+      const p = Math.max(-1, Math.min(1, position));
+      const gain = Math.sign(p) * Math.expm1(EQ_LOG_MAX * Math.abs(p));
+      if (Math.abs(Math.abs(gain) - 2) < .025) return Math.sign(gain) * 2;
+      return Math.abs(gain) < .001 ? 0 : gain;
+    }
+    function formatGain(gain) {
+      const value = Math.abs(gain) < .05 ? 0 : gain;
+      return `×${value.toFixed(1)}`;
+    }
+    function powerGain() {
+      const gain = Math.expm1(EQ_LOG_MAX * (+power.value / 100));
+      return Math.abs(gain - 1) < .01 ? 1 : gain;
+    }
+    function adaptiveEQRadii(w = state.width, h = state.height) {
+      if (!w || !h) return [2, 4, 8, 16];
+      // Four integer radii spanning 2 px to one quarter of the short image edge.
+      // A four-cutoff layout needs at least 2,3,4,5; tiny images use that minimum.
+      const last = Math.max(5, Math.round(Math.min(w, h) / 4));
+      const radii = [2];
+      for (let i = 1; i < 3; i++) {
+        const ideal = Math.round(Math.exp(Math.log(2) + (Math.log(last) - Math.log(2)) * i / 3));
+        const minimum = radii[i - 1] + 1;
+        const maximum = last - (3 - i);
+        radii.push(Math.max(minimum, Math.min(maximum, ideal)));
+      }
+      radii.push(last);
+      return radii;
+    }
+    function frequencyBandModel() {
+      const radii = adaptiveEQRadii();
+      const ratio0 = Math.max(1.0001, radii[1] / radii[0]);
+      const ratio3 = Math.max(1.0001, radii[3] / radii[2]);
+      const centers = [
+        radii[0] / Math.sqrt(ratio0),
+        Math.sqrt(radii[0] * radii[1]),
+        Math.sqrt(radii[1] * radii[2]),
+        Math.sqrt(radii[2] * radii[3]),
+        radii[3] * Math.sqrt(ratio3)
+      ];
+      const labels = [`<${radii[0]}`, `${radii[0]}–${radii[1]}`, `${radii[1]}–${radii[2]}`, `${radii[2]}–${radii[3]}`, `>${radii[3]}`];
+      return { radii, centers, labels };
     }
 
     async function buildFrequencyHeight(src, w, h, myToken) {
@@ -1212,38 +1362,31 @@
       const weighted = new Float32Array(src.length);
       const base = asFloat(src);
       const scratch = new Float32Array(src.length);
-      const blur2 = new Float32Array(src.length);
-      const blur4 = new Float32Array(src.length);
-      const blur8 = new Float32Array(src.length);
-      const blur16 = new Float32Array(src.length);
+      const { radii } = frequencyBandModel();
+      const blurs = radii.map(() => new Float32Array(src.length));
 
-      boxBlurFloatInto(base, w, h, 2, scratch, blur2);
-      if (myToken !== state.token) return null;
-      await new Promise(r => setTimeout(r, 0));
-      boxBlurFloatInto(base, w, h, 4, scratch, blur4);
-      if (myToken !== state.token) return null;
-      await new Promise(r => setTimeout(r, 0));
-      boxBlurFloatInto(base, w, h, 8, scratch, blur8);
-      if (myToken !== state.token) return null;
-      await new Promise(r => setTimeout(r, 0));
-      boxBlurFloatInto(base, w, h, 16, scratch, blur16);
-      if (myToken !== state.token) return null;
+      for (let i = 0; i < radii.length; i++) {
+        boxBlurFloatInto(base, w, h, radii[i], scratch, blurs[i]);
+        if (myToken !== state.token) return null;
+        if (i < radii.length - 1) await new Promise(r => setTimeout(r, 0));
+      }
 
       const energy = [0, 0, 0, 0, 0];
       const equalGain = gains.every(gain => gain === gains[0]);
+      const overallPower = powerGain();
       for (let i = 0; i < src.length; i++) {
         const bands = [
-          base[i] - blur2[i],
-          blur2[i] - blur4[i],
-          blur4[i] - blur8[i],
-          blur8[i] - blur16[i],
-          blur16[i]
+          base[i] - blurs[0][i],
+          blurs[0][i] - blurs[1][i],
+          blurs[1][i] - blurs[2][i],
+          blurs[2][i] - blurs[3][i],
+          blurs[3][i]
         ];
         for (let band = 0; band < 5; band++) energy[band] += bands[band] * bands[band];
         if (equalGain) {
-          weighted[i] = base[i] * gains[0];
+          weighted[i] = base[i] * gains[0] * overallPower;
         } else {
-          weighted[i] = bands[0] * gains[0] + bands[1] * gains[1] + bands[2] * gains[2] + bands[3] * gains[3] + bands[4] * gains[4];
+          weighted[i] = (bands[0] * gains[0] + bands[1] * gains[1] + bands[2] * gains[2] + bands[3] * gains[3] + bands[4] * gains[4]) * overallPower;
         }
       }
       if (myToken !== state.token) return null;
@@ -1257,14 +1400,17 @@
     function frequencyEQGeometry() {
       const width = frequencyEQ.clientWidth || 260;
       const height = frequencyEQ.clientHeight || 210;
-      const pad = { left: 32, right: 10, top: 16, bottom: 43 };
+      const pad = { left: 34, right: 10, top: 16, bottom: 43 };
       const plotWidth = Math.max(1, width - pad.left - pad.right);
       const plotHeight = Math.max(1, height - pad.top - pad.bottom);
+      const model = frequencyBandModel();
+      const logs = model.centers.map(Math.log);
+      const logMin = logs[0], logSpan = Math.max(1e-6, logs[logs.length - 1] - logMin);
       const points = state.eqGains.map((gain, index) => ({
-        x: pad.left + plotWidth * index / 4,
-        y: pad.top + (1 - gainToEQPosition(gain)) * plotHeight
+        x: pad.left + plotWidth * (logs[index] - logMin) / logSpan,
+        y: pad.top + (1 - gainToEQPosition(gain)) * plotHeight * .5
       }));
-      return { width, height, pad, plotWidth, plotHeight, points };
+      return { width, height, pad, plotWidth, plotHeight, points, model };
     }
 
     function drawFrequencyEQ() {
@@ -1288,26 +1434,27 @@
       ctx.font = '9px "Azeret Mono", monospace';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 1;
-      [0, 1, 10, 100].forEach(gain => {
-        const y = g.pad.top + (1 - gainToEQPosition(gain)) * g.plotHeight;
+      [-100, -10, -1, 0, 1, 10, 100].forEach(gain => {
+        const y = g.pad.top + (1 - gainToEQPosition(gain)) * g.plotHeight * .5;
         ctx.strokeStyle = gain === 0 ? '#5b4934' : '#33291f';
         ctx.beginPath(); ctx.moveTo(g.pad.left, y + .5); ctx.lineTo(g.width - g.pad.right, y + .5); ctx.stroke();
         ctx.fillStyle = '#8b7b68';
         ctx.textAlign = 'right';
-        ctx.fillText(gain === 0 ? '0' : `×${gain}`, g.pad.left - 6, y);
+        ctx.fillText(gain === 0 ? '0' : `${gain > 0 ? '+' : '−'}${Math.abs(gain)}`, g.pad.left - 6, y);
       });
 
+      const zeroY = g.pad.top + g.plotHeight * .5;
       const energyLogs = state.bandEnergy.map(value => Math.log1p(Math.max(0, value)));
       const strongest = Math.max(1e-8, ...energyLogs);
       for (let i = 0; i < 5; i++) {
         const left = i === 0 ? g.pad.left : (g.points[i - 1].x + g.points[i].x) * .5;
         const right = i === 4 ? g.width - g.pad.right : (g.points[i].x + g.points[i + 1].x) * .5;
-        const barHeight = g.plotHeight * energyLogs[i] / strongest;
+        const barHeight = g.plotHeight * .46 * energyLogs[i] / strongest;
         ctx.fillStyle = i === eqInteraction.active ? 'rgba(232,147,12,.22)' : 'rgba(184,170,152,.12)';
-        ctx.fillRect(left + 2, bottom - barHeight, Math.max(1, right - left - 4), barHeight);
+        ctx.fillRect(left + 2, zeroY - barHeight, Math.max(1, right - left - 4), barHeight);
       }
 
-      const referenceY = g.pad.top + (1 - gainToEQPosition(2)) * g.plotHeight;
+      const referenceY = g.pad.top + (1 - gainToEQPosition(2)) * g.plotHeight * .5;
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(240,198,90,.65)';
@@ -1342,21 +1489,22 @@
         ctx.beginPath(); ctx.arc(point.x, point.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#f5eee3';
         ctx.textAlign = 'center';
-        ctx.font = '9px "Azeret Mono", monospace';
-        ctx.fillText(`${EQ_LABELS[index]}px`, point.x, bottom + 12);
+        ctx.font = '8px "Azeret Mono", monospace';
+        ctx.fillText(`${g.model.labels[index]}px`, point.x, bottom + 12);
         ctx.fillStyle = '#e8930c';
-        ctx.fillText(`×${state.eqGains[index].toFixed(1)}`, point.x, bottom + 27);
+        ctx.font = '9px "Azeret Mono", monospace';
+        ctx.fillText(formatGain(state.eqGains[index]), point.x, bottom + 27);
       });
 
       ctx.font = '9px "Azeret Mono", monospace';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#b8aa98';
       const active = eqInteraction.active;
-      ctx.fillText(active >= 0 ? `${EQ_BAND_NAMES[active].toUpperCase()} · ×${state.eqGains[active].toFixed(1)}` : 'RMS SPECTRUM', g.pad.left + 4, g.pad.top + 8);
+      ctx.fillText(active >= 0 ? `${EQ_BAND_NAMES[active].toUpperCase()} · ${formatGain(state.eqGains[active])}` : 'RMS SPECTRUM', g.pad.left + 4, g.pad.top + 8);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#f0c65a';
       ctx.fillText('REF ×2', g.width - g.pad.right - 4, referenceY - 8);
-      frequencyEQ.setAttribute('aria-label', `Five-band height detail equalizer. Gains ${state.eqGains.map((v, i) => `${EQ_BAND_NAMES[i]} ${v.toFixed(1)}`).join(', ')}.`);
+      frequencyEQ.setAttribute('aria-label', `Five-band height detail equalizer. Adaptive bands ${g.model.labels.join(', ')} pixels. Gains ${state.eqGains.map((v, i) => `${EQ_BAND_NAMES[i]} ${formatGain(v)}`).join(', ')}.`);
     }
 
     function frequencyEQPoint(event) {
@@ -1366,7 +1514,7 @@
 
     function setEQBandFromY(index, y) {
       const g = frequencyEQGeometry();
-      const position = 1 - (y - g.pad.top) / g.plotHeight;
+      const position = 1 - 2 * (y - g.pad.top) / g.plotHeight;
       state.eqGains[index] = eqPositionToGain(position);
       drawFrequencyEQ();
       scheduleGenerate();
@@ -1537,6 +1685,11 @@
     });
     bindRange(gamma, '#gammaValue', v => v.toFixed(2));
     bindRange(sharpen, '#sharpenValue', v => v.toFixed(2) + '×');
+    power.addEventListener('input', () => {
+      const value = powerGain();
+      $('#powerValue').textContent = `×${value < 10 ? value.toFixed(1) : value.toFixed(0)}`;
+      scheduleGenerate();
+    });
     bindRange(aoIntensity, '#aoIntensityValue', v => v.toFixed(2) + '×');
     invert.addEventListener('change', scheduleGenerate);
 

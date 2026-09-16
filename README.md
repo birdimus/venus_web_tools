@@ -62,6 +62,24 @@ running in the browser with
   `onnx-community/depth-anything-v2-small` repo contains the `fp32`, `fp16`,
   and `q8`-quantized ONNX files plus configs the app requests.
 
+## Affiliate ad slot
+
+A 728×90 leaderboard below the header (320×50 on mobile), styled like the
+site. Currently filled with a single affiliate card for the Technivorm
+Moccamaster (`https://amzn.to/4rgH0i2`, Amazon Associates, `rel="sponsored"`).
+
+- The product photo is the author's own, inlined as a data URI
+  (no third-party image request). Current creative: photo shown plain on the
+  left of the slot (880×198 crop of the brewer's base, no overlay); copy sits
+  on the site's solid panel. Source crops in the working copy under
+  `img/affiliate/` (not deployed).
+- No prices are shown in the ad (Amazon policy: never type prices manually).
+- The required Associates disclosure
+  ("As an Amazon Associate I earn from qualifying purchases.") sits directly
+  under the slot.
+- The affiliate URL is tracked in `~/workspace/affiliate-audit/links.csv`
+  (slug `moccamaster`) and verified with `affiliate_audit.py`.
+
 ## Notes
 
 - Depth Anything 3 is deliberately *not* used: V2 Small is the reliable
