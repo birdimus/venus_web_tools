@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>SDF Generator — Icosahedra</title>
 <style>
-  :root { --bg:#0e0f12; --panel:#17181d; --line:#26282f; --txt:#d7d9de; --dim:#8a8d96; --acc:#e8b34a; }
+  :root {
+      --ink: #f5eee3; --muted: #a89e8d; --accent: #e8930c;
+      --panel: #19140f; --panel-2: #211a13; --line: #3d3125;
+      --bg:#0e0f12; --txt:#f5eee3; --dim:#a89e8d; --acc:#e8930c;
+    }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; padding:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   body { max-width:900px; margin:0 auto; padding:12px; }
@@ -39,12 +43,47 @@
   .ad a { color:var(--acc); text-decoration:none; }
   .nav { margin-bottom:10px; font-size:12px; }
   .nav a { color:var(--dim); text-decoration:none; margin-right:12px; }
+
+  /* Suite header (matches normal page) */
+  .suitebar { position:sticky; top:0; z-index:20; min-height:62px; display:flex; align-items:center; gap:24px; padding:8px clamp(14px,2.5vw,34px); border-bottom:1px solid var(--line); background:rgba(11,14,13,.97); margin:-12px -12px 12px; }
+  .suite-wordmark { display:inline-flex; align-items:baseline; gap:8px; color:var(--ink); text-decoration:none; flex:none; }
+  .suite-wordmark span { font-family:"Azeret Mono",monospace; font-size:19px; line-height:1; font-weight:600; letter-spacing:-.05em; }
+  .suite-wordmark small { color:var(--accent); font-family:"Azeret Mono",monospace; font-size:9px; letter-spacing:.16em; }
+  .tool-switcher { position:relative; width:min(330px,100%); min-width:0; display:grid; }
+  .tool-switcher span { display:none; }
+  .tool-switcher select { appearance:none; -webkit-appearance:none; background:var(--panel-2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:10px 34px 10px 12px; font-size:13px; min-height:40px; cursor:pointer; }
+  .tool-switcher svg { position:absolute; right:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted); }
+  /* Ad (Moccamaster, matches normal page) */
+  .ad-wrap { width:min(1160px,100%); margin:0 auto; padding:10px 0 2px; }
+  .ad-slot { position:relative; width:min(728px,100%); height:90px; margin:0 auto; display:flex; align-items:stretch; overflow:hidden; border-radius:10px; color:var(--ink); background:var(--panel); box-shadow:0 0 0 1px var(--line); text-decoration:none; }
+  .ad-photo { height:100%; width:auto; display:block; flex:none; }
+  .ad-copy { position:relative; min-width:0; flex:1; display:grid; align-content:center; justify-items:start; gap:2px; padding:8px 66px 8px 18px; background:var(--panel); text-align:left; }
+  .ad-name { font-weight:600; font-size:14px; }
+  .ad-name-short { display:none; }
+  .ad-tagline { color:var(--muted); font-size:12px; }
+  .ad-cta { color:var(--accent); font-size:12px; font-weight:600; }
+  .ad-disclosure { color:var(--muted); font-size:10px; opacity:.7; }
+  .ad-label { position:absolute; top:6px; right:8px; font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  @media (max-width:560px){ .ad-name-full{display:none;} .ad-name-short{display:block;} }
 </style>
 </head>
 <body>
-<div class="nav"><a href="/">‹ suite</a><a href="/normals/">normals</a><a href="/dxt/">dxt</a></div>
+<header class="suitebar">
+    <a class="suite-wordmark" href="#workspace" aria-label="Nyx Graphics tools">
+      <span>NYX</span><small>GRAPHICS</small>
+    </a>
+    <label class="tool-switcher">
+      <span>Tool</span>
+      <select aria-label="Tool switcher" onchange="if (this.value !== '/sdf/') window.location.href = this.value">
+        <option value="/normals/">Normal Map Generator</option>
+        <option value="/dxt/">BCn Texture Exporter</option>
+        <option value="/sdf/" selected>SDF Generator</option>
+      </select>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </label>
+  </header>
 <h1>SDF Generator</h1>
-<div class="sub">Signed distance fields for crisp text &amp; UI at any scale. 1-channel standard, 2-channel sharp, 3-channel MSDF.</div>
+<div class="sub">Signed distance fields for crisp text &amp; UI at any scale. 1-channel standard, 3-channel MSDF.</div>
 
 <div class="panel">
   <div class="drop" id="drop">Drop a PNG here, or tap to choose<input type="file" id="file" accept="image/png,image/webp,image/jpeg"></div>
@@ -55,14 +94,14 @@
   <div class="grid">
     <div class="ctl">
       <label>Channels <b id="v-chan">1</b></label>
-      <div class="seg" id="seg-chan"><button data-v="1" class="on">1-ch</button><button data-v="2">2-ch</button><button data-v="3">3-ch MSDF</button></div>
+      <div class="seg" id="seg-chan"><button data-v="1" class="on">1-ch</button><button data-v="3">3-ch MSDF</button></div>
     </div>
     <div class="ctl">
       <label>Output size <b id="v-size">256</b></label>
       <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select>
     </div>
-    <div class="ctl"><label>Spread (px) <b id="v-spread">16</b></label><input type="range" id="spread" min="4" max="64" value="16"></div>
-    <div class="ctl"><label>Padding (px) <b id="v-pad">16</b></label><input type="range" id="pad" min="0" max="64" value="16"></div>
+    <div class="ctl"><label>Spread (out px) <b id="v-spread">16</b></label><input type="range" id="spread" min="4" max="64" value="16"></div>
+    <div class="ctl"><label>Padding (out px) <b id="v-pad">16</b></label><input type="range" id="pad" min="0" max="64" value="16"></div>
     <div class="ctl"><label>Threshold <b id="v-thr">128</b></label><input type="range" id="thr" min="1" max="254" value="128"></div>
     <div class="ctl">
       <label>Sign <b id="v-sign">+inside</b></label>
@@ -78,16 +117,30 @@
 <div class="panel">
   <div class="views">
     <figure><canvas class="prev" id="pv-sdf" width="256" height="256"></canvas><figcaption>SDF (RGB = channels 1-3)</figcaption></figure>
-    <figure><canvas class="prev" id="pv-test" width="256" height="256"></canvas><figcaption>Test render at 48px — the sharpness check</figcaption></figure>
+    <figure><canvas class="prev" id="pv-test" width="256" height="256"></canvas><figcaption>Test render — <span id="v-zoom">1.0</span>x zoom</figcaption>
+      <div class="ctl"><label>Zoom (camera distance)</label><input type="range" id="zoom" min="25" max="400" value="100"></div>
+    </figure>
   </div>
 </div>
 
-<div class="ad">Static ad placeholder — <a href="#">affiliate link</a>. No tracking, no motion.</div>
+<div class="ad-wrap">
+    <a class="ad-slot" href="https://amzn.to/4rgH0i2" rel="sponsored noopener" target="_blank" aria-label="Affiliate link to the Technivorm Moccamaster on Amazon">
+      <img class="ad-photo" src="data:image/webp;base64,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" alt="Technivorm Moccamaster coffee brewer" />
+      <span class="ad-copy">
+        <span class="ad-name ad-name-full">Technivorm Moccamaster</span>
+        <span class="ad-name ad-name-short">Moccamaster</span>
+        <span class="ad-tagline">The brewer on my counter.</span>
+        <span class="ad-cta">View on Amazon</span>
+        <span class="ad-disclosure">As an Amazon Associate I earn from qualifying purchases.</span>
+      </span>
+      <span class="ad-label">Advertisement</span>
+    </a>
+  </div>
 
 <script>
 "use strict";
 // ---------- state ----------
-const S = { img:null, imgW:0, imgH:0, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0 };
+const S = { img:null, imgW:0, imgH:0, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0 };
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; };
 
@@ -152,88 +205,396 @@ function computeSDF(mask, w, h) {
   return sdf;
 }
 
-// 2-channel: split edges by dominant normal direction for sharper corners.
-function computeSDF2(mask, w, h) {
-  // edge normals via Sobel on mask
-  const nx = new Float32Array(w*h), ny = new Float32Array(w*h);
-  const at = (x,y) => mask[(y<0?0:y>=h?h-1:y)*w + (x<0?0:x>=w?w-1:x)];
-  const isEdge = new Uint8Array(w*h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y*w+x;
-    // edge if any 4-neighbor differs
-    if (at(x+1,y)!==mask[i] || at(x-1,y)!==mask[i] || at(x,y+1)!==mask[i] || at(x,y-1)!==mask[i]) isEdge[i] = 1;
-    const gx = (at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1)) - (at(x-1,y-1)+2*at(x-1,y)+at(x-1,y+1));
-    const gy = (at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)) - (at(x-1,y-1)+2*at(x,y-1)+at(x+1,y-1));
-    nx[i] = gx; ny[i] = gy;
+// ============================================================================
+// 3-channel MSDF: proper vector-based implementation following Chlumsky's msdfgen.
+// 1. Trace bitmap mask into vector contours (marching squares)
+// 2. Detect corners by angle between consecutive segments
+// 3. Color splines between corners with CYAN/MAGENTA/YELLOW (edgeColoringSimple)
+// 4. For each pixel, compute exact point-to-segment distance per channel
+// ============================================================================
+
+// Edge colors (secondary colors, each with 2 channels on)
+const MSDF_CYAN = 6;    // G+B
+const MSDF_MAGENTA = 5; // R+B
+const MSDF_YELLOW = 3;  // R+G
+const MSDF_WHITE = 7;   // R+G+B
+
+// Trace the mask boundary into vector contours using marching squares.
+// Returns array of contours, each contour is array of [x,y] points.
+// Points are in pixel coordinates, boundary lies between pixels.
+function traceContours(mask, w, h) {
+  // Find all boundary edges (between inside and outside pixels)
+  // For each inside pixel, check right and bottom neighbors
+  const edges = []; // each: [x1,y1,x2,y2] in "grid" coordinates (pixel corners)
+  const edgeSet = new Set(); // for deduplication: "x1,y1,x2,y2"
+  
+  const isInside = (x, y) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return false;
+    return mask[y * w + x] === 1;
+  };
+  
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!isInside(x, y)) continue;
+      // Right edge: between (x,y) and (x+1,y)
+      // In grid coords, this is vertical line from (x+1,y) to (x+1,y+1)
+      if (!isInside(x + 1, y)) {
+        const key = `${x+1},${y},${x+1},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x + 1, y, x + 1, y + 1]);
+        }
+      }
+      // Bottom edge: between (x,y) and (x,y+1)
+      // In grid coords, horizontal line from (x,y+1) to (x+1,y+1)
+      if (!isInside(x, y + 1)) {
+        const key = `${x},${y+1},${x+1},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y + 1, x + 1, y + 1]);
+        }
+      }
+      // Left edge: between (x,y) and (x-1,y)
+      if (!isInside(x - 1, y)) {
+        const key = `${x},${y},${x},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y, x, y + 1]);
+        }
+      }
+      // Top edge: between (x,y) and (x,y-1)
+      if (!isInside(x, y - 1)) {
+        const key = `${x},${y},${x+1},${y}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y, x + 1, y]);
+        }
+      }
+    }
   }
-  const n = w*h, INF = 1e20;
-  // channel R: edges where |nx|>=|ny| (vertical edges); channel G: the rest
-  const fRin=new Float64Array(n), fRout=new Float64Array(n), fGin=new Float64Array(n), fGout=new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const inR = isEdge[i] && Math.abs(nx[i]) >= Math.abs(ny[i]);
-    const inG = isEdge[i] && !inR;
-    const inside = mask[i]===1;
-    // distance from inside-pixels to R/G outside-edges, etc. We compute full SDF per channel:
-    // channel edge set = R edges; compute sdf against that set, but sign from mask
-    fRin[i]  = (!inside && inR) ? 0 : INF;   // outside pixel near R edge
-    fRout[i] = (inside && inR)  ? INF : 0;   // placeholder, refined below
-    fGin[i]  = (!inside && inG) ? 0 : INF;
-    fGout[i] = (inside && inG)  ? INF : 0;
+  
+  // Link edges into contours by matching endpoints
+  // Build adjacency: point -> list of edge indices
+  const pointToEdges = new Map();
+  const ptKey = (x, y) => `${x},${y}`;
+  edges.forEach((e, idx) => {
+    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
+    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
+    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
+    pointToEdges.get(k1).push(idx);
+    pointToEdges.get(k2).push(idx);
+  });
+  
+  const used = new Uint8Array(edges.length);
+  const contours = [];
+  
+  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
+    if (used[startIdx]) continue;
+    // Start a new contour
+    const contour = [];
+    let currIdx = startIdx;
+    let currPt = [edges[startIdx][0], edges[startIdx][1]];
+    const startPt = [...currPt];
+    
+    while (true) {
+      used[currIdx] = 1;
+      const e = edges[currIdx];
+      // Determine direction: from currPt to the other endpoint
+      let nextPt;
+      if (e[0] === currPt[0] && e[1] === currPt[1]) {
+        nextPt = [e[2], e[3]];
+      } else {
+        nextPt = [e[0], e[1]];
+      }
+      contour.push([...currPt]);
+      currPt = nextPt;
+      
+      // Check if we've closed the loop
+      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) {
+        break;
+      }
+      
+      // Find next unused edge from currPt
+      const key = ptKey(currPt[0], currPt[1]);
+      const candidates = pointToEdges.get(key) || [];
+      let found = -1;
+      for (const idx of candidates) {
+        if (!used[idx]) {
+          found = idx;
+          break;
+        }
+      }
+      if (found < 0) break; // Dead end (shouldn't happen for closed shapes)
+      currIdx = found;
+      
+      // Safety: prevent infinite loops
+      if (contour.length > edges.length + 10) break;
+    }
+    
+    if (contour.length >= 3) {
+      contours.push(contour);
+    }
   }
-  // Simpler robust approach: per-channel SDF where the "feature" is the channel's edge set.
-  // inside-dist: distance from each pixel to nearest edge of that channel.
-  const edgeR = new Float64Array(n), edgeG = new Float64Array(n);
-  for (let i = 0; i < n; i++) { edgeR[i] = (isEdge[i] && Math.abs(nx[i])>=Math.abs(ny[i]))?0:INF; edgeG[i] = (isEdge[i] && Math.abs(nx[i])<Math.abs(ny[i]))?0:INF; }
-  const dR = distanceTransform(edgeR, w, h), dG = distanceTransform(edgeG, w, h);
-  const chR = new Float32Array(n), chG = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const inside = mask[i]===1;
-    const s = S.sign * (inside?1:-1);
-    // if a channel has no edges nearby (INF), fall back to the other channel's distance
-    const r = dR[i]>INF/2 ? Math.sqrt(dG[i]) : Math.sqrt(dR[i]);
-    const g = dG[i]>INF/2 ? Math.sqrt(dR[i]) : Math.sqrt(dG[i]);
-    chR[i] = s*r; chG[i] = s*g;
-  }
-  return [chR, chG];
+  
+  return contours;
 }
 
-// 3-channel MSDF: edges colored by normal angle into 3x120-degree sectors.
-// The shader takes median(R,G,B) to reconstruct sharp corners.
-function computeSDF3(mask, w, h) {
-  const nx = new Float32Array(w*h), ny = new Float32Array(w*h);
-  const at = (x,y) => mask[(y<0?0:y>=h?h-1:y)*w + (x<0?0:x>=w?w-1:x)];
-  const isEdge = new Uint8Array(w*h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y*w+x;
-    if (at(x+1,y)!==mask[i] || at(x-1,y)!==mask[i] || at(x,y+1)!==mask[i] || at(x,y-1)!==mask[i]) isEdge[i] = 1;
-    const gx = (at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1)) - (at(x-1,y-1)+2*at(x-1,y)+at(x-1,y+1));
-    const gy = (at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)) - (at(x-1,y-1)+2*at(x,y-1)+at(x+1,y-1));
-    nx[i] = gx; ny[i] = gy;
-  }
-  const n = w*h, INF = 1e20;
-  const eR = new Float64Array(n), eG = new Float64Array(n), eB = new Float64Array(n);
+// Simplify contour by merging collinear consecutive segments.
+// Returns array of segments: each {p0:[x,y], p1:[x,y]}
+function contourToSegments(contour) {
+  const segs = [];
+  const n = contour.length;
+  if (n < 2) return segs;
+  
+  // First, create segments from points
+  const rawSegs = [];
   for (let i = 0; i < n; i++) {
-    eR[i]=INF; eG[i]=INF; eB[i]=INF;
-    if (!isEdge[i]) continue;
-    // normal angle -> 3 sectors of 120 degrees
-    let a = Math.atan2(ny[i], nx[i]); // -pi..pi
-    if (a < 0) a += 2*Math.PI;        // 0..2pi
-    const sector = Math.floor(a / (2*Math.PI/3)) % 3;
-    if (sector===0) eR[i]=0; else if (sector===1) eG[i]=0; else eB[i]=0;
+    const p0 = contour[i];
+    const p1 = contour[(i + 1) % n];
+    if (p0[0] !== p1[0] || p0[1] !== p1[1]) {
+      rawSegs.push({ p0: [...p0], p1: [...p1] });
+    }
   }
-  const dR = distanceTransform(eR, w, h), dG = distanceTransform(eG, w, h), dB = distanceTransform(eB, w, h);
-  const chR=new Float32Array(n), chG=new Float32Array(n), chB=new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const inside = mask[i]===1;
-    const s = S.sign * (inside?1:-1);
-    // fallback: if a channel has no edges, use the min of the others
-    let r=dR[i], g=dG[i], b=dB[i];
-    const m=Math.min(r,g,b);
-    if (r>INF/2) r=m; if (g>INF/2) g=m; if (b>INF/2) b=m;
-    chR[i]=s*Math.sqrt(r); chG[i]=s*Math.sqrt(g); chB[i]=s*Math.sqrt(b);
+  
+  // Merge collinear consecutive segments
+  for (const s of rawSegs) {
+    if (segs.length === 0) {
+      segs.push(s);
+      continue;
+    }
+    const prev = segs[segs.length - 1];
+    // Check if collinear: direction vectors are parallel
+    const d1x = prev.p1[0] - prev.p0[0], d1y = prev.p1[1] - prev.p0[1];
+    const d2x = s.p1[0] - s.p0[0], d2y = s.p1[1] - s.p0[1];
+    const cross = d1x * d2y - d1y * d2x;
+    const dot = d1x * d2x + d1y * d2y;
+    if (Math.abs(cross) < 1e-9 && dot > 0) {
+      // Collinear and same direction: extend prev
+      prev.p1 = [...s.p1];
+    } else {
+      segs.push(s);
+    }
   }
+  
+  // Check if first and last can be merged (closed contour)
+  if (segs.length > 1) {
+    const first = segs[0], last = segs[segs.length - 1];
+    const d1x = last.p1[0] - last.p0[0], d1y = last.p1[1] - last.p0[1];
+    const d2x = first.p1[0] - first.p0[0], d2y = first.p1[1] - first.p0[1];
+    const cross = d1x * d2y - d1y * d2x;
+    const dot = d1x * d2x + d1y * d2y;
+    if (Math.abs(cross) < 1e-9 && dot > 0) {
+      first.p0 = [...last.p0];
+      segs.pop();
+    }
+  }
+  
+  return segs;
+}
+
+// Chlumsky's edgeColoringSimple algorithm.
+// Assigns CYAN/MAGENTA/YELLOW to splines between corners.
+// angleThreshold: max angle (radians) to NOT be a corner. Default 3.0 (~172 deg).
+function colorEdgesSimple(contours, angleThreshold = 3.0) {
+  const crossThreshold = Math.sin(angleThreshold);
+  let seed = 0; // deterministic
+  
+  const isCorner = (aDir, bDir) => {
+    const dot = aDir[0] * bDir[0] + aDir[1] * bDir[1];
+    const cross = aDir[0] * bDir[1] - aDir[1] * bDir[0];
+    return dot <= 0 || Math.abs(cross) > crossThreshold;
+  };
+  
+  const normalize = (v) => {
+    const l = Math.hypot(v[0], v[1]) || 1;
+    return [v[0] / l, v[1] / l];
+  };
+  
+  const initColor = () => {
+    const colors = [MSDF_CYAN, MSDF_MAGENTA, MSDF_YELLOW];
+    return colors[seed % 3];
+  };
+  
+  const switchColor = (color, banned = 0) => {
+    // Switch to a different secondary color
+    const colors = [MSDF_CYAN, MSDF_MAGENTA, MSDF_YELLOW];
+    // Simple: pick the next color that's not the current and not banned
+    for (const c of colors) {
+      if (c !== color && c !== banned) return c;
+    }
+    return color; // fallback
+  };
+  
+  const allSegments = [];
+  
+  for (const contour of contours) {
+    const segs = contourToSegments(contour);
+    if (segs.length === 0) continue;
+    
+    // Identify corners
+    const corners = [];
+    const m = segs.length;
+    for (let i = 0; i < m; i++) {
+      const prev = segs[(i - 1 + m) % m];
+      const curr = segs[i];
+      const prevDir = normalize([prev.p1[0] - prev.p0[0], prev.p1[1] - prev.p0[1]]);
+      const currDir = normalize([curr.p1[0] - curr.p0[0], curr.p1[1] - curr.p0[1]]);
+      if (isCorner(prevDir, currDir)) {
+        corners.push(i);
+      }
+    }
+    
+    let color = initColor();
+    seed++;
+    
+    if (corners.length === 0) {
+      // Smooth contour: single color
+      color = switchColor(color);
+      for (const s of segs) s.color = color;
+    } else if (corners.length === 1) {
+      // Teardrop: need 3 colors, split the contour into thirds
+      color = switchColor(color);
+      const c1 = color;
+      color = switchColor(color);
+      const c2 = color;
+      // Assign: first third c1, second third WHITE, third third c2
+      // Simplified: split by index
+      const corner = corners[0];
+      for (let i = 0; i < m; i++) {
+        const idx = (corner + i) % m;
+        const frac = i / m;
+        if (frac < 1/3) segs[idx].color = c1;
+        else if (frac < 2/3) segs[idx].color = MSDF_WHITE;
+        else segs[idx].color = c2;
+      }
+    } else {
+      // Multiple corners: color each spline between corners
+      const cornerCount = corners.length;
+      color = switchColor(color);
+      const initialColor = color;
+      let spline = 0;
+      const start = corners[0];
+      for (let i = 0; i < m; i++) {
+        const index = (start + i) % m;
+        if (spline + 1 < cornerCount && corners[spline + 1] === index) {
+          spline++;
+          // Don't use initialColor for the last spline (avoid conflict)
+          const banned = (spline === cornerCount - 1) ? initialColor : 0;
+          color = switchColor(color, banned);
+        }
+        segs[index].color = color;
+      }
+    }
+    
+    allSegments.push(...segs);
+  }
+  
+  return allSegments;
+}
+
+// Point-to-segment distance (exact, Euclidean)
+function pointToSegment(px, py, seg) {
+  const ax = seg.p0[0], ay = seg.p0[1];
+  const bx = seg.p1[0], by = seg.p1[1];
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-12) {
+    return Math.hypot(px - ax, py - ay);
+  }
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + t * dx, cy = ay + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+// Compute MSDF via vector edges.
+// For each pixel, find nearest segment per channel (R,G,B) and compute exact distance.
+// Uses a spatial grid for O(1) segment lookup per pixel.
+function computeMSDF(mask, w, h) {
+  const contours = traceContours(mask, w, h);
+  const segments = colorEdgesSimple(contours, 3.0);
+  
+  const n = w * h;
+  const chR = new Float32Array(n);
+  const chG = new Float32Array(n);
+  const chB = new Float32Array(n);
+  
+  // Max distance we care about: spread (beyond this, SDF is clamped anyway)
+  // Use a generous bound based on image size if spread is small
+  const maxDist = Math.max(32, Math.min(w, h) / 4);
+  
+  // Build spatial grid: cell size = maxDist, each cell lists segments whose
+  // bounding box (expanded by maxDist) overlaps the cell
+  const cellSize = maxDist;
+  const gridW = Math.ceil(w / cellSize), gridH = Math.ceil(h / cellSize);
+  const grid = Array.from({length: gridW * gridH}, () => []);
+  
+  segments.forEach((seg, idx) => {
+    const minX = Math.min(seg.p0[0], seg.p1[0]) - maxDist;
+    const maxX = Math.max(seg.p0[0], seg.p1[0]) + maxDist;
+    const minY = Math.min(seg.p0[1], seg.p1[1]) - maxDist;
+    const maxY = Math.max(seg.p0[1], seg.p1[1]) + maxDist;
+    const gx0 = Math.max(0, Math.floor(minX / cellSize));
+    const gx1 = Math.min(gridW - 1, Math.floor(maxX / cellSize));
+    const gy0 = Math.max(0, Math.floor(minY / cellSize));
+    const gy1 = Math.min(gridH - 1, Math.floor(maxY / cellSize));
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        grid[gy * gridW + gx].push(idx);
+      }
+    }
+  });
+  
+  // For each pixel, find nearest segment per channel (only check nearby segments)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const px = x + 0.5, py = y + 0.5; // pixel center
+      const inside = mask[i] === 1;
+      const s = S.sign * (inside ? 1 : -1);
+      
+      let minR = Infinity, minG = Infinity, minB = Infinity;
+      
+      const gx = Math.min(gridW - 1, Math.floor(px / cellSize));
+      const gy = Math.min(gridH - 1, Math.floor(py / cellSize));
+      const cellSegs = grid[gy * gridW + gx];
+      
+      for (const segIdx of cellSegs) {
+        const seg = segments[segIdx];
+        const d = pointToSegment(px, py, seg);
+        // Early out: if d > maxDist, it can't be the minimum we care about
+        // (but we still need it for correctness if all are far — clamp later)
+        if (seg.color & 1) { // RED bit
+          if (d < minR) minR = d;
+        }
+        if (seg.color & 2) { // GREEN bit
+          if (d < minG) minG = d;
+        }
+        if (seg.color & 4) { // BLUE bit
+          if (d < minB) minB = d;
+        }
+      }
+      
+      // If a channel has no segments (shouldn't happen with proper coloring),
+      // fall back to the minimum of the others. Clamp to maxDist.
+      let m = Math.min(minR, minG, minB);
+      if (!isFinite(m)) m = maxDist;
+      if (!isFinite(minR)) minR = m;
+      if (!isFinite(minG)) minG = m;
+      if (!isFinite(minB)) minB = m;
+      minR = Math.min(minR, maxDist);
+      minG = Math.min(minG, maxDist);
+      minB = Math.min(minB, maxDist);
+      
+      chR[i] = s * minR;
+      chG[i] = s * minG;
+      chB[i] = s * minB;
+    }
+  }
+  
   return [chR, chG, chB];
 }
+
 
 // ---------- pipeline ----------
 async function generate() {
@@ -257,19 +618,22 @@ async function generate() {
     const v = hasAlpha ? dd[p*4+3] : (0.2126*dd[p*4]+0.7152*dd[p*4+1]+0.0722*dd[p*4+2]);
     mask[p] = v>=S.thr?1:0;
   }
-  // 3. pad
-  const pw=ww+S.pad*2, ph=wh+S.pad*2;
+  // 3. pad (padding is in output px; convert to working px)
+  const outW = S.outSize, outH = Math.round(outW * wh / ww);
+  const padWorking = Math.round(S.pad * (ww / outW));
+  const pw=ww+padWorking*2, ph=wh+padWorking*2;
   const pmask=new Uint8Array(pw*ph);
-  for(let y=0;y<wh;y++)for(let x=0;x<ww;x++)pmask[(y+S.pad)*pw+(x+S.pad)]=mask[y*ww+x];
+  for(let y=0;y<wh;y++)for(let x=0;x<ww;x++)pmask[(y+padWorking)*pw+(x+padWorking)]=mask[y*ww+x];
   // 4. SDF
   let ch1, ch2=null, ch3=null;
   if(S.chan===1){ ch1=computeSDF(pmask,pw,ph); }
-  else if(S.chan===2){ [ch1,ch2]=computeSDF2(pmask,pw,ph); }
-  else { [ch1,ch2,ch3]=computeSDF3(pmask,pw,ph); }
+  else { [ch1,ch2,ch3]=computeMSDF(pmask,pw,ph); }
   // 5. map to [0,1] and downsample to output size
-  const map=v=>Math.max(0,Math.min(1,0.5+v/(2*S.spread)));
+  // Spread is in OUTPUT pixels; convert to working (input) pixels
+  const spreadWorking = S.spread * (ww / outW);
+  const map=v=>Math.max(0,Math.min(1,0.5+v/(2*spreadWorking)));
   const ow=S.outSize, oh=Math.max(1,Math.round(S.outSize*ph/pw));
-  const o1=new Float32Array(ow*oh); let o2=S.chan>=2?new Float32Array(ow*oh):null; let o3=S.chan===3?new Float32Array(ow*oh):null;
+  const o1=new Float32Array(ow*oh); let o2=S.chan===3?new Float32Array(ow*oh):null; let o3=S.chan===3?new Float32Array(ow*oh):null;
   for(let y=0;y<oh;y++)for(let x=0;x<ow;x++){
     // box downsample from padded working buffer
     const sx0=Math.floor(x*pw/ow), sx1=Math.min(pw,Math.floor((x+1)*pw/ow)+1);
@@ -293,30 +657,60 @@ function drawPreview(){
     dd[i*4]=Math.round(ch1[i]*255); dd[i*4+1]=ch2?Math.round(ch2[i]*255):Math.round(ch1[i]*255); dd[i*4+2]=ch3?Math.round(ch3[i]*255):Math.round(ch1[i]*255); dd[i*4+3]=255;
   }
   cx.putImageData(id,0,0);
-  // test render: sample the SDF at 48px tall as a shader would
-  const th=48, tw=Math.max(1,Math.round(48*ow/oh));
-  const tc=$("pv-test"); tc.width=tw*4; tc.height=th*4;
-  const t2=tc.getContext("2d"); t2.imageSmoothingEnabled=true;
-  // draw SDF into temp, then threshold like a shader
+  // test render: page-driven canvas size, zoom controls camera distance.
+  // Uses proper fwidth-based smoothstep antialiasing like a real SDF shader.
+  const tc=$("pv-test");
+  const rect=tc.getBoundingClientRect();
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const dw=Math.max(1,Math.round(rect.width*dpr)), dh=Math.max(1,Math.round(rect.width*dpr*oh/ow));
+  if(tc.width!==dw||tc.height!==dh){tc.width=dw;tc.height=dh;}
+  const t2=tc.getContext("2d");
+  t2.imageSmoothingEnabled=true; t2.imageSmoothingQuality="high";
+  // SDF source at output resolution — keep channels separate!
+  // MSDF must sample R,G,B independently (bilinear) THEN take median.
+  // Collapsing to median before upscaling = just 1-channel rendering.
   const tmp=document.createElement("canvas"); tmp.width=ow; tmp.height=oh;
   const tx=tmp.getContext("2d"), ti=tx.createImageData(ow,oh), td=ti.data;
-  for(let i=0;i<ow*oh;i++){let v=ch1[i]; if(ch3){const a=ch1[i],b=ch2[i],c=ch3[i]; v=Math.max(Math.min(a,b),Math.min(Math.max(a,b),c));} else if(ch2){v=Math.min(ch1[i],ch2[i]);} td[i*4]=td[i*4+1]=td[i*4+2]=Math.round(v*255); td[i*4+3]=255;}
-  tx.putImageData(ti,0,0);
-  t2.clearRect(0,0,tc.width,tc.height);
-  // emulate shader: smoothstep(0.5-aaf, 0.5+aaf, d)
-  const small=document.createElement("canvas"); small.width=tw; small.height=th;
-  const sx=small.getContext("2d"); sx.drawImage(tmp,0,0,tw,th);
-  const si=sx.getImageData(0,0,tw,th).data;
-  const big=t2.createImageData(tc.width,tc.height), bd=big.data;
-  for(let y=0;y<tc.height;y++)for(let x=0;x<tc.width;x++){
-    const spx=Math.min(tw-1,Math.floor(x/tc.width*tw)), spy=Math.min(th-1,Math.floor(y/tc.height*th));
-    const d=si[(spy*tw+spx)*4]/255;
-    const aaf=0.08;
-    let a=(d-(0.5-aaf))/(2*aaf); a=Math.max(0,Math.min(1,a)); a=a*a*(3-2*a);
-    const o=(y*tc.width+x)*4;
-    bd[o]=bd[o+1]=bd[o+2]=235; bd[o+3]=Math.round(a*255);
+  for(let i=0;i<ow*oh;i++){
+    td[i*4]=Math.round(ch1[i]*255);
+    td[i*4+1]=ch2?Math.round(ch2[i]*255):Math.round(ch1[i]*255);
+    td[i*4+2]=ch3?Math.round(ch3[i]*255):Math.round(ch1[i]*255);
+    td[i*4+3]=255;
   }
-  t2.putImageData(big,0,0);
+  tx.putImageData(ti,0,0);
+  // Render SDF to display size with zoom (bilinear = GPU texture sampling, per-channel)
+  // Zoom 1.0 = fit, >1 = magnify (closer), <1 = minify (farther)
+  const zw=S.zoom;
+  const sw=ow/zw, sh=oh/zw; // source rect size in SDF pixels
+  const sx0=(ow-sw)/2, sy0=(oh-sh)/2; // centered
+  const rt=document.createElement("canvas"); rt.width=dw; rt.height=dh;
+  const rx=rt.getContext("2d"); rx.imageSmoothingEnabled=true; rx.imageSmoothingQuality="high";
+  rx.drawImage(tmp,sx0,sy0,sw,sh,0,0,dw,dh);
+  const ri=rx.getImageData(0,0,dw,dh), rd=ri.data;
+  // Reconstruct scalar field AFTER sampling: median(R,G,B) for 3ch, min(R,G) for 2ch
+  // This is the actual MSDF shader step — must happen post-interpolation.
+  const sdf=new Float32Array(dw*dh);
+  for(let i=0;i<dw*dh;i++){
+    const r=rd[i*4]/255, g=rd[i*4+1]/255, b=rd[i*4+2]/255;
+    let v;
+    if(ch3){ v=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b)); } // median
+    else if(ch2){ v=Math.min(r,g); }
+    else { v=r; }
+    sdf[i]=v;
+  }
+  const sdfAt=(x,y)=>{x=x<0?0:x>=dw?dw-1:x; y=y<0?0:y>=dh?dh-1:y; return sdf[y*dw+x];};
+  for(let y=0;y<dh;y++)for(let x=0;x<dw;x++){
+    const i=(y*dw+x)*4;
+    const d=sdf[y*dw+x];
+    const dx=(sdfAt(x+1,y)-sdfAt(x-1,y))*0.5;
+    const dy=(sdfAt(x,y+1)-sdfAt(x,y-1))*0.5;
+    const w=(Math.abs(dx)+Math.abs(dy))*0.75+1e-6; // fwidth, like a shader
+    let a=(d-(0.5-w))/(2*w); a=Math.max(0,Math.min(1,a)); a=a*a*(3-2*a);
+    rd[i]=rd[i+1]=rd[i+2]=235; rd[i+3]=Math.round(a*255);
+  }
+  rx.putImageData(ri,0,0);
+  t2.clearRect(0,0,dw,dh);
+  t2.drawImage(rt,0,0);
 }
 
 function download(){
@@ -346,6 +740,7 @@ seg($("seg-chan"), v=>{S.chan=+v;$("v-chan").textContent=v;});
 seg($("seg-sign"), v=>{S.sign=+v;$("v-sign").textContent=v==="1"?"+inside":"+outside";});
 $("size").addEventListener("change",e=>{S.outSize=+e.target.value;$("v-size").textContent=e.target.value;});
 $("spread").addEventListener("input",e=>{S.spread=+e.target.value;$("v-spread").textContent=e.target.value;});
+$("zoom").addEventListener("input",e=>{S.zoom=+e.target.value/100;$("v-zoom").textContent=S.zoom.toFixed(2); if(S.sdf) drawPreview();});
 $("pad").addEventListener("input",e=>{S.pad=+e.target.value;$("v-pad").textContent=e.target.value;});
 $("thr").addEventListener("input",e=>{S.thr=+e.target.value;$("v-thr").textContent=e.target.value;});
 $("gen").addEventListener("click",generate);
