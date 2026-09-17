@@ -2,6 +2,7 @@
 // spectrum. Presentation only; the band maths is in lib/eq.js.
 // Drag a handle or use the arrow keys; double-tap or Enter resets a band to
 // the reference gain.
+import { readTokens } from '../shared/ui.js';
 import { EQ_BAND_NAMES, EQ_REFERENCE_GAIN, gainToEQPosition, eqPositionToGain, formatGain, frequencyBandModel } from './lib/eq.js';
 
 const PAD = { left: 34, right: 10, top: 16, bottom: 43 };
@@ -9,12 +10,20 @@ const HIT_RADIUS = 22;        // px around a handle that grabs it
 const DOUBLE_TAP_MS = 340;
 const KEY_STEP = .015;        // arrow-key step along the log gain axis
 
-const COLORS = {
-  background: '#130f0b', grid: '#33291f', zeroLine: '#5b4934', axisLabel: '#8b7b68',
-  bar: 'rgba(184,170,152,.12)', barActive: 'rgba(232,147,12,.22)', reference: 'rgba(240,198,90,.65)',
-  curve: '#e8930c', glow: 'rgba(232,147,12,.17)', handleFill: '#130f0b', handle: '#f0c65a', handleActive: '#f5eee3',
-  bandLabel: '#f5eee3', gainLabel: '#e8930c', caption: '#b8aa98', referenceLabel: '#f0c65a',
-};
+// Canvas 2D cannot use CSS variables, so the palette is read from the design
+// tokens once. `alpha` entries are drawn through globalAlpha.
+function readPalette() {
+  const t = readTokens('--well', '--line-faint', '--line-strong', '--dim', '--muted', '--ink', '--accent', '--highlight', '--font-mono');
+  return {
+    background: t['--well'], grid: t['--line-faint'], zeroLine: t['--line-strong'], axisLabel: t['--dim'],
+    bar: t['--muted'], barAlpha: .12, barActive: t['--accent'], barActiveAlpha: .22,
+    reference: t['--highlight'], referenceAlpha: .65,
+    curve: t['--accent'], glow: t['--accent'], glowAlpha: .17,
+    handleFill: t['--well'], handle: t['--highlight'], handleActive: t['--ink'],
+    bandLabel: t['--ink'], gainLabel: t['--accent'], caption: t['--muted'], referenceLabel: t['--highlight'],
+    font: t['--font-mono'],
+  };
+}
 
 // getSize() -> { w, h } of the loaded image (0 before one loads); the band
 // radii adapt to it. onChange() fires whenever a gain changes.
@@ -22,6 +31,8 @@ export function createEQWidget(canvas, { getSize, onChange }) {
   const gains = [EQ_REFERENCE_GAIN, EQ_REFERENCE_GAIN, EQ_REFERENCE_GAIN, EQ_REFERENCE_GAIN, EQ_REFERENCE_GAIN];
   let bandEnergy = [0, 0, 0, 0, 0];
   const interaction = { active: -1, lastTapBand: -1, lastTapTime: 0 };
+  const COLORS = readPalette();
+  const font = (px) => `${px}px ${COLORS.font}`;
 
   function geometry() {
     const width = canvas.clientWidth || 260;
@@ -58,7 +69,7 @@ export function createEQWidget(canvas, { getSize, onChange }) {
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, g.width, g.height);
 
-    ctx.font = '9px "Azeret Mono", monospace';
+    ctx.font = font(9);
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1;
     [0, 1, 10, 100].forEach(gain => {
@@ -78,13 +89,16 @@ export function createEQWidget(canvas, { getSize, onChange }) {
       const right = i === 4 ? g.width - g.pad.right : (g.points[i].x + g.points[i + 1].x) * .5;
       const barHeight = g.plotHeight * .92 * energyLogs[i] / strongest;
       ctx.fillStyle = i === interaction.active ? COLORS.barActive : COLORS.bar;
+      ctx.globalAlpha = i === interaction.active ? COLORS.barActiveAlpha : COLORS.barAlpha;
       ctx.fillRect(left + 2, zeroY - barHeight, Math.max(1, right - left - 4), barHeight);
+      ctx.globalAlpha = 1;
     }
 
     const referenceY = g.pad.top + (1 - gainToEQPosition(EQ_REFERENCE_GAIN)) * g.plotHeight;
     ctx.save();
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = COLORS.reference;
+    ctx.globalAlpha = COLORS.referenceAlpha;
     ctx.beginPath(); ctx.moveTo(g.pad.left, referenceY + .5); ctx.lineTo(g.width - g.pad.right, referenceY + .5); ctx.stroke();
     ctx.restore();
 
@@ -108,7 +122,9 @@ export function createEQWidget(canvas, { getSize, onChange }) {
     g.points.forEach((point, index) => {
       if (index === interaction.active) {
         ctx.fillStyle = COLORS.glow;
+        ctx.globalAlpha = COLORS.glowAlpha;
         ctx.beginPath(); ctx.arc(point.x, point.y, HIT_RADIUS, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
       }
       ctx.fillStyle = COLORS.handleFill;
       ctx.strokeStyle = index === interaction.active ? COLORS.handleActive : COLORS.handle;
@@ -116,14 +132,14 @@ export function createEQWidget(canvas, { getSize, onChange }) {
       ctx.beginPath(); ctx.arc(point.x, point.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = COLORS.bandLabel;
       ctx.textAlign = 'center';
-      ctx.font = '8px "Azeret Mono", monospace';
+      ctx.font = font(8);
       ctx.fillText(`${g.model.labels[index]}px`, point.x, bottom + 12);
       ctx.fillStyle = COLORS.gainLabel;
-      ctx.font = '9px "Azeret Mono", monospace';
+      ctx.font = font(9);
       ctx.fillText(formatGain(gains[index]), point.x, bottom + 27);
     });
 
-    ctx.font = '9px "Azeret Mono", monospace';
+    ctx.font = font(9);
     ctx.textAlign = 'left';
     ctx.fillStyle = COLORS.caption;
     const active = interaction.active;
@@ -200,6 +216,8 @@ export function createEQWidget(canvas, { getSize, onChange }) {
   canvas.addEventListener('blur', () => { interaction.active = -1; draw(); });
   new ResizeObserver(draw).observe(canvas);
   draw();
+  // The first draw can land before the mono web font has loaded.
+  if (document.fonts) document.fonts.ready.then(draw);
 
   return {
     gains,

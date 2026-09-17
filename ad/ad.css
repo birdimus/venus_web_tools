@@ -1,0 +1,119 @@
+/* The sponsored slot under the suite header: a 728x90 leaderboard that becomes
+   a 320x50 mobile banner. Markup: /ad/ad.html. Rules: the disclosure line
+   stays with the slot, no price is ever shown, and the photo is served from
+   this directory so there is no third-party image request. */
+
+/* shared/components.css hides .ad-wrap until this stylesheet loads. */
+.ad-wrap {
+  display: block;
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: 10px clamp(14px, 3vw, 30px) 2px;
+}
+.ad-slot {
+  position: relative;
+  width: min(728px, 100%);
+  height: 90px;
+  margin: 0 auto;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+  text-decoration: none;
+}
+.ad-photo {
+  height: 100%;
+  width: auto;
+  display: block;
+  flex: none;
+}
+.ad-copy {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  padding: 8px 66px 8px 18px;
+  background: var(--panel);
+  text-align: left;
+}
+.ad-name {
+  display: block;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.ad-name-short { display: none; }
+.ad-tagline {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.ad-cta {
+  display: block;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ad-label {
+  position: absolute;
+  top: 7px;
+  right: 11px;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: .12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.ad-disclosure {
+  position: absolute;
+  left: 8px;
+  right: 11px;
+  bottom: 5px;
+  z-index: 2;
+  justify-self: stretch;
+  color: var(--muted);
+  font-size: 6px;
+  line-height: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+.ad-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .ad-wrap { padding-top: 8px; padding-bottom: 0; }
+  .ad-slot {
+    width: 320px;
+    max-width: 100%;
+    height: 50px;
+  }
+  .ad-copy { gap: 2px; padding: 5px 48px 5px 9px; }
+  .ad-name { font-size: 10px; line-height: 1.1; }
+  .ad-name-full { display: none; }
+  .ad-name-short { display: block; }
+  .ad-tagline { display: none; }
+  .ad-cta { font-size: 8.5px; line-height: 1.1; }
+  .ad-label { top: 5px; right: 7px; font-size: 6px; }
+  .ad-disclosure {
+    left: 7px;
+    right: 7px;
+    bottom: 3px;
+    max-width: none;
+    font-size: 4.5px;
+    line-height: 1.05;
+    letter-spacing: -.01em;
+    white-space: normal;
+  }
+}

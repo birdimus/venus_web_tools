@@ -9,7 +9,7 @@ import { controlParams, generateMaps } from './lib/pipeline.js';
 import { createEQWidget } from './eq-widget.js';
 import { createPreview } from './preview-gl.js';
 import { createDepthEstimator } from './ai-depth.js';
-import { downloadBlob, setupDrop, initRangeFills, syncRangeFill } from '../shared/ui.js';
+import { downloadBlob, setupDrop, initRanges, syncRange } from '../shared/ui.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -18,7 +18,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 // different token than the one it started with abandons its work.
 const state = {
   width: 0, height: 0, luma: null, depthFloat: null, normalFloat: null, textureBitmap: null,
-  convention: 'gl', outputView: 'normal', token: 0, ready: false,
+  convention: 'gl', token: 0, ready: false,
   lightX: .44, lightY: .44, normalName: 'normal-map', depthName: 'height-16bit', aoName: 'ao-cavity',
 };
 
@@ -29,7 +29,7 @@ const statusEl = $('#status'), dimensionsEl = $('#dimensions');
 const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth'), downloadAOBtn = $('#downloadAO');
 const normalDepth = $('#normalDepth'), dithering = $('#dithering');
 const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus');
-const stage = $('#stage'), normalStage = $('#normalStage'), normalEmpty = $('#normalEmpty'), lightDot = $('#lightDot');
+const stage = $('#stage'), normalStage = $('#normalStage'), lightDot = $('#lightDot');
 const smooth = $('#smooth'), invert = $('#invert');
 const blackPoint = $('#blackPoint'), whitePoint = $('#whitePoint'), gamma = $('#gamma');
 const power = $('#power');
@@ -39,7 +39,8 @@ const previewDiffuse = $('#previewDiffuse'), previewAlbedo = $('#previewAlbedo')
 
 function setStatus(text, busy = false, error = false) {
   statusEl.textContent = text;
-  statusEl.className = busy ? 'busy' : error ? 'error' : '';
+  statusEl.classList.toggle('is-busy', busy);
+  statusEl.classList.toggle('is-error', error);
 }
 
 const frequencyCache = createFrequencyCache();
@@ -57,6 +58,8 @@ try {
 } catch (e) { setStatus('WEBGL SHADER ERROR', false, true); console.error(e); }
 
 function renderPreview() {
+  // Nothing to light yet: leave the stage showing its checkerboard.
+  if (!state.ready && !state.textureBitmap) return;
   preview.render({
     flipY: state.convention === 'gl' ? 1 : -1, lightX: state.lightX, lightY: state.lightY,
     roughness: +previewRoughness.value, metalness: +previewMetalness.value,
@@ -97,8 +100,7 @@ async function showLoadedHeight(w, h) {
   dimensionsEl.textContent = `${w} × ${h} PX`;
   stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
   normalStage.style.setProperty('--stage-ratio', `${w} / ${h}`);
-  normalEmpty.hidden = true;
-  stage.classList.add('ready'); normalStage.classList.add('ready');
+  stage.classList.add('is-ready'); normalStage.classList.add('is-ready');
   await generate();
 }
 
@@ -134,7 +136,6 @@ async function loadDepth(file) {
     downloadDepthBtn.disabled = !state.depthFloat; downloadAOBtn.disabled = true;
     setOutputNames(file.name, 'height-map');
     depthDrop.classList.add('has-file');
-    $('#depthFile').className = 'filename';
     thumbFromFile(file, $('#depthThumb'));
     await showLoadedHeight(w, h);
   } catch (err) {
@@ -149,7 +150,6 @@ async function loadTexture(file) {
     state.textureBitmap = await decodeImage(file);
     textureDrop.classList.add('has-file');
     $('#textureFile').textContent = file.name;
-    $('#textureFile').className = 'filename';
     thumbFromFile(file, $('#textureThumb'));
     setOutputNames(file.name, 'image');
     generateDepthBtn.disabled = false;
@@ -195,7 +195,7 @@ async function generateAIDepth() {
     state.width = w; state.height = h; state.depthFloat = depthFloat; state.luma = luma; state.normalFloat = null;
     downloadDepthBtn.disabled = !state.depthFloat;
     depthDrop.classList.add('has-file');
-    $('#depthFile').textContent = 'AI depth · 16-bit'; $('#depthFile').className = 'filename';
+    $('#depthFile').textContent = 'AI depth · 16-bit';
     setGeneratedDepthThumb(luma, w, h);
     await showLoadedHeight(w, h);
     aiStatus.textContent = `DEPTH READY · 16-BIT · ${depthEstimator.backend.toUpperCase()}`;
@@ -309,65 +309,42 @@ downloadAOBtn.addEventListener('click', () => {
 });
 
 // ---------- wiring ----------
-initRangeFills();
+// Slider fills and readouts are generic (shared/ui.js); only the log-mapped
+// power slider needs its own text.
+initRanges(document, {
+  power: (v) => { const gain = powerGain(v); return `×${gain < 10 ? gain.toFixed(1) : gain.toFixed(0)}`; },
+});
 
 generateDepthBtn.addEventListener('click', generateAIDepth);
 depthInput.addEventListener('change', () => loadDepth(depthInput.files[0]));
 textureInput.addEventListener('change', () => loadTexture(textureInput.files[0]));
-setupDrop(depthDrop, loadDepth, 'drag');
-setupDrop(textureDrop, loadTexture, 'drag');
+setupDrop(depthDrop, loadDepth);
+setupDrop(textureDrop, loadTexture);
 
-function bindRange(input, valueEl, format) {
-  input.addEventListener('input', () => { $(valueEl).textContent = format(+input.value); scheduleGenerate(); });
-}
-bindRange(smooth, '#smoothValue', v => `${v.toFixed(2)} px`);
+for (const input of [smooth, gamma, sharpen, power, aoIntensity]) input.addEventListener('input', scheduleGenerate);
 // Black and white points push each other so that black < white always holds.
 blackPoint.addEventListener('input', () => {
-  if (+blackPoint.value >= +whitePoint.value) { whitePoint.value = Math.min(100, +blackPoint.value + 1); syncRangeFill(whitePoint); }
-  $('#blackPointValue').textContent = (+blackPoint.value).toFixed(0) + '%';
-  $('#whitePointValue').textContent = (+whitePoint.value).toFixed(0) + '%';
+  if (+blackPoint.value >= +whitePoint.value) { whitePoint.value = Math.min(100, +blackPoint.value + 1); syncRange(whitePoint); }
   scheduleGenerate();
 });
 whitePoint.addEventListener('input', () => {
-  if (+whitePoint.value <= +blackPoint.value) { blackPoint.value = Math.max(0, +whitePoint.value - 1); syncRangeFill(blackPoint); }
-  $('#blackPointValue').textContent = (+blackPoint.value).toFixed(0) + '%';
-  $('#whitePointValue').textContent = (+whitePoint.value).toFixed(0) + '%';
+  if (+whitePoint.value <= +blackPoint.value) { blackPoint.value = Math.max(0, +whitePoint.value - 1); syncRange(blackPoint); }
   scheduleGenerate();
 });
-bindRange(gamma, '#gammaValue', v => v.toFixed(2));
-bindRange(sharpen, '#sharpenValue', v => v.toFixed(2) + '×');
-power.addEventListener('input', () => {
-  const value = powerGain(+power.value);
-  $('#powerValue').textContent = `×${value < 10 ? value.toFixed(1) : value.toFixed(0)}`;
-  scheduleGenerate();
-});
-bindRange(aoIntensity, '#aoIntensityValue', v => v.toFixed(2) + '×');
 invert.addEventListener('change', scheduleGenerate);
 dithering.addEventListener('change', scheduleGenerate);
 normalDepth.addEventListener('change', () => {
   downloadBtn.textContent = normalDepth.value === '16' ? 'Download 16-bit normal' : 'Download normal PNG';
 });
-
-$$('[data-convention]').forEach(btn => btn.addEventListener('click', () => {
-  state.convention = btn.dataset.convention;
-  $$('[data-convention]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-  scheduleGenerate();
-}));
-$$('[data-output-view]').forEach(btn => btn.addEventListener('click', () => {
-  state.outputView = btn.dataset.outputView;
-  $$('[data-output-view]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-  $$('.output-canvas').forEach(c => c.classList.toggle('is-active', c.id === `${state.outputView}Canvas`));
-  normalStage.dataset.outputView = state.outputView;
-}));
-
-function bindPreviewControl(input, valueEl) {
-  const update = () => { $(valueEl).textContent = (+input.value).toFixed(2); renderPreview(); };
-  input.addEventListener('input', update); update();
+for (const radio of $$('input[name="convention"]')) {
+  if (radio.checked) state.convention = radio.value; // the browser may have restored it
+  radio.addEventListener('change', () => { state.convention = radio.value; scheduleGenerate(); });
 }
-bindPreviewControl(previewRoughness, '#previewRoughnessValue');
-bindPreviewControl(previewMetalness, '#previewMetalnessValue');
-bindPreviewControl(previewDiffuse, '#previewDiffuseValue');
+// (The Height / Normals / AO tabs need no script: see .view-stack in normals.css.)
+
+for (const input of [previewRoughness, previewMetalness, previewDiffuse]) input.addEventListener('input', renderPreview);
 previewAlbedo.addEventListener('change', renderPreview);
+renderPreview();
 
 // Drag on the preview to move the light.
 function moveLight(e) {
@@ -380,4 +357,4 @@ function moveLight(e) {
 }
 stage.addEventListener('pointerdown', e => { stage.setPointerCapture(e.pointerId); moveLight(e); });
 stage.addEventListener('pointermove', e => { if (stage.hasPointerCapture(e.pointerId)) moveLight(e); });
-new ResizeObserver(() => preview.render()).observe(stage);
+new ResizeObserver(renderPreview).observe(stage);

@@ -1,0 +1,106 @@
+/* Design tokens. This is the only stylesheet that holds colour values: every
+   other rule refers to these names. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/shared/fonts/ibm-plex-sans-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Azeret Mono";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("/shared/fonts/azeret-mono-latin.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, darkest to lightest. */
+  --bg: #100d09;            /* page; keep <meta name="theme-color"> in step */
+  --well: #130f0b;          /* recessed areas: stages, EQ, segmented tracks, dropzones */
+  --panel: #19140f;
+  --panel-2: #211a13;       /* raised strips inside a panel; hover fills */
+  --control: #2a2117;       /* secondary buttons, file buttons */
+  --panel-3: #352b20;       /* disabled fills, progress track */
+  --checker: #1b1610;       /* transparency checkerboard on --well */
+
+  /* Lines. */
+  --line-faint: #33291f;
+  --line: #3d3125;
+  --line-strong: #5b4934;
+  --line-bright: #66533d;   /* dashed dropzone outline, secondary button border */
+  --track: #4a3c2c;         /* range track, switch when off */
+
+  /* Text. */
+  --ink: #f5eee3;
+  --muted: #b8aa98;
+  --dim: #8b7b68;
+
+  /* Accent. */
+  --accent: #e8930c;
+  --accent-ink: #1a0f03;    /* text on an accent fill */
+  --highlight: #f0c65a;
+
+  /* Meaning, not theme: these do not follow the palette hue. */
+  --error: #ff8a70;
+  --ok: #88b37d;
+  --chan-r: #da6b54;
+  --chan-g: #9bbf67;
+  --chan-b: #6f9cc8;
+  --chan-a: #d7bd8a;
+
+  /* Derived. */
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent) 20%, transparent);
+  --bg-veil: color-mix(in srgb, var(--bg) 97%, transparent);
+  --stage-veil: color-mix(in srgb, var(--well) 78%, transparent);
+  --shadow: 0 16px 42px rgb(0 0 0 / .32);
+
+  /* Type. */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Azeret Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-3xs: 8px;
+  --fs-2xs: 9px;
+  --fs-xs: 10px;
+  --fs-sm: 11px;
+  --fs-md: 12px;
+  --fs-lg: 13px;
+  --fs-xl: 15px;
+  --fs-2xl: 19px;
+  --ls-caps: .08em;
+
+  /* Spacing and density. The tools are dense on purpose: these are the
+     compact values the Normal Map Generator settled on. */
+  --sp-1: 3px;
+  --sp-2: 5px;
+  --sp-3: 7px;
+  --sp-4: 10px;
+  --sp-5: 14px;
+  --pad-y: 9px;             /* rail sections */
+  --pad-x: 10px;
+  --gap-workbench: 10px;
+  --control-gap: 7px;       /* between stacked controls */
+
+  /* Control sizes. */
+  --control-h: 38px;        /* primary actions */
+  --control-h-sm: 32px;     /* ghost buttons, selects, segmented buttons */
+  --control-h-xs: 24px;     /* file buttons, slot buttons */
+  --tab-h: 36px;
+  --range-h: 24px;
+  --range-track: 4px;
+  --range-thumb: 18px;
+  --switch-w: 44px;
+  --switch-h: 26px;
+  --switch-knob: 18px;
+  --drop-h: 64px;
+  --drop-art: 38px;
+  --suitebar-h: 62px;
+
+  --radius: 10px;
+  --radius-md: 7px;
+  --radius-sm: 5px;
+}
