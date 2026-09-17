@@ -3,297 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#17120c" />
-  <link rel="icon" href="data:," />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#100d09" /><!-- = --bg in /shared/tokens.css -->
   <title>NYX Graphics</title>
-  <style>
-    :root {
-      --page: #21180d;
-      --page-deep: #17120c;
-      --panel: #2b2013;
-      --panel-hover: #342719;
-      --line: #574124;
-      --line-strong: #8a6028;
-      --text: #fff3d6;
-      --muted: #c6ad80;
-      --quiet: #9a815b;
-      --accent: #e8930c;
-      --accent-hot: #ffb92e;
-      --accent-ink: #211304;
-      --grid: rgba(232, 147, 12, .065);
-      --shadow: rgba(0, 0, 0, .36);
-      --focus: #ffd675;
-    }
-
-    @media (prefers-color-scheme: light) {
-      :root {
-        --page: #f3e6c9;
-        --page-deep: #e7d3aa;
-        --panel: #fff8e8;
-        --panel-hover: #fffdf6;
-        --line: #c9a76d;
-        --line-strong: #a66b1c;
-        --text: #291b0c;
-        --muted: #725b39;
-        --quiet: #8a7049;
-        --accent: #c87100;
-        --accent-hot: #e8930c;
-        --accent-ink: #fff8e8;
-        --grid: rgba(126, 73, 10, .07);
-        --shadow: rgba(76, 43, 8, .14);
-        --focus: #8b4e00;
-      }
-    }
-
-    * { box-sizing: border-box; }
-
-    html { min-height: 100%; background: var(--page-deep); }
-
-    body {
-      min-height: 100vh;
-      margin: 0;
-      overflow-x: hidden;
-      color: var(--text);
-      background:
-        linear-gradient(var(--grid) 1px, transparent 1px),
-        linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-        radial-gradient(circle at 15% -20%, rgba(232, 147, 12, .12), transparent 38rem),
-        var(--page);
-      background-size: 32px 32px, 32px 32px, auto, auto;
-      font-family: "Avenir Next", Avenir, "Segoe UI", Helvetica, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      background: linear-gradient(180deg, transparent 70%, var(--page-deep));
-      opacity: .72;
-    }
-
-    main {
-      position: relative;
-      width: min(1120px, calc(100% - 48px));
-      min-height: 100vh;
-      margin: 0 auto;
-      padding: clamp(64px, 10vh, 118px) 0 72px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-
-    .intro {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-      gap: 32px;
-      padding-bottom: 30px;
-      border-bottom: 1px solid var(--line);
-    }
-
-    h1 {
-      margin: 0;
-      max-width: 760px;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: clamp(46px, 8vw, 88px);
-      font-weight: 500;
-      letter-spacing: -.052em;
-      line-height: .92;
-    }
-
-    .descriptor {
-      margin: 18px 0 0;
-      color: var(--muted);
-      font-size: clamp(16px, 2vw, 20px);
-      line-height: 1.45;
-      letter-spacing: -.01em;
-    }
-
-    .index-mark {
-      width: 82px;
-      height: 82px;
-      display: grid;
-      place-items: center;
-      border: 1px solid var(--line-strong);
-      border-radius: 50%;
-      color: var(--accent-hot);
-    }
-
-    .index-mark svg { width: 40px; height: 40px; }
-
-    .tools {
-      margin-top: 42px;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-    }
-
-    .tool {
-      --card-accent: var(--accent);
-      min-width: 0;
-      min-height: 300px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      color: var(--text);
-      text-decoration: none;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      box-shadow: 0 14px 36px -28px var(--shadow);
-      transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
-    }
-
-    .tool:hover {
-      background: var(--panel-hover);
-      border-color: var(--line-strong);
-      transform: translateY(-3px);
-    }
-
-    .tool:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 4px;
-    }
-
-    .tool-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .tool-number {
-      color: var(--quiet);
-      font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      letter-spacing: .08em;
-    }
-
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--muted);
-      font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-    }
-
-    .status::before {
-      content: "";
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--card-accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--card-accent) 18%, transparent);
-    }
-
-    .tool-icon {
-      height: 112px;
-      margin: 20px 0 16px;
-      display: grid;
-      place-items: center;
-      color: var(--accent-hot);
-    }
-
-    .tool-icon svg {
-      width: 104px;
-      height: 104px;
-      overflow: visible;
-    }
-
-    .tool h2 {
-      margin: auto 0 8px;
-      max-width: 12ch;
-      font-size: clamp(21px, 2.3vw, 29px);
-      line-height: 1.05;
-      letter-spacing: -.035em;
-      font-weight: 650;
-    }
-
-    .tool p {
-      min-height: 3em;
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
-    .open-arrow {
-      align-self: flex-end;
-      margin-top: 18px;
-      color: var(--card-accent);
-      font-size: 23px;
-      line-height: 1;
-      transition: transform 160ms ease;
-    }
-
-    .tool:hover .open-arrow { transform: translateX(4px); }
-
-    .tool.next {
-      --card-accent: var(--quiet);
-      background:
-        repeating-linear-gradient(135deg, transparent 0 14px, var(--grid) 14px 15px),
-        var(--panel);
-    }
-
-    .tool.next .tool-icon { color: var(--quiet); opacity: .74; }
-    .tool.next .open-arrow { color: var(--quiet); }
-
-    .tool-footer {
-      margin-top: 32px;
-      display: flex;
-      justify-content: space-between;
-      gap: 24px;
-      color: var(--quiet);
-      font: 600 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      letter-spacing: .09em;
-      text-transform: uppercase;
-    }
-
-    @media (max-width: 780px) {
-      main {
-        width: min(100% - 28px, 560px);
-        padding: 48px 0 40px;
-        justify-content: flex-start;
-      }
-
-      .intro {
-        grid-template-columns: minmax(0, 1fr) 56px;
-        align-items: center;
-        gap: 16px;
-        padding-bottom: 24px;
-      }
-
-      .index-mark { width: 56px; height: 56px; }
-      .index-mark svg { width: 29px; height: 29px; }
-      .descriptor { margin-top: 12px; font-size: 15px; }
-      .tools { grid-template-columns: 1fr; gap: 12px; margin-top: 24px; }
-
-      .tool {
-        min-height: 0;
-        padding: 18px;
-        display: grid;
-        grid-template-columns: 68px minmax(0, 1fr) auto;
-        grid-template-rows: auto auto 1fr;
-        column-gap: 16px;
-        align-items: center;
-      }
-
-      .tool-top { grid-column: 1 / -1; margin-bottom: 14px; }
-      .tool-icon { grid-column: 1; grid-row: 2 / 4; height: auto; margin: 0; }
-      .tool-icon svg { width: 66px; height: 66px; }
-      .tool h2 { grid-column: 2; grid-row: 2; margin: 0 0 6px; font-size: 21px; }
-      .tool p { grid-column: 2; grid-row: 3; min-height: 0; font-size: 13px; }
-      .open-arrow { grid-column: 3; grid-row: 2 / 4; margin: 0; }
-      .tool-footer { margin-top: 24px; flex-direction: column; gap: 5px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .tool, .open-arrow { transition: none; }
-    }
-  </style>
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/landing.css" />
 </head>
 <body>
   <main>
@@ -315,7 +32,7 @@
       <a class="tool" href="/normals/">
         <div class="tool-top">
           <span class="tool-number">01</span>
-          <span class="status">Live</span>
+          <span class="tool-status">Live</span>
         </div>
         <div class="tool-icon" aria-hidden="true">
           <svg viewBox="0 0 112 112" fill="none">
@@ -333,7 +50,7 @@
       <a class="tool" href="/dxt/">
         <div class="tool-top">
           <span class="tool-number">02</span>
-          <span class="status">Live</span>
+          <span class="tool-status">Live</span>
         </div>
         <div class="tool-icon" aria-hidden="true">
           <svg viewBox="0 0 112 112" fill="none">
@@ -348,9 +65,10 @@
         <span class="open-arrow" aria-hidden="true">→</span>
       </a>
 
-      <a class="tool" href="/sdf/" aria-label="SDF Generator">
+      <a class="tool" href="/sdf/">
         <div class="tool-top">
           <span class="tool-number">03</span>
+          <span class="tool-status">Live</span>
         </div>
         <div class="tool-icon" aria-hidden="true">
           <svg viewBox="0 0 112 112" fill="none">
@@ -360,7 +78,7 @@
             <circle cx="56" cy="56" r="3.5" fill="currentColor"/>
           </svg>
         </div>
-        <h2>SDF</h2>
+        <h2>SDF Generator</h2>
         <p>Generate and inspect signed distance fields for crisp scalable assets.</p>
         <span class="open-arrow" aria-hidden="true">→</span>
       </a>

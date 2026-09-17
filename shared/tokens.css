@@ -58,6 +58,7 @@
   --accent-ring: color-mix(in srgb, var(--accent) 20%, transparent);
   --bg-veil: color-mix(in srgb, var(--bg) 97%, transparent);
   --stage-veil: color-mix(in srgb, var(--well) 78%, transparent);
+  --shade: rgb(0 0 0 / .36);              /* neutral drop-shadow colour */
   --shadow: 0 16px 42px rgb(0 0 0 / .32);
 
   /* Type. */
