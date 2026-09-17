@@ -134,6 +134,10 @@ sub-texel and cannot be preserved by any field; corners are quantised to the wor
 
 ## 3. Two-field output
 
+> Superseded in part: the concave half of this section (cut wedges, the `max` merge in 3.2
+> step 3, and the prediction in 3.1 that it looks better than Euclidean rounding) was built,
+> measured and removed. See 8.6. The convex construction is as described.
+
 Reference: Green 2007, section 4.3 "Sharp corners": "with two channels, the intersection of
 two edges can be accurately represented by performing a logical AND in the pixel shader. In
 Figure 8, we have stored these two edge distances in the red and green channels of a single
@@ -412,14 +416,14 @@ squared length, and the unit normals used for the perpendicular tests.
 
 ## 6. Validation
 
-Numeric harness. There is no Node on this machine, but macOS ships the JavaScriptCore shell.
-Build a script from the page's pure functions and a driver:
+Numeric harness. There is no Node on this machine, but macOS ships the JavaScriptCore shell,
+and the algorithms are ES modules under `sdf/lib/` (see 8.7), so a driver imports them
+directly:
 
 ```sh
-start=$(grep -n '^// ---------- 1D squared distance transform' sdf/index.html | cut -d: -f1)
-end=$(grep -n '^// ---------- pipeline ----------' sdf/index.html | cut -d: -f1)
-{ echo 'const S = { sign: 1 };'; sed -n "${start},$((end-1))p" sdf/index.html; cat driver.js; } > bench.js
-/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc bench.js -- 1024
+alias jsc=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
+jsc -m tests/run.js -- sdf          # golden regression checks (tests/scenarios/sdf.js)
+jsc -m bench.js -- 1024             # ad hoc: import { runSdfJob } from './sdf/lib/pipeline.js'
 ```
 
 Checks that distinguish a working implementation from the current one:
@@ -541,7 +545,8 @@ EOF2
    the surviving tangent is rotated 22 degrees ([0.92, -0.38] for [1, 0]) and the apex lands
    3.3 working px (0.41 texel) off, because `origRunPts` walks W past the next corner.
    `runPts`, which stops at the next corner as section 2.3 asks, exists but is never called.
-5. **Two-field merge is O(pixels × corners²).** For every pixel inside every concave
+5. *(Gone: the merge loop was removed with the concave handling, see 8.6.)*
+   **Two-field merge is O(pixels × corners²).** For every pixel inside every concave
    corner's disc the code searches all corners for the nearest apex. 144 L shapes (864
    corners) at 2048² → 256: 2-ch 45 s, of which 45.0 s is that loop; 216 corners: 2.9 s of
    3.2 s. Compute nearest apex once per pixel: seed `distanceTransformArgmin` with the apex
@@ -671,3 +676,73 @@ Limits that remain:
   under about `2·dMin` working px (radius 3 texels at f = 4, radius 2 at f = 8). Each moves
   the outline by about 0.25 texel. Raising the 30-degree threshold trades this against
   losing genuine 135-degree corners; this is what the unexposed "corner angle" control is for.
+
+### 8.6 Concave handling removed from two-field output (2026-09-17)
+
+`buildTwoField` now adds wedges for convex corners only. Concave corners get no cut wedges
+and there is no merge step, so both channels hold the plain field there and a concave corner
+renders exactly as it does in 1-channel output.
+
+Why. Rendered the way a GPU does it (bilinear sample per channel, then decode), distance
+from the rendered corner to the true corner along the diagonal, in texels, mean of 16
+sub-texel placements of an L shape at f = 8, straight-edge offset subtracted:
+
+| Decode | Convex corner | Concave corner |
+|---|---|---|
+| 1-ch | 0.445 | 0.636 |
+| 2-ch, convex only (now) | 0.001 | 0.636 |
+| 2-ch with cut wedges and `max` merge (before) | 0.001 | 0.627 |
+| 3-ch | 0.002 | 0.002 |
+
+The merge wrote the same value into R and G, which leaves one interpolated field, and that
+interpolation is what rounds the corner whether the stored values are mitred or round.
+Section 3.1's "visibly better than Euclidean rounding" was wrong: the gain was 1.4%. The
+only real difference was inside the shape away from the edge (mitred rather than round
+offset contours, e.g. for an inset stroke). Green 2007 describes only the AND for convex
+corners; the concave construction was this document's own.
+
+What it buys:
+
+- `min(R,G)` can no longer fall below the plain field, because both masks are now supersets
+  of the shape. Measured maximum shortfall on a square with a hole, a letter A, a star and a
+  plus sign: 0.000 texel everywhere (before: 1.8, 4.2, 1.2 and 3.8 texels inside the shape,
+  the mechanism by which a missed merge disc would have decoded as a hole).
+- The O(pixels × corners²) loop is gone. 144 L shapes at 2048²: 45 s → 0.20 s at 256 output,
+  25 s → 0.77 s at 1024.
+- No "nearer apex wins" rule and no seam between corner regimes.
+
+Kept on purpose: concave corners still take part in the 0.4× nearest-corner cap on wedge
+length and in the owner map, so a convex wedge stops short of a neighbouring concave corner
+exactly as before. `numCorners` now counts the corners that were sharpened (convex only).
+Only the two-field digests in `tests/golden.json` changed (21 of 68 for sdf).
+
+### 8.7 File layout after the site cleanup (2026-09-17)
+
+The page no longer carries its code inline. Section references in code comments still point
+here; what moved:
+
+| Was (in `sdf/index.html`) | Now |
+|---|---|
+| worker text, sections 1-3 of the pipeline | `sdf/lib/edt.js`, `contours.js`, `two-field.js` |
+| `msdf*`, `buildThreeField`, error correction | `sdf/lib/msdf.js`, `msdf-ec.js` |
+| `runJob` | `runSdfJob(msg, {isCancelled, onProgress})` in `sdf/lib/pipeline.js` |
+| `onmessage` | `sdf/sdf-worker.js`, a module worker (5.7) |
+| shader emulation inside `drawPreview` | `fieldsToRGBA`, `shadeCoverage` in `sdf/lib/preview.js` |
+| state, canvases, wiring | `sdf/app.js` |
+
+Everything under `sdf/lib/` is DOM-free and runs under jsc. The worker global `W` is gone:
+`sign`, `pxRange` and `isCancelled` are parameters, and the three-field diagnostics that
+used to be a `console.log` come back as `stats` on the result.
+
+Resolved from 8.2 and 8.3 by that move:
+
+- **8.2 #7, cancellation.** Each `generate` message gets its own `{cancelled}` flag in
+  `sdf-worker.js`; `cancel` (or a newer job) sets the flag of the job that is running, so a
+  superseded three-field job stops at its next 64-row yield and never posts a result.
+- The main-script copy of the algorithms is deleted.
+- Dead code removed: `traceContours`, `contourToSegments`, `colorEdgesSimple`,
+  `pointToSegmentSq`, `isSharpTurn`, `norm2`, `findCorners`, `edgeInwardNormal`, the unused
+  `MSDF_CYAN…` constants and the orphaned two-channel comment block. Kept on purpose:
+  `msdfEvalTexel` / `msdfChanAddEdge` / `msdfChanClear` as the reference evaluator (the test
+  suite asserts the EdgeCache path is bit-identical to it), and `rasterizeTriangle` for
+  `clipWedges: false`.

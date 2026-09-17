@@ -94,6 +94,26 @@ export async function run(api) {
   out['job.3ch.luma128.o1'] = lum.res.o1; out['job.3ch.luma128.o2'] = lum.res.o2; out['job.3ch.luma128.o3'] = lum.res.o3;
   out['job.3ch.luma128.meta'] = { ow: lum.res.ow, oh: lum.res.oh, numEdges: lum.res.numEdges };
 
+  // Negative padding crops in; zero padding and the 16 px minimum size; and a
+  // crop larger than the image is limited so one working pixel survives.
+  for (const [name, overrides] of [
+    ['crop.1ch', { chan: 1, pad: -5 }],
+    ['crop.2ch', { chan: 2, pad: -5 }],
+    ['crop.3ch', { chan: 3, pad: -5 }],
+    ['pad0.3ch', { chan: 3, pad: 0 }],
+    ['size16.1ch', { chan: 1, pad: 0, outSize: 16, spread: 4 }],
+    ['size16.3ch', { chan: 3, pad: -2, outSize: 16, spread: 4 }],
+    ['overcrop.1ch', { chan: 1, pad: -1000 }],
+  ]) {
+    const { res } = await job(api, overrides);
+    out[`job.${name}.o1`] = res.o1; out[`job.${name}.o2`] = res.o2; out[`job.${name}.o3`] = res.o3;
+    out[`job.${name}.meta`] = { ow: res.ow, oh: res.oh, numEdges: res.numEdges, numCorners: res.numCorners };
+  }
+  // A strip so thin that its proportional output height rounds to zero.
+  const strip = await api.runSdfJob({ jobId: 'strip', chan: 1, sign: 1, spread: 4, thr: 128, pad: 0, outSize: 16, ww: 400, wh: 6, rgba: shapeRGBA(400, 6, true).buffer },
+    { isCancelled: () => false, onProgress: () => {} });
+  out['job.strip.o1'] = strip.o1; out['job.strip.meta'] = { ow: strip.ow, oh: strip.oh };
+
   // Cancelled after the first progress report: no result.
   let cancelled = false;
   const none = await api.runSdfJob({

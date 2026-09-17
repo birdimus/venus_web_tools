@@ -2,11 +2,15 @@ import { computeSDF, distanceTransformArgmin, downscaleMask } from './edt.js';
 import { buildFrontEnd } from './contours.js';
 
 // ---------- two-field output (§3: wedge masks + 2x distance transform) ----------
-// Per NOTES.md section 3.2 (Green 2007 §4.3). For each corner, build two wedge
-// triangles from the fitted tangents; add them (convex, wedges outside) or cut
-// them (concave, wedges inside). The SDF of each modified mask then measures
-// perpendicular distance to the continued edge lines. Merge: R=fieldA, G=fieldB,
-// except near concave apexes where R=G=max(fieldA,fieldB) (union of half-planes).
+// Per NOTES.md section 3.2 (Green 2007 §4.3). For each convex corner, build two
+// wedge triangles from the fitted tangents and add one to each mask. The SDF of
+// each mask then measures perpendicular distance to one continued edge line, and
+// min(R,G) after sampling is the AND of the two half-planes: a sharp corner.
+// Concave corners get no wedges, so both channels hold the plain field there and
+// the corner renders as in 1-channel output. A concave corner needs max, not
+// min; writing max(fieldA,fieldB) into both channels was tried and moved the
+// rendered corner by 1.4% (NOTES.md 8.6), because one interpolated field rounds
+// the corner whatever it stores.
 
 // Scanline triangle fill on a binary mask (pixel centers, half-plane test).
 export function rasterizeTriangle(mask, w, h, ax, ay, bx, by, cx, cy, value) {
@@ -84,8 +88,9 @@ export function stampCornerOwners(owner, w, h, corners) {
 export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes = true, clipWedges = true }) {
   const fe = buildFrontEnd(pmask, pw, ph, f);
   // Collect corners with wedge length L = clamp(spreadW/sin(turn), 2*spreadW, 8*spreadW),
-  // capped at 0.4× the distance to the nearest other corner to prevent
-  // wedge overlap (which would corrupt the SDF with double-cuts).
+  // capped at 0.4× the distance to the nearest other corner to prevent wedge
+  // overlap. Concave corners take part in the cap and in the owner map below, so
+  // a convex wedge still stops short of them; they just get no wedge themselves.
   const allCorners = [];
   for (const c of fe) for (const k of c.corners) {
     const L0 = Math.max(2*spreadW, Math.min(8*spreadW,
@@ -133,13 +138,15 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
   const argOut = clipWedges ? distanceTransformArgmin(fOut, ww2, wh2) : null;
   const owner = new Int32Array(n2).fill(-1);
   if (clipWedges) stampCornerOwners(owner, ww2, wh2, allCorners);
-  // Two masks: add wedges (convex) or cut them (concave).
+  // Two masks: add the wedges of every convex corner.
   const maskA = new Uint8Array(base), maskB = new Uint8Array(base);
+  let numConvex = 0;
   allCorners.forEach((k, ki) => {
-    const v = k.convex ? 1 : 0;
+    if (!k.convex) return;
+    numConvex++;
     const clip = clipWedges ? { base, tIn: argIn, tOut: argOut, owner, cornerIdx: ki } : null;
     const rast = clipWedges ? rasterizeTriangleClipped : rasterizeTriangle;
-    const cargs = clipWedges ? [v, clip] : [v];
+    const cargs = clipWedges ? [1, clip] : [1];
     rast(maskA, ww2, wh2,
       k.cx, k.cy,
       k.cx + k.Lx*k.tIn[0], k.cy + k.Ly*k.tIn[1],
@@ -152,31 +159,6 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
   // Two signed fields (capped working px).
   const fieldA = computeSDF(maskA, ww2, wh2, sign);
   const fieldB = computeSDF(maskB, ww2, wh2, sign);
-  // Merge at working res: default R=fieldA, G=fieldB; near a concave apex
-  // (within L+spreadW, and the concave is the nearest apex) use max instead.
-  const Rw = new Float32Array(fieldA), Gw = new Float32Array(fieldB);
-  const concave = allCorners.filter(k => !k.convex);
-  for (const kc of concave) {
-    const Rc = Math.max(kc.Lx, kc.Ly) + spread2, Rc2 = Rc*Rc;
-    const x0 = Math.max(0, Math.floor(kc.cx - Rc)), x1 = Math.min(ww2-1, Math.ceil(kc.cx + Rc));
-    const y0 = Math.max(0, Math.floor(kc.cy - Rc)), y1 = Math.min(wh2-1, Math.ceil(kc.cy + Rc));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const dx = (x+0.5)-kc.cx, dy = (y+0.5)-kc.cy;
-      if (dx*dx + dy*dy > Rc2) continue;
-      // Nearer apex wins: only max if a concave is the nearest apex.
-      let bestD2 = Infinity, bestConcave = false;
-      for (const ka of allCorners) {
-        const ax = (x+0.5)-ka.cx, ay = (y+0.5)-ka.cy;
-        const d2 = ax*ax + ay*ay;
-        if (d2 < bestD2) { bestD2 = d2; bestConcave = !ka.convex; }
-      }
-      if (bestConcave) {
-        const i = y*ww2+x;
-        const m = Math.max(fieldA[i], fieldB[i]);
-        Rw[i] = m; Gw[i] = m;
-      }
-    }
-  }
   // Downsample per channel (box filter on mapped values, like the 1-ch path).
   const o1 = new Float32Array(ow*oh), o2 = new Float32Array(ow*oh);
   for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
@@ -185,9 +167,9 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
     let aR = 0, aG = 0, c = 0;
     for (let by = by0; by < by1; by++) for (let bx = bx0; bx < bx1; bx++) {
       const i = by*ww2+bx;
-      aR += map2(Rw[i]); aG += map2(Gw[i]); c++;
+      aR += map2(fieldA[i]); aG += map2(fieldB[i]); c++;
     }
     o1[y*ow+x] = aR/c; o2[y*ow+x] = aG/c;
   }
-  return { o1, o2, numCorners: allCorners.length };
+  return { o1, o2, numCorners: numConvex };
 }

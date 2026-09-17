@@ -1,10 +1,11 @@
 // SDF Generator page: state, worker dispatch, previews and wiring.
 // The algorithms live in ./lib (DOM-free) and run in ./sdf-worker.js.
 import { fieldsToRGBA, shadeCoverage } from './lib/preview.js';
-import { setupDrop, initRanges, tokenRGB } from '../shared/ui.js';
+import { setupDrop, initRanges, syncRange, tokenRGB } from '../shared/ui.js';
 
 // ---------- state ----------
-const S = { img:null, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0, genToken:0, worker:null, activeJobId:null };
+// The settings (chan, sign, outSize, spread, pad, thr, zoom) are read from their controls in the wiring below.
+const S = { img:null, chan:1, outSize:64, spread:16, pad:0, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0, genToken:0, worker:null, activeJobId:null };
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; };
 const INK = tokenRGB('--ink'); // the test render draws the shape in the UI's text colour
@@ -122,7 +123,10 @@ function loadFile(f){
 }
 
 // ---------- wiring ----------
-initRanges(document, { zoom: (v) => `${(v/100).toFixed(2)}×` });
+initRanges(document, {
+  zoom: (v) => `${(v/100).toFixed(2)}×`,
+  pad: (v) => v < 0 ? `crop ${-v} px` : `${v} px`,
+});
 
 function radios(name, fn){
   for(const r of document.querySelectorAll(`input[name="${name}"]`)){
@@ -132,11 +136,22 @@ function radios(name, fn){
 }
 radios("chan", v=>{S.chan=+v;});
 radios("sign", v=>{S.sign=+v;});
-$("size").addEventListener("change",e=>{S.outSize=+e.target.value;});
+// Padding is in output px, and a crop has to leave something: it stops one
+// texel short of half the output size (the pipeline enforces the same limit).
+const MAX_CROP = 64;
+function setOutSize(){
+  S.outSize=+$("size").value;
+  const pad=$("pad");
+  pad.min=-Math.min(MAX_CROP, S.outSize/2-1); // the browser clamps the value into the new range
+  S.pad=+pad.value; syncRange(pad);
+}
+$("size").addEventListener("change",setOutSize);
 $("spread").addEventListener("input",e=>{S.spread=+e.target.value;});
 $("zoom").addEventListener("input",e=>{S.zoom=+e.target.value/100; if(S.sdf) drawPreview();});
 $("pad").addEventListener("input",e=>{S.pad=+e.target.value;});
 $("thr").addEventListener("input",e=>{S.thr=+e.target.value;});
+// Start from what the controls hold (the browser may have restored them).
+setOutSize(); S.spread=+$("spread").value; S.thr=+$("thr").value; S.zoom=+$("zoom").value/100;
 $("gen").addEventListener("click",generate);
 $("dl").addEventListener("click",download);
 

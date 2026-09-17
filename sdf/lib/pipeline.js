@@ -28,13 +28,21 @@ export async function runSdfJob(msg, { isCancelled, onProgress }) {
   if (isCancelled()) return null;
   onProgress(1, 4);
 
-  // pad (padding is in output px; convert to working px)
-  const outW = outSize, outH = Math.round(outW * wh / ww);
-  const padWorking = Math.round(pad * (ww / outW));
+  // pad (padding is in output px; convert to working px). Negative padding
+  // crops in; it is limited so that at least one working pixel survives.
+  const outW = outSize, outH = Math.max(1, Math.round(outW * wh / ww));
+  const maxCrop = Math.floor((Math.min(ww, wh) - 1) / 2);
+  const padWorking = Math.max(-maxCrop, Math.round(pad * (ww / outW)));
   const pw = ww + padWorking * 2, ph = wh + padWorking * 2;
   const pmask = new Uint8Array(pw * ph);
-  for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++)
-    pmask[(y + padWorking) * pw + (x + padWorking)] = mask[y * ww + x];
+  for (let y = 0; y < ph; y++) {
+    const sy = y - padWorking;
+    if (sy < 0 || sy >= wh) continue;
+    for (let x = 0; x < pw; x++) {
+      const sx = x - padWorking;
+      if (sx >= 0 && sx < ww) pmask[y * pw + x] = mask[sy * ww + sx];
+    }
+  }
   if (isCancelled()) return null;
   onProgress(2, 4);
 
