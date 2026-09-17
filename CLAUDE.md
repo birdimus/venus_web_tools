@@ -23,7 +23,9 @@ The pages brand themselves "NYX Graphics"; `README.md` calls the project "Icosah
 Node is not installed on this machine. Serve from the repo root, because every asset and nav link is root-absolute (`/shared/…`, `/normals/`):
 
 ```sh
-python3 -m http.server 8000
+./serve.sh            # python3 -m http.server on :8000 from the repo root, opens the browser
+./serve.sh 9000 --lan # another port; --lan binds all interfaces for phone testing
+./serve.sh test sdf   # shorthand for the jsc tests below
 ```
 
 `file://` does not work: the pages are ES modules with real worker files. AI depth additionally needs WebGPU or WASM and network access to jsDelivr and Hugging Face.

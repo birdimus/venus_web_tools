@@ -18,14 +18,15 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 Serve the directory over HTTP (the pages are ES modules with workers, so `file://` will not work):
 
 ```sh
-python3 -m http.server 8000
+./serve.sh          # serves on http://localhost:8000 and opens the browser
+./serve.sh --lan    # also reachable from a phone on the same network
 ```
 
 ## Test
 No Node needed; macOS ships a JavaScript shell:
 
 ```sh
-/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m tests/run.js
+./serve.sh test     # = jsc -m tests/run.js
 ```
 
 ## Deploy
