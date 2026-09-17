@@ -1,12 +1,13 @@
 // SDF Generator page: state, worker dispatch, previews and wiring.
 // The algorithms live in ./lib (DOM-free) and run in ./sdf-worker.js.
 import { fieldsToRGBA, shadeCoverage } from './lib/preview.js';
-import { setupDrop } from '../shared/ui.js';
+import { setupDrop, initRanges, tokenRGB } from '../shared/ui.js';
 
 // ---------- state ----------
 const S = { img:null, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0, genToken:0, worker:null, activeJobId:null };
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; };
+const INK = tokenRGB('--ink'); // the test render draws the shape in the UI's text colour
 
 // ---------- pipeline ----------
 function ensureWorker() {
@@ -20,6 +21,7 @@ function ensureWorker() {
     } else if (msg.type === 'result') {
       S.sdf = {ch1: msg.o1, ch2: msg.o2, ch3: msg.o3};
       S.outW = msg.ow; S.outH = msg.oh;
+      $("fieldStage").classList.add("is-ready"); $("testStage").classList.add("is-ready");
       drawPreview();
       $("dl").disabled = false;
       status(`Done in ${msg.elapsed}s — ${msg.ow}×${msg.oh}, ${S.chan}-channel.`);
@@ -90,7 +92,7 @@ function drawPreview(){
   rx.drawImage(tmp,sx0,sy0,sw,sh,0,0,dw,dh);
   const ri=rx.getImageData(0,0,dw,dh);
   // The actual shader step — must happen post-interpolation.
-  shadeCoverage(ri.data,dw,dh,{chan:S.chan,sign:S.sign});
+  shadeCoverage(ri.data,dw,dh,{chan:S.chan,sign:S.sign,ink:INK});
   rx.putImageData(ri,0,0);
   t2.clearRect(0,0,dw,dh);
   t2.drawImage(rt,0,0);
@@ -110,29 +112,33 @@ function loadFile(f){
   if(!f||!f.type.startsWith("image/")){status("Not an image.");return;}
   const url=URL.createObjectURL(f);
   const im=new Image();
-  im.onload=()=>{S.img=im;URL.revokeObjectURL(url);$("gen").disabled=false;status(`${im.width}×${im.height} loaded.`);};
-  im.onerror=()=>status("Could not decode.");
+  im.onload=()=>{
+    S.img=im;$("gen").disabled=false;status(`${im.width}×${im.height} loaded.`);
+    const thumb=$("thumb"); if(thumb.dataset.url)URL.revokeObjectURL(thumb.dataset.url);
+    thumb.dataset.url=url; thumb.src=url; $("fileName").textContent=f.name; $("drop").classList.add("has-file");
+  };
+  im.onerror=()=>{URL.revokeObjectURL(url);status("Could not decode.");};
   im.src=url;
 }
 
 // ---------- wiring ----------
-function seg(el, fn){
-  el.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{
-    el.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
-    b.classList.add("on"); fn(b.dataset.v);
-  }));
+initRanges(document, { zoom: (v) => `${(v/100).toFixed(2)}×` });
+
+function radios(name, fn){
+  for(const r of document.querySelectorAll(`input[name="${name}"]`)){
+    if(r.checked) fn(r.value); // the browser may have restored it
+    r.addEventListener("change",()=>fn(r.value));
+  }
 }
-seg($("seg-chan"), v=>{S.chan=+v;$("v-chan").textContent=v;});
-seg($("seg-sign"), v=>{S.sign=+v;$("v-sign").textContent=v==="1"?"+inside":"+outside";});
-$("size").addEventListener("change",e=>{S.outSize=+e.target.value;$("v-size").textContent=e.target.value;});
-$("spread").addEventListener("input",e=>{S.spread=+e.target.value;$("v-spread").textContent=e.target.value;});
-$("zoom").addEventListener("input",e=>{S.zoom=+e.target.value/100;$("v-zoom").textContent=S.zoom.toFixed(2); if(S.sdf) drawPreview();});
-$("pad").addEventListener("input",e=>{S.pad=+e.target.value;$("v-pad").textContent=e.target.value;});
-$("thr").addEventListener("input",e=>{S.thr=+e.target.value;$("v-thr").textContent=e.target.value;});
+radios("chan", v=>{S.chan=+v;});
+radios("sign", v=>{S.sign=+v;});
+$("size").addEventListener("change",e=>{S.outSize=+e.target.value;});
+$("spread").addEventListener("input",e=>{S.spread=+e.target.value;});
+$("zoom").addEventListener("input",e=>{S.zoom=+e.target.value/100; if(S.sdf) drawPreview();});
+$("pad").addEventListener("input",e=>{S.pad=+e.target.value;});
+$("thr").addEventListener("input",e=>{S.thr=+e.target.value;});
 $("gen").addEventListener("click",generate);
 $("dl").addEventListener("click",download);
 
 $("file").addEventListener("change",e=>loadFile(e.target.files[0]));
-const drop=$("drop");
-drop.addEventListener("click",()=>$("file").click());
-setupDrop(drop, loadFile, "over");
+setupDrop($("drop"), loadFile);

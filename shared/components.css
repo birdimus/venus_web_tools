@@ -418,6 +418,7 @@ select:disabled { cursor: not-allowed; }
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
+  text-transform: uppercase;
 }
 .statusbar > :last-child:not(:first-child) { text-align: right; }
 .status-line { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--fs-sm); }

@@ -1,131 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>SDF Generator — Icosahedra</title>
-<style>
-  :root {
-      --ink: #f5eee3; --muted: #a89e8d; --accent: #e8930c;
-      --panel: #19140f; --panel-2: #211a13; --line: #3d3125;
-      --bg:#0e0f12; --txt:#f5eee3; --dim:#a89e8d; --acc:#e8930c;
-    }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { margin:0; padding:0; background:var(--bg); color:var(--txt); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  body { max-width:900px; margin:0 auto; padding:12px; }
-  h1 { font-size:17px; margin:6px 0 2px; font-weight:650; }
-  .sub { color:var(--dim); font-size:12px; margin-bottom:10px; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
-  .drop { border:1.5px dashed var(--line); border-radius:10px; padding:22px 12px; text-align:center; color:var(--dim); cursor:pointer; }
-  .drop.over { border-color:var(--acc); color:var(--txt); }
-  .drop input { display:none; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  @media (max-width:560px){ .grid{grid-template-columns:1fr;} }
-  .ctl { margin:7px 0; }
-  .ctl label { display:flex; justify-content:space-between; font-size:12px; color:var(--dim); margin-bottom:3px; }
-  .ctl label b { color:var(--txt); font-weight:600; }
-  .ctl input[type=range]{ width:100%; height:28px; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  .seg button { background:transparent; border:0; color:var(--dim); padding:8px 14px; font-size:13px; cursor:pointer; min-height:36px; }
-  .seg button.on { background:#23252c; color:var(--txt); }
-  select, button.act { background:#23252c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; min-height:36px; }
-  button.act { cursor:pointer; }
-  button.act.primary { background:var(--acc); border-color:var(--acc); color:#111; font-weight:650; }
-  button.act:disabled { opacity:.4; }
-  canvas.prev { width:100%; border-radius:8px; border:1px solid var(--line); background:#000; display:block; }
-  .views { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  @media (max-width:560px){ .views{grid-template-columns:1fr;} }
-  .views figure { margin:0; }
-  .views figcaption { font-size:11px; color:var(--dim); margin:4px 0 0; }
-  .status { font-size:12px; color:var(--dim); min-height:18px; margin-top:6px; }
-  .ad { margin:14px 0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); font-size:12px; color:var(--dim); }
-  .ad a { color:var(--acc); text-decoration:none; }
-  .nav { margin-bottom:10px; font-size:12px; }
-  .nav a { color:var(--dim); text-decoration:none; margin-right:12px; }
-
-  /* Suite header (matches normal page) */
-  .suitebar { position:sticky; top:0; z-index:20; min-height:62px; display:flex; align-items:center; gap:24px; padding:8px clamp(14px,2.5vw,34px); border-bottom:1px solid var(--line); background:rgba(11,14,13,.97); margin:-12px -12px 12px; }
-  .suite-wordmark { display:inline-flex; align-items:baseline; gap:8px; color:var(--ink); text-decoration:none; flex:none; }
-  .suite-wordmark span { font-family:"Azeret Mono",monospace; font-size:19px; line-height:1; font-weight:600; letter-spacing:-.05em; }
-  .suite-wordmark small { color:var(--accent); font-family:"Azeret Mono",monospace; font-size:9px; letter-spacing:.16em; }
-  .tool-switcher { position:relative; width:min(330px,100%); min-width:0; display:grid; }
-  .tool-switcher span { display:none; }
-  .tool-switcher select { appearance:none; -webkit-appearance:none; background:var(--panel-2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:10px 34px 10px 12px; font-size:13px; min-height:40px; cursor:pointer; }
-  .tool-switcher svg { position:absolute; right:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted); }
-  /* Ad (Moccamaster, matches normal page) */
-  .ad-wrap { width:min(1160px,100%); margin:0 auto; padding:10px 0 2px; }
-  .ad-slot { position:relative; width:min(728px,100%); height:90px; margin:0 auto; display:flex; align-items:stretch; overflow:hidden; border-radius:10px; color:var(--ink); background:var(--panel); box-shadow:0 0 0 1px var(--line); text-decoration:none; }
-  .ad-photo { height:100%; width:auto; display:block; flex:none; }
-  .ad-copy { position:relative; min-width:0; flex:1; display:grid; align-content:center; justify-items:start; gap:2px; padding:8px 66px 8px 18px; background:var(--panel); text-align:left; }
-  .ad-name { font-weight:600; font-size:14px; }
-  .ad-name-short { display:none; }
-  .ad-tagline { color:var(--muted); font-size:12px; }
-  .ad-cta { color:var(--accent); font-size:12px; font-weight:600; }
-  .ad-disclosure { color:var(--muted); font-size:10px; opacity:.7; }
-  .ad-label { position:absolute; top:6px; right:8px; font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
-  @media (max-width:560px){ .ad-name-full{display:none;} .ad-name-short{display:block;} }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#100d09" /><!-- = --bg in /shared/tokens.css -->
+  <title>SDF Generator · NYX Graphics</title>
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/ad/ad.css" />
+  <link rel="stylesheet" href="/sdf/sdf.css" />
 </head>
 <body>
-<header class="suitebar">
-    <a class="suite-wordmark" href="#workspace" aria-label="Nyx Graphics tools">
-      <span>NYX</span><small>GRAPHICS</small>
-    </a>
-    <label class="tool-switcher">
-      <span>Tool</span>
-      <select aria-label="Tool switcher" onchange="if (this.value !== '/sdf/') window.location.href = this.value">
-        <option value="/normals/">Normal Map Generator</option>
-        <option value="/dxt/">BCn Texture Exporter</option>
-        <option value="/sdf/" selected>SDF Generator</option>
-      </select>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </label>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/" aria-current="page">SDF</a>
+    </nav>
   </header>
-<h1>SDF Generator</h1>
-<div class="sub">Signed distance fields for crisp text &amp; UI at any scale. 1-channel standard, 2-channel convex corners (Valve 2007), 3-channel MSDF.</div>
+  <!-- /shared:header -->
 
-<div class="panel">
-  <div class="drop" id="drop">Drop a PNG here, or tap to choose<input type="file" id="file" accept="image/png,image/webp,image/jpeg"></div>
-  <div class="status" id="status"></div>
-</div>
-
-<div class="panel">
-  <div class="grid">
-    <div class="ctl">
-      <label>Channels <b id="v-chan">1</b></label>
-      <div class="seg" id="seg-chan"><button data-v="1" class="on">1-ch</button><button data-v="2">2-ch convex</button><button data-v="3">3-ch MSDF</button></div>
-    </div>
-    <div class="ctl">
-      <label>Output size <b id="v-size">256</b></label>
-      <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select>
-    </div>
-    <div class="ctl"><label>Spread (out px) <b id="v-spread">16</b></label><input type="range" id="spread" min="4" max="64" value="16"></div>
-    <div class="ctl"><label>Padding (out px) <b id="v-pad">16</b></label><input type="range" id="pad" min="0" max="64" value="16"></div>
-    <div class="ctl"><label>Threshold <b id="v-thr">128</b></label><input type="range" id="thr" min="1" max="254" value="128"></div>
-    <div class="ctl">
-      <label>Sign <b id="v-sign">+inside</b></label>
-      <div class="seg" id="seg-sign"><button data-v="1" class="on">+inside</button><button data-v="-1">+outside</button></div>
-    </div>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <button class="act primary" id="gen" disabled>Generate</button>
-    <button class="act" id="dl" disabled>Download PNG</button>
-  </div>
-</div>
-
-<div class="panel">
-  <div class="views">
-    <figure><canvas class="prev" id="pv-sdf" width="256" height="256"></canvas><figcaption>SDF (RGB = channels 1-3)</figcaption></figure>
-    <figure><canvas class="prev" id="pv-test" width="256" height="256"></canvas><figcaption>Test render — <span id="v-zoom">1.0</span>x zoom</figcaption>
-      <div class="ctl"><label>Zoom (camera distance)</label><input type="range" id="zoom" min="25" max="400" value="100"></div>
-    </figure>
-  </div>
-</div>
-
-<div class="ad-wrap">
+  <!-- shared:ad -->
+  <div class="ad-wrap">
     <a class="ad-slot" href="https://amzn.to/4rgH0i2" rel="sponsored noopener" target="_blank" aria-label="Affiliate link to the Technivorm Moccamaster on Amazon">
-      <img class="ad-photo" src="data:image/webp;base64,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" alt="Technivorm Moccamaster coffee brewer" />
+      <img class="ad-photo" src="/ad/moccamaster.webp" width="880" height="198" alt="Technivorm Moccamaster coffee brewer" decoding="async" />
       <span class="ad-copy">
         <span class="ad-name ad-name-full">Technivorm Moccamaster</span>
         <span class="ad-name ad-name-short">Moccamaster</span>
@@ -136,7 +41,113 @@
       <span class="ad-label">Advertisement</span>
     </a>
   </div>
+  <!-- /shared:ad -->
 
-<script type="module" src="./app.js"></script>
+  <main class="shell">
+    <h1 class="visually-hidden">SDF Generator</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Distance field controls">
+        <section class="rail-section" aria-labelledby="sourceHeading">
+          <div class="section-heading"><span>01</span><h2 id="sourceHeading">Source</h2></div>
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept="image/png,image/webp,image/jpeg" aria-label="Choose shape image" />
+            <span class="drop-art" aria-hidden="true">
+              <img id="thumb" alt="" />
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 14v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Shape image</strong>
+              <small id="fileName">PNG with alpha, or black on white</small>
+            </span>
+          </label>
+          <p class="note">Signed distance fields for crisp text &amp; UI at any scale.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="fieldHeading">
+          <div class="section-heading"><span>02</span><h2 id="fieldHeading">Field</h2></div>
+          <div class="control-group">
+            <h3 id="chanLabel">Channels</h3>
+            <div class="seg" id="seg-chan" role="radiogroup" aria-labelledby="chanLabel">
+              <label><input type="radio" name="chan" value="1" checked /><span>1-ch</span></label>
+              <label><input type="radio" name="chan" value="2" /><span>2-ch convex</span></label>
+              <label><input type="radio" name="chan" value="3" /><span>3-ch MSDF</span></label>
+            </div>
+            <p class="note">1-channel standard, 2-channel convex corners (Valve 2007), 3-channel MSDF.</p>
+            <div class="select-row">
+              <label for="size">Output size</label>
+              <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select>
+            </div>
+          </div>
+          <div class="control-group">
+            <h3>Distance</h3>
+            <div class="control">
+              <div class="control-head"><label for="spread">Spread</label><output class="value" for="spread" aria-live="off">16 px</output></div>
+              <input id="spread" type="range" min="4" max="64" value="16" data-suffix=" px" aria-label="Spread in output pixels" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="pad">Padding</label><output class="value" for="pad" aria-live="off">16 px</output></div>
+              <input id="pad" type="range" min="0" max="64" value="16" data-suffix=" px" aria-label="Padding in output pixels" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="thr">Threshold</label><output class="value" for="thr" aria-live="off">128</output></div>
+              <input id="thr" type="range" min="1" max="254" value="128" aria-label="Alpha or luminance threshold" />
+            </div>
+            <div class="toggle-row is-stacked">
+              <span class="toggle-copy" id="signLabel"><strong>Sign</strong><small>Which side of the edge is above 0.5.</small></span>
+              <div class="seg" id="seg-sign" role="radiogroup" aria-labelledby="signLabel">
+                <label><input type="radio" name="sign" value="1" checked /><span>+inside</span></label>
+                <label><input type="radio" name="sign" value="-1" /><span>+outside</span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="rail-section" aria-labelledby="outputHeading">
+          <div class="section-heading"><span>03</span><h2 id="outputHeading">Output</h2></div>
+          <button class="btn btn-primary btn-block" id="gen" type="button" disabled>Generate</button>
+          <button class="btn btn-secondary btn-block" id="dl" type="button" disabled>Download PNG</button>
+          <p class="note">8-bit RGBA PNG. Unused channels are written as 255.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane" aria-label="Distance field">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">A</span><strong>Distance field</strong></div>
+          <span class="mono-label">RGB = channels 1–3</span>
+        </div>
+        <div class="stage" id="fieldStage">
+          <canvas id="pv-sdf" width="256" height="256" aria-label="Generated distance field"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3"/><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.5"/></svg>
+              <strong>Distance field</strong>
+              <span>Add a shape image, then press Generate.</span>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <span id="status" role="status">WAITING FOR AN IMAGE</span>
+        </div>
+      </section>
+
+      <aside class="panel pane" aria-label="Test render">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">B</span><strong>Test render</strong></div>
+          <span class="mono-label">Shader preview</span>
+        </div>
+        <div class="stage" id="testStage">
+          <canvas id="pv-test" width="256" height="256" aria-label="Shape rendered from the distance field"></canvas>
+        </div>
+        <div class="pane-body">
+          <div class="control">
+            <div class="control-head"><label for="zoom">Zoom (camera distance)</label><output class="value" for="zoom" aria-live="off">1.00×</output></div>
+            <input id="zoom" type="range" min="25" max="400" value="100" />
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
