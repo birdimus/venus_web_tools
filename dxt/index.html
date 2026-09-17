@@ -3,446 +3,34 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#100d09" /><!-- = --bg in /shared/tokens.css -->
+  <title>BCn Texture Exporter · NYX Graphics</title>
   <link rel="icon" href="data:," />
-  <title>BCn Texture Exporter</title>
-  <style>
-    :root {
-      --bg: #eee8dc;
-      --panel: #f8f4eb;
-      --panel-2: #e8dfcf;
-      --panel-3: #ddd0bb;
-      --text: #251e16;
-      --muted: #6e5d4a;
-      --faint: #8d7a64;
-      --line: #cbbda8;
-      --line-strong: #a98f6c;
-      --accent: #b85e08;
-      --accent-2: #e6a21a;
-      --accent-soft: rgba(184,94,8,.12);
-      --danger: #a33c2e;
-      --ok: #47713d;
-      --shadow: 0 14px 38px rgba(63,42,19,.13);
-      --radius: 10px;
-      --radius-sm: 6px;
-      --checker-a: #ded4c4;
-      --checker-b: #cfc1ad;
-      --control: #fffaf1;
-      --ink: var(--text);
-      --dim: var(--faint);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #17130f;
-        --panel: #211b15;
-        --panel-2: #2a221a;
-        --panel-3: #352a20;
-        --text: #f1e8da;
-        --muted: #b9a58e;
-        --faint: #927d67;
-        --line: #4a3a2c;
-        --line-strong: #72563a;
-        --accent: #e98a1b;
-        --accent-2: #f0bf49;
-        --accent-soft: rgba(233,138,27,.14);
-        --danger: #e0705d;
-        --ok: #88b37d;
-        --shadow: 0 16px 42px rgba(0,0,0,.32);
-        --checker-a: #2b241d;
-        --checker-b: #211b16;
-        --control: #1a1612;
-      }
-    }
-    * { box-sizing: border-box; }
-    html, body { min-height: 100%; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 13px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      overflow-x: hidden;
-    }
-    button, select, input { font: inherit; color: inherit; }
-    button, select, input[type="number"] {
-      border: 1px solid var(--line);
-      background: var(--control);
-      border-radius: var(--radius-sm);
-    }
-    button { cursor: pointer; }
-    button:disabled { cursor: not-allowed; opacity: .45; }
-    button:focus-visible, select:focus-visible, input:focus-visible, .drop-card:focus-within {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    .commandbar {
-      min-height: 46px;
-      padding: 7px 12px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      border-bottom: 1px solid var(--line);
-      background: var(--panel);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .suite-switch { display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel-2); border-radius: 7px; }
-    .suite-switch a {
-      border: 0;
-      background: transparent;
-      padding: 5px 9px;
-      color: var(--muted);
-      border-radius: 5px;
-      font-size: 12px;
-    }
-    .suite-switch a.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-    .suite-switch a { text-decoration: none; }
-    .session-status { min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); }
-    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
-    .status-dot.ready { background: var(--ok); }
-    .status-copy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .command-spacer { flex: 1; }
-    .ghost-btn { padding: 6px 10px; background: transparent; }
-    .workbench {
-      min-height: calc(100vh - 46px);
-      display: grid;
-      grid-template-columns: 272px minmax(440px, 1fr) 370px;
-      align-items: stretch;
-    }
-    .rail, .stage, .output { min-width: 0; }
-    .rail {
-      border-right: 1px solid var(--line);
-      background: var(--panel);
-      padding: 14px;
-    }
-    .stage { padding: 18px; }
-    .output {
-      border-left: 1px solid var(--line);
-      background: var(--panel);
-      padding: 14px;
-    }
-    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-    h2, h3, p { margin-top: 0; }
-    h2 { margin-bottom: 0; font-size: 15px; letter-spacing: -.01em; }
-    h3 { margin-bottom: 0; font-size: 12px; }
-    .section-note, .micro { color: var(--muted); font-size: 11px; }
-    .source-stack { display: grid; gap: 8px; }
-    .source-card {
-      position: relative;
-      display: grid;
-      grid-template-columns: 50px minmax(0, 1fr);
-      gap: 9px;
-      min-height: 68px;
-      border: 1px solid var(--line);
-      background: var(--panel-2);
-      border-radius: 8px;
-      padding: 8px;
-      transition: border-color .15s, background .15s;
-    }
-    .source-card.drag { border-color: var(--accent); background: var(--accent-soft); }
-    .source-thumb {
-      width: 50px; height: 50px;
-      border-radius: 5px;
-      border: 1px solid var(--line);
-      display: grid; place-items: center;
-      overflow: hidden;
-      background-color: var(--checker-a);
-      background-image: linear-gradient(45deg,var(--checker-b) 25%,transparent 25%),linear-gradient(-45deg,var(--checker-b) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,var(--checker-b) 75%),linear-gradient(-45deg,transparent 75%,var(--checker-b) 75%);
-      background-size: 12px 12px;
-      background-position: 0 0,0 6px,6px -6px,-6px 0;
-      color: var(--faint);
-      font: 700 16px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-    .source-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .source-meta { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
-    .source-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .source-name { min-width: 0; flex: 1; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .slot-role { color: var(--accent); font: 600 9px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace; white-space: nowrap; }
-    .source-actions { display: grid; grid-template-columns: 1fr auto; gap: 5px; }
-    .source-actions select, .load-label { height: 24px; font-size: 10px; }
-    .load-label {
-      display: flex; align-items: center; justify-content: center;
-      padding: 0 7px; border: 1px solid var(--line); background: var(--control); border-radius: 5px; cursor: pointer;
-    }
-    .remove-source { width: 25px; height: 24px; padding: 0; font-size: 13px; }
-    .source-input { display: none; }
-    .resolution { margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--line); }
-    .resolution-grid { display: grid; grid-template-columns: 1fr 14px 1fr; gap: 5px; align-items: center; }
-    .resolution input { width: 100%; height: 28px; padding: 0 7px; }
-    .resolution .times { text-align: center; color: var(--muted); }
-    .resolution button { width: 100%; margin-top: 6px; padding: 6px; }
-    .privacy-note { margin-top: 13px; color: var(--faint); font-size: 10px; }
-    .preset-row {
-      display: grid;
-      grid-template-columns: minmax(170px, 1fr) auto;
-      gap: 10px;
-      align-items: end;
-      margin-bottom: 13px;
-    }
-    label.control-label { display: grid; gap: 4px; color: var(--muted); font-size: 10px; }
-    .preset-row select { height: 34px; padding: 0 9px; color: var(--text); }
-    .format-chip { align-self: end; min-width: 104px; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; font: 650 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace; }
-    .format-chip span { color: var(--accent); }
-    .mapping-list { display: grid; gap: 8px; }
-    .channel-card {
-      border: 1px solid var(--line);
-      background: var(--panel);
-      border-radius: var(--radius);
-      overflow: hidden;
-      box-shadow: 0 1px 0 rgba(255,255,255,.03);
-    }
-    .channel-main {
-      display: grid;
-      grid-template-columns: 34px minmax(115px,1.1fr) minmax(98px,.8fr) auto;
-      gap: 8px;
-      align-items: center;
-      padding: 9px;
-    }
-    .channel-id {
-      width: 28px; height: 28px; border-radius: 5px;
-      display: grid; place-items: center;
-      color: #20150c; font: 800 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
-    }
-    .channel-id.r { background: #da6b54; }
-    .channel-id.g { background: #9bbf67; }
-    .channel-id.b { background: #6f9cc8; }
-    .channel-id.a { background: #d7bd8a; }
-    .channel-main select { width: 100%; height: 28px; padding: 0 7px; }
-    .invert-wrap { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
-    .invert-wrap input { accent-color: var(--accent); }
-    .adjust-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0,1fr));
-      gap: 12px;
-      padding: 8px 10px 9px 52px;
-      border-top: 1px solid var(--line);
-      background: var(--panel-2);
-    }
-    .mini-range { min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 5px; align-items: center; }
-    .mini-range label { color: var(--muted); font-size: 9px; }
-    .mini-range output { min-width: 27px; text-align: right; color: var(--faint); font: 9px/1 ui-monospace,SFMono-Regular,Menlo,monospace; }
-    input[type="range"] { min-width: 0; width: 100%; accent-color: var(--accent); }
-    .pack-footer { margin-top: 12px; display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 10px; }
-    .pack-footer::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-    .preview-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 10px; }
-    .preview-tabs button { border: 0; background: var(--panel-2); color: var(--muted); padding: 5px 8px; font-size: 10px; }
-    .preview-tabs button.active { background: var(--accent-soft); color: var(--accent-2); }
-    .preview-shell {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      max-height: 430px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      overflow: hidden;
-      display: grid;
-      place-items: center;
-      background-color: var(--checker-a);
-      background-image: linear-gradient(45deg,var(--checker-b) 25%,transparent 25%),linear-gradient(-45deg,var(--checker-b) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,var(--checker-b) 75%),linear-gradient(-45deg,transparent 75%,var(--checker-b) 75%);
-      background-size: 18px 18px;
-      background-position: 0 0,0 9px,9px -9px,-9px 0;
-    }
-    #previewCanvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
-    .empty-preview { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); background: rgba(33,27,21,.78); }
-    @media (prefers-color-scheme: light) { .empty-preview { background: rgba(248,244,235,.82); } }
-    .empty-preview strong { display: block; color: var(--text); margin-bottom: 5px; font-size: 13px; }
-    .preview-caption { display: flex; justify-content: space-between; gap: 10px; margin: 7px 1px 15px; color: var(--muted); font: 9px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; }
-    .export-box { border-top: 1px solid var(--line); padding-top: 13px; }
-    .export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .export-grid label { display: grid; gap: 4px; color: var(--muted); font-size: 10px; }
-    .export-grid select { height: 30px; padding: 0 7px; }
-    .check-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; color: var(--muted); font-size: 10px; }
-    .check-row label { display: flex; align-items: center; gap: 5px; }
-    .check-row input { accent-color: var(--accent); }
-    .format-note { min-height: 32px; color: var(--muted); font-size: 10px; }
-    .action-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-    .primary, .secondary { min-height: 34px; padding: 7px 10px; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1d1006; font-weight: 750; }
-    .secondary { background: var(--panel-2); }
-    .wide { grid-column: 1 / -1; }
-    .progress { margin-top: 9px; height: 3px; background: var(--panel-3); overflow: hidden; border-radius: 4px; }
-    .progress > i { display: block; width: 0%; height: 100%; background: var(--accent); transition: width .2s; }
-    .metric-grid { margin-top: 12px; display: grid; grid-template-columns: repeat(3,1fr); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-    .metric { padding: 8px; min-width: 0; background: var(--panel-2); }
-    .metric + .metric { border-left: 1px solid var(--line); }
-    .metric span { display: block; color: var(--muted); font-size: 8px; text-transform: uppercase; letter-spacing: .06em; }
-    .metric strong { display: block; margin-top: 3px; font: 650 11px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace; overflow: hidden; text-overflow: ellipsis; }
-    .toast {
-      position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 18px);
-      opacity: 0; pointer-events: none; z-index: 50;
-      max-width: min(420px, calc(100vw - 28px));
-      padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 7px;
-      background: var(--panel); box-shadow: var(--shadow); color: var(--text);
-      transition: opacity .18s, transform .18s;
-    }
-    .toast.show { opacity: 1; transform: translate(-50%, 0); }
-    .toast.error { border-color: var(--danger); }
-    .ad-wrap {
-      width: min(1160px, 100%);
-      margin: 0 auto;
-      padding: 10px clamp(14px, 3vw, 30px) 2px;
-    }
-    .ad-slot {
-      position: relative;
-      width: min(728px, 100%);
-      height: 90px;
-      margin: 0 auto;
-      display: flex;
-      align-items: stretch;
-      overflow: hidden;
-      border-radius: 10px;
-      color: var(--ink);
-      background: var(--panel);
-      box-shadow: 0 0 0 1px var(--line);
-      text-decoration: none;
-    }
-    .ad-photo {
-      height: 100%;
-      width: auto;
-      display: block;
-      flex: none;
-    }
-    .ad-copy {
-      position: relative;
-      min-width: 0;
-      flex: 1;
-      display: grid;
-      align-content: center;
-      justify-items: start;
-      gap: 2px;
-      padding: 8px 66px 8px 18px;
-      background: var(--panel);
-      text-align: left;
-    }
-    .ad-name {
-      display: block;
-      max-width: 100%;
-      color: var(--ink);
-      font-size: 14px;
-      font-weight: 600;
-      line-height: 1.15;
-      white-space: nowrap;
-    }
-    .ad-name-short { display: none; }
-    .ad-tagline {
-      display: block;
-      color: var(--muted);
-      font-size: 11px;
-      line-height: 1.25;
-    }
-    .ad-cta {
-      display: block;
-      color: var(--accent);
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1.25;
-      white-space: nowrap;
-    }
-    .ad-label {
-      position: absolute;
-      top: 7px;
-      right: 11px;
-      color: var(--dim);
-      font-family: "Azeret Mono", monospace;
-      font-size: 7px;
-      font-weight: 500;
-      letter-spacing: .12em;
-      line-height: 1;
-      text-transform: uppercase;
-    }
-    .ad-disclosure {
-      position: absolute;
-      left: 8px;
-      right: 11px;
-      bottom: 5px;
-      z-index: 2;
-      justify-self: stretch;
-      color: #b8aa98;
-      font-size: 6px;
-      line-height: 1;
-      text-align: right;
-      white-space: nowrap;
-    }
-    .ad-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    @media (max-width: 760px) {
-      .ad-wrap { padding-top: 8px; padding-bottom: 0; }
-      .ad-slot {
-        width: 320px;
-        max-width: 100%;
-        height: 50px;
-      }
-      .ad-copy { gap: 2px; padding: 5px 48px 5px 9px; }
-      .ad-name { font-size: 10px; line-height: 1.1; }
-      .ad-name-full { display: none; }
-      .ad-name-short { display: block; }
-      .ad-tagline { display: none; }
-      .ad-cta { font-size: 8.5px; line-height: 1.1; }
-      .ad-label { top: 5px; right: 7px; font-size: 6px; }
-      .ad-disclosure {
-        left: 7px;
-        right: 7px;
-        bottom: 3px;
-        max-width: none;
-        font-size: 4.5px;
-        line-height: 1.05;
-        letter-spacing: -.01em;
-        white-space: normal;
-      }
-    }
-    @media (max-width: 1060px) {
-      .workbench { grid-template-columns: 240px minmax(390px,1fr); }
-      .output { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, .8fr); gap: 16px; }
-      .output > .section-head { grid-column: 1 / -1; margin-bottom: -6px; }
-      .preview-area { min-width: 0; }
-      .export-box { border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 16px; }
-    }
-    @media (max-width: 700px) {
-      .commandbar { position: static; flex-wrap: wrap; }
-      .suite-switch { order: 1; width: 100%; }
-      .suite-switch a { flex: 1; text-align: center; }
-      .session-status { order: 2; }
-      .command-spacer { display: none; }
-      .ghost-btn { order: 3; margin-left: auto; }
-      .workbench { display: block; min-height: 0; }
-      .rail, .stage, .output { border: 0; border-bottom: 1px solid var(--line); padding: 14px; }
-      .source-stack { grid-template-columns: 1fr 1fr; }
-      .source-card { grid-template-columns: 42px minmax(0,1fr); }
-      .source-thumb { width: 42px; height: 42px; }
-      .stage { background: var(--bg); }
-      .channel-main { grid-template-columns: 30px minmax(82px,1fr) minmax(78px,.8fr); }
-      .invert-wrap { grid-column: 2 / -1; }
-      .adjust-grid { padding-left: 10px; grid-template-columns: 1fr; gap: 6px; }
-      .output { display: block; }
-      .export-box { border-left: 0; border-top: 1px solid var(--line); padding: 13px 0 0; }
-      .preview-shell { max-height: none; }
-    }
-    @media (max-width: 430px) {
-      .source-stack { grid-template-columns: 1fr; }
-      .preset-row { grid-template-columns: 1fr; }
-      .format-chip { justify-self: stretch; }
-      .channel-main { grid-template-columns: 30px 1fr; }
-      .channel-main .chan-source, .channel-main .chan-value { grid-column: 2; }
-      .invert-wrap { grid-column: 2; }
-      .export-grid { grid-template-columns: 1fr; }
-    }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
-  </style>
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/ad/ad.css" />
+  <link rel="stylesheet" href="/dxt/dxt.css" />
 </head>
 <body>
-  <header class="commandbar">
-    <nav class="suite-switch" aria-label="Texture tools">
-      <a href="/normals/">Normal maps</a>
-      <a href="/dxt/" class="active" aria-current="page">Texture export</a>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/" aria-current="page">BCn Export</a>
       <a href="/sdf/">SDF</a>
     </nav>
-    <div class="session-status"><span class="status-dot" id="statusDot"></span><span class="status-copy" id="statusCopy">Waiting for a source texture</span></div>
-    <div class="command-spacer"></div>
-    <button type="button" class="ghost-btn" id="resetBtn">New session</button>
   </header>
+  <!-- /shared:header -->
 
+  <!-- shared:ad -->
   <div class="ad-wrap">
     <a class="ad-slot" href="https://amzn.to/4rgH0i2" rel="sponsored noopener" target="_blank" aria-label="Affiliate link to the Technivorm Moccamaster on Amazon">
-      <img class="ad-photo" src="data:image/webp;base64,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" alt="Technivorm Moccamaster coffee brewer" />
+      <img class="ad-photo" src="/ad/moccamaster.webp" width="880" height="198" alt="Technivorm Moccamaster coffee brewer" decoding="async" />
       <span class="ad-copy">
         <span class="ad-name ad-name-full">Technivorm Moccamaster</span>
         <span class="ad-name ad-name-short">Moccamaster</span>
@@ -453,104 +41,316 @@
       <span class="ad-label">Advertisement</span>
     </a>
   </div>
+  <!-- /shared:ad -->
 
-  <main class="workbench">
-    <aside class="rail" aria-labelledby="sourcesHeading">
-      <div class="section-head">
-        <h2 id="sourcesHeading">Sources</h2>
-        <span class="section-note">A–D</span>
-      </div>
-      <div class="source-stack" id="sourceStack"></div>
-      <section class="resolution">
-        <div class="section-head"><h3>Output size</h3><span class="micro" id="sizeHint">—</span></div>
-        <div class="resolution-grid">
-          <input type="number" id="outWidth" min="1" max="16384" value="1024" aria-label="Output width" />
-          <span class="times">×</span>
-          <input type="number" id="outHeight" min="1" max="16384" value="1024" aria-label="Output height" />
+  <main class="shell">
+    <h1 class="visually-hidden">BCn Texture Exporter</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Sources and output size">
+        <section class="rail-section" aria-labelledby="sourcesHeading">
+          <div class="section-heading"><span>01</span><h2 id="sourcesHeading">Sources</h2></div>
+          <div class="drop-stack" id="sourceStack">
+            <article class="source-card" data-slot="0">
+              <span class="drop-art" aria-hidden="true"><img alt="" /><b>A</b></span>
+              <div class="source-meta">
+                <div class="source-top"><span class="source-name">Slot A</span><span class="slot-role mono-label">Source A</span></div>
+                <div class="source-actions">
+                  <label class="btn btn-secondary btn-xs source-load">Choose image<input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+                  <select class="source-space" aria-label="Slot A color space"><option value="linear">Data · linear</option><option value="srgb">Color · sRGB</option></select>
+                  <button type="button" class="btn btn-secondary btn-xs source-remove" aria-label="Remove slot A">×</button>
+                </div>
+              </div>
+            </article>
+            <article class="source-card" data-slot="1">
+              <span class="drop-art" aria-hidden="true"><img alt="" /><b>B</b></span>
+              <div class="source-meta">
+                <div class="source-top"><span class="source-name">Slot B</span><span class="slot-role mono-label">Source B</span></div>
+                <div class="source-actions">
+                  <label class="btn btn-secondary btn-xs source-load">Choose image<input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+                  <select class="source-space" aria-label="Slot B color space"><option value="linear">Data · linear</option><option value="srgb">Color · sRGB</option></select>
+                  <button type="button" class="btn btn-secondary btn-xs source-remove" aria-label="Remove slot B">×</button>
+                </div>
+              </div>
+            </article>
+            <article class="source-card" data-slot="2">
+              <span class="drop-art" aria-hidden="true"><img alt="" /><b>C</b></span>
+              <div class="source-meta">
+                <div class="source-top"><span class="source-name">Slot C</span><span class="slot-role mono-label">Source C</span></div>
+                <div class="source-actions">
+                  <label class="btn btn-secondary btn-xs source-load">Choose image<input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+                  <select class="source-space" aria-label="Slot C color space"><option value="linear">Data · linear</option><option value="srgb">Color · sRGB</option></select>
+                  <button type="button" class="btn btn-secondary btn-xs source-remove" aria-label="Remove slot C">×</button>
+                </div>
+              </div>
+            </article>
+            <article class="source-card" data-slot="3">
+              <span class="drop-art" aria-hidden="true"><img alt="" /><b>D</b></span>
+              <div class="source-meta">
+                <div class="source-top"><span class="source-name">Slot D</span><span class="slot-role mono-label">Source D</span></div>
+                <div class="source-actions">
+                  <label class="btn btn-secondary btn-xs source-load">Choose image<input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+                  <select class="source-space" aria-label="Slot D color space"><option value="linear">Data · linear</option><option value="srgb">Color · sRGB</option></select>
+                  <button type="button" class="btn btn-secondary btn-xs source-remove" aria-label="Remove slot D">×</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="rail-section" aria-labelledby="sizeHeading">
+          <div class="section-heading"><span>02</span><h2 id="sizeHeading">Output size</h2><span class="mono-label" id="sizeHint">—</span></div>
+          <div class="size-grid">
+            <input type="number" id="outWidth" min="1" max="16384" value="1024" aria-label="Output width" />
+            <span aria-hidden="true">×</span>
+            <input type="number" id="outHeight" min="1" max="16384" value="1024" aria-label="Output height" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm btn-block" id="matchFirstBtn" disabled>Match first source</button>
+        </section>
+
+        <section class="rail-section" aria-labelledby="sessionHeading">
+          <div class="section-heading"><span>03</span><h2 id="sessionHeading">Session</h2></div>
+          <p class="status-line" role="status"><span class="status-dot" id="statusDot" aria-hidden="true"></span><span id="statusCopy">Waiting for a source texture</span></p>
+          <button type="button" class="btn btn-ghost btn-sm btn-block" id="resetBtn">New session</button>
+          <p class="note">Textures are processed in this tab. Nothing is uploaded.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane" aria-labelledby="packHeading">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">A</span><strong id="packHeading">Channel pack</strong></div>
+          <span class="mono-label">Adjust before compression</span>
         </div>
-        <button type="button" id="matchFirstBtn" disabled>Match first source</button>
+        <div class="pack-body">
+          <div class="preset-row">
+            <label class="field"><span>Preset</span>
+              <select id="presetSelect">
+                <option value="custom">Custom RGBA</option>
+                <option value="ue-orm">Unreal ORM</option>
+                <option value="unity-mask">Unity HDRP Mask</option>
+                <option value="bc5-normal">BC5 Normal XY</option>
+                <option value="passthrough">RGBA passthrough</option>
+              </select>
+            </label>
+            <div class="format-chip"><span id="presetCode">RGBA</span><b id="presetLabel">custom</b></div>
+          </div>
+          <div class="mapping-list" id="mappingList">
+          <article class="channel-card" data-channel="0">
+            <div class="channel-main">
+              <div class="channel-id r">R</div>
+              <select class="chan-source" aria-label="Output R source">
+                <option value="A" selected>Source A</option>
+                <option value="B">Source B</option>
+                <option value="C">Source C</option>
+                <option value="D">Source D</option>
+                <option value="CONST">Constant</option>
+              </select>
+              <select class="chan-value" aria-label="Output R input channel">
+                <option value="R" selected>Red</option>
+                <option value="G">Green</option>
+                <option value="B">Blue</option>
+                <option value="A">Alpha</option>
+                <option value="LUMA">Luminance</option>
+                <option value="ONE">One · 255</option>
+                <option value="ZERO">Zero · 0</option>
+              </select>
+              <label class="check"><input type="checkbox" class="chan-invert" /> Invert</label>
+            </div>
+            <div class="control-grid">
+              <div class="control">
+                <div class="control-head"><label for="black0">Black</label><output class="value" for="black0" aria-live="off">0</output></div>
+                <input id="black0" type="range" data-key="black" min="0" max="254" step="1" value="0" aria-label="R black" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="white0">White</label><output class="value" for="white0" aria-live="off">255</output></div>
+                <input id="white0" type="range" data-key="white" min="1" max="255" step="1" value="255" aria-label="R white" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="gamma0">Gamma</label><output class="value" for="gamma0" aria-live="off">1.00</output></div>
+                <input id="gamma0" type="range" data-key="gamma" min="0.2" max="3" step="0.01" value="1" data-decimals="2" aria-label="R gamma" />
+              </div>
+            </div>
+          </article>
+          <article class="channel-card" data-channel="1">
+            <div class="channel-main">
+              <div class="channel-id g">G</div>
+              <select class="chan-source" aria-label="Output G source">
+                <option value="A" selected>Source A</option>
+                <option value="B">Source B</option>
+                <option value="C">Source C</option>
+                <option value="D">Source D</option>
+                <option value="CONST">Constant</option>
+              </select>
+              <select class="chan-value" aria-label="Output G input channel">
+                <option value="R">Red</option>
+                <option value="G" selected>Green</option>
+                <option value="B">Blue</option>
+                <option value="A">Alpha</option>
+                <option value="LUMA">Luminance</option>
+                <option value="ONE">One · 255</option>
+                <option value="ZERO">Zero · 0</option>
+              </select>
+              <label class="check"><input type="checkbox" class="chan-invert" /> Invert</label>
+            </div>
+            <div class="control-grid">
+              <div class="control">
+                <div class="control-head"><label for="black1">Black</label><output class="value" for="black1" aria-live="off">0</output></div>
+                <input id="black1" type="range" data-key="black" min="0" max="254" step="1" value="0" aria-label="G black" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="white1">White</label><output class="value" for="white1" aria-live="off">255</output></div>
+                <input id="white1" type="range" data-key="white" min="1" max="255" step="1" value="255" aria-label="G white" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="gamma1">Gamma</label><output class="value" for="gamma1" aria-live="off">1.00</output></div>
+                <input id="gamma1" type="range" data-key="gamma" min="0.2" max="3" step="0.01" value="1" data-decimals="2" aria-label="G gamma" />
+              </div>
+            </div>
+          </article>
+          <article class="channel-card" data-channel="2">
+            <div class="channel-main">
+              <div class="channel-id b">B</div>
+              <select class="chan-source" aria-label="Output B source">
+                <option value="A" selected>Source A</option>
+                <option value="B">Source B</option>
+                <option value="C">Source C</option>
+                <option value="D">Source D</option>
+                <option value="CONST">Constant</option>
+              </select>
+              <select class="chan-value" aria-label="Output B input channel">
+                <option value="R">Red</option>
+                <option value="G">Green</option>
+                <option value="B" selected>Blue</option>
+                <option value="A">Alpha</option>
+                <option value="LUMA">Luminance</option>
+                <option value="ONE">One · 255</option>
+                <option value="ZERO">Zero · 0</option>
+              </select>
+              <label class="check"><input type="checkbox" class="chan-invert" /> Invert</label>
+            </div>
+            <div class="control-grid">
+              <div class="control">
+                <div class="control-head"><label for="black2">Black</label><output class="value" for="black2" aria-live="off">0</output></div>
+                <input id="black2" type="range" data-key="black" min="0" max="254" step="1" value="0" aria-label="B black" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="white2">White</label><output class="value" for="white2" aria-live="off">255</output></div>
+                <input id="white2" type="range" data-key="white" min="1" max="255" step="1" value="255" aria-label="B white" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="gamma2">Gamma</label><output class="value" for="gamma2" aria-live="off">1.00</output></div>
+                <input id="gamma2" type="range" data-key="gamma" min="0.2" max="3" step="0.01" value="1" data-decimals="2" aria-label="B gamma" />
+              </div>
+            </div>
+          </article>
+          <article class="channel-card" data-channel="3">
+            <div class="channel-main">
+              <div class="channel-id a">A</div>
+              <select class="chan-source" aria-label="Output A source">
+                <option value="A" selected>Source A</option>
+                <option value="B">Source B</option>
+                <option value="C">Source C</option>
+                <option value="D">Source D</option>
+                <option value="CONST">Constant</option>
+              </select>
+              <select class="chan-value" aria-label="Output A input channel">
+                <option value="R">Red</option>
+                <option value="G">Green</option>
+                <option value="B">Blue</option>
+                <option value="A" selected>Alpha</option>
+                <option value="LUMA">Luminance</option>
+                <option value="ONE">One · 255</option>
+                <option value="ZERO">Zero · 0</option>
+              </select>
+              <label class="check"><input type="checkbox" class="chan-invert" /> Invert</label>
+            </div>
+            <div class="control-grid">
+              <div class="control">
+                <div class="control-head"><label for="black3">Black</label><output class="value" for="black3" aria-live="off">0</output></div>
+                <input id="black3" type="range" data-key="black" min="0" max="254" step="1" value="0" aria-label="A black" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="white3">White</label><output class="value" for="white3" aria-live="off">255</output></div>
+                <input id="white3" type="range" data-key="white" min="1" max="255" step="1" value="255" aria-label="A white" />
+              </div>
+              <div class="control">
+                <div class="control-head"><label for="gamma3">Gamma</label><output class="value" for="gamma3" aria-live="off">1.00</output></div>
+                <input id="gamma3" type="range" data-key="gamma" min="0.2" max="3" step="0.01" value="1" data-decimals="2" aria-label="A gamma" />
+              </div>
+            </div>
+          </article>
+          </div>
+        </div>
+        <div class="statusbar"><span id="packStatus" role="status">Load a source to render the packed texture</span></div>
       </section>
-      <p class="privacy-note">Textures are processed in this tab. Nothing is uploaded.</p>
-    </aside>
 
-    <section class="stage" aria-labelledby="packHeading">
-      <div class="section-head">
-        <h2 id="packHeading">Channel pack</h2>
-        <span class="section-note">adjust before compression</span>
-      </div>
-      <div class="preset-row">
-        <label class="control-label">Preset
-          <select id="presetSelect">
-            <option value="custom">Custom RGBA</option>
-            <option value="ue-orm">Unreal ORM</option>
-            <option value="unity-mask">Unity HDRP Mask</option>
-            <option value="bc5-normal">BC5 Normal XY</option>
-            <option value="passthrough">RGBA passthrough</option>
-          </select>
-        </label>
-        <div class="format-chip"><span id="presetCode">RGBA</span><b id="presetLabel">custom</b></div>
-      </div>
-      <div class="mapping-list" id="mappingList"></div>
-      <div class="pack-footer" id="packStatus">Load a source to render the packed texture</div>
-    </section>
-
-    <aside class="output" aria-labelledby="previewHeading">
-      <div class="section-head"><h2 id="previewHeading">Output preview</h2><span class="section-note" id="previewState">packed</span></div>
-      <div class="preview-area">
-        <div class="preview-tabs" role="tablist" aria-label="Preview modes">
-          <button type="button" class="active" data-view="packed">Packed</button>
-          <button type="button" data-view="r">R</button>
-          <button type="button" data-view="g">G</button>
-          <button type="button" data-view="b">B</button>
-          <button type="button" data-view="a">A</button>
-          <button type="button" data-view="decoded">BCn</button>
-          <button type="button" data-view="diff">Diff</button>
+      <aside class="panel pane" aria-labelledby="previewHeading">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">B</span><strong id="previewHeading">Output preview</strong></div>
+          <span class="mono-label" id="previewState">packed</span>
         </div>
-        <div class="preview-shell">
-          <canvas id="previewCanvas" width="1" height="1"></canvas>
-          <div class="empty-preview" id="emptyPreview"><div><strong>No packed texture yet</strong>Load any source slot to begin.</div></div>
+        <div class="tabs view-tabs" role="radiogroup" aria-label="Preview view">
+            <label><input type="radio" name="view" value="packed" checked /><span>Packed</span></label>
+            <label><input type="radio" name="view" value="r" /><span>R</span></label>
+            <label><input type="radio" name="view" value="g" /><span>G</span></label>
+            <label><input type="radio" name="view" value="b" /><span>B</span></label>
+            <label><input type="radio" name="view" value="a" /><span>A</span></label>
+            <label title="Build a compression preview first"><input type="radio" name="view" value="decoded" disabled /><span>BCn</span></label>
+            <label title="Build a compression preview first"><input type="radio" name="view" value="diff" disabled /><span>Diff</span></label>
         </div>
-        <div class="preview-caption"><span id="viewCaption">PACKED RGBA</span><span id="dimensionCaption">—</span></div>
-      </div>
-
-      <section class="export-box" aria-labelledby="exportHeading">
-        <div class="section-head"><h3 id="exportHeading">Compression & export</h3><span class="micro">DDS / DX10</span></div>
-        <div class="export-grid">
-          <label>BC format
-            <select id="formatSelect">
-              <option value="1">BC1 · RGB</option>
-              <option value="3">BC3 · RGBA</option>
-              <option value="4">BC4 · R</option>
-              <option value="5">BC5 · RG</option>
-              <option value="7" selected>BC7 · RGBA</option>
-            </select>
+        <div class="stage" id="previewStage">
+          <canvas id="previewCanvas" width="1" height="1" aria-label="Packed texture preview"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" stroke="currentColor" stroke-width="1.3"/></svg>
+              <strong>No packed texture yet</strong>
+              <span>Load any source slot to begin.</span>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar"><span id="viewCaption">Packed RGBA</span><span id="dimensionCaption">—</span></div>
+        <section class="pane-body" aria-labelledby="exportHeading">
+          <div class="group-head"><h3 class="group-title" id="exportHeading">Compression &amp; export</h3><span class="mono-label">DDS / DX10</span></div>
+          <div class="field-grid">
+            <label class="field"><span>BC format</span>
+              <select id="formatSelect">
+                <option value="1">BC1 · RGB</option>
+                <option value="3">BC3 · RGBA</option>
+                <option value="4">BC4 · R</option>
+                <option value="5">BC5 · RG</option>
+                <option value="7" selected>BC7 · RGBA</option>
+              </select>
+            </label>
+            <label class="field"><span>BC7 quality</span>
+              <select id="qualitySelect">
+                <option value="0">Fast</option>
+                <option value="1" selected>Balanced</option>
+                <option value="2">Best</option>
+              </select>
+            </label>
+          </div>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>sRGB format tag</strong><small>Only for color textures.</small></span>
+            <span class="switch"><input id="srgbCheck" type="checkbox" role="switch" /><span></span></span>
           </label>
-          <label id="qualityLabel">BC7 quality
-            <select id="qualitySelect">
-              <option value="0">Fast</option>
-              <option value="1" selected>Balanced</option>
-              <option value="2">Best</option>
-            </select>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Mip chain</strong><small>Box-filtered down to 1×1.</small></span>
+            <span class="switch"><input id="mipCheck" type="checkbox" role="switch" checked /><span></span></span>
           </label>
-        </div>
-        <div class="check-row">
-          <label><input type="checkbox" id="srgbCheck" /> sRGB format tag</label>
-          <label><input type="checkbox" id="mipCheck" checked /> Mip chain</label>
-        </div>
-        <p class="format-note" id="formatNote"></p>
-        <div class="action-stack">
-          <button type="button" class="secondary wide" id="previewCompressionBtn" disabled>Build compression preview</button>
-          <button type="button" class="primary" id="downloadDdsBtn" disabled>Download DDS</button>
-          <button type="button" class="secondary" id="downloadPngBtn" disabled>Download PNG</button>
-        </div>
-        <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
-        <div class="metric-grid">
-          <div class="metric"><span>Raw RGBA</span><strong id="rawMetric">—</strong></div>
-          <div class="metric"><span>BCn + mips</span><strong id="bcnMetric">—</strong></div>
-          <div class="metric"><span>Preview PSNR</span><strong id="psnrMetric">—</strong></div>
-        </div>
-      </section>
-    </aside>
+          <p class="note" id="formatNote"></p>
+          <div class="btn-grid">
+            <button type="button" class="btn btn-secondary span-all" id="previewCompressionBtn" disabled>Build compression preview</button>
+            <button type="button" class="btn btn-primary" id="downloadDdsBtn" disabled>Download DDS</button>
+            <button type="button" class="btn btn-secondary" id="downloadPngBtn" disabled>Download PNG</button>
+          </div>
+          <progress class="progress" id="progressBar" max="100" value="0" aria-label="Compression progress"></progress>
+          <div class="metric-grid">
+            <div class="metric"><span>Raw RGBA</span><strong id="rawMetric">—</strong></div>
+            <div class="metric"><span>BCn + mips</span><strong id="bcnMetric">—</strong></div>
+            <div class="metric"><span>Preview PSNR</span><strong id="psnrMetric">—</strong></div>
+          </div>
+        </section>
+      </aside>
+    </div>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
