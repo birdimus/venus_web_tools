@@ -4,6 +4,7 @@
 #   ./serve.sh              http://localhost:8000
 #   ./serve.sh 9000         another port
 #   ./serve.sh --lan        also reachable from other devices (phone testing)
+#   ./serve.sh stop [port]  stop a server left running elsewhere (Ctrl+C stops this one)
 #   ./serve.sh test         run the jsc golden tests instead
 #
 # The site must be served from the repo root over HTTP: asset paths are
@@ -18,8 +19,19 @@ bind=127.0.0.1
 for arg in "$@"; do
   case "$arg" in
     test) shift; exec "$JSC" -m tests/run.js -- "$@" ;;
+    stop)
+      # Stop a server left running in another terminal or in the background.
+      shift; port=${1:-$port}; stopped=0
+      for pid in $(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null); do
+        case "$(ps -o command= -p "$pid")" in
+          *http.server*) kill "$pid" && stopped=1 ;;
+          *) echo "Port $port belongs to something else (pid $pid); leaving it alone." >&2 ;;
+        esac
+      done
+      [ "$stopped" = 1 ] && echo "Stopped the server on port $port." || echo "No site server is running on port $port."
+      exit 0 ;;
     --lan) bind=0.0.0.0 ;;
-    ''|*[!0-9]*) echo "usage: ./serve.sh [port] [--lan] | ./serve.sh test [page...]" >&2; exit 2 ;;
+    ''|*[!0-9]*) echo "usage: ./serve.sh [port] [--lan] | ./serve.sh stop [port] | ./serve.sh test [page...]" >&2; exit 2 ;;
     *) port=$arg ;;
   esac
 done
