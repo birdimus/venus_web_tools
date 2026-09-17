@@ -25,3 +25,18 @@ export function setupDrop(zone, onFile, dragClass = 'is-drag') {
     if (file) onFile(file);
   });
 }
+
+// WebKit/Blink have no native "filled" part of a range track (Firefox has
+// ::-moz-range-progress), so the fill is a gradient stop driven by --range-fill.
+export function syncRangeFill(input) {
+  const min = Number(input.min || 0), max = Number(input.max || 100), value = Number(input.value);
+  const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
+  input.style.setProperty('--range-fill', `${Math.max(0, Math.min(100, percent))}%`);
+}
+
+// Keep --range-fill current for every range input under `root`. Call
+// syncRangeFill(input) yourself after setting a range's value from script.
+export function initRangeFills(root = document) {
+  for (const input of root.querySelectorAll('input[type="range"]')) syncRangeFill(input);
+  root.addEventListener('input', (e) => { if (e.target.type === 'range') syncRangeFill(e.target); });
+}

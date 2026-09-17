@@ -133,3 +133,33 @@ export function concatBytes(parts) {
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
+
+// zlib stream of stored (uncompressed) blocks. The Adler-32 is left zero: the
+// PNG reader under test does not check it.
+export function zlibStored(data) {
+  const blocks = Math.max(1, Math.ceil(data.length / 65535));
+  const out = new Uint8Array(2 + data.length + blocks * 5 + 4);
+  let o = 0, p = 0;
+  out[o++] = 0x78; out[o++] = 0x01;
+  do {
+    const len = Math.min(65535, data.length - p), final = p + len === data.length;
+    out[o++] = final ? 1 : 0;
+    out[o++] = len & 255; out[o++] = len >>> 8;
+    out[o++] = (~len) & 255; out[o++] = ((~len) >>> 8) & 255;
+    out.set(data.subarray(p, p + len), o);
+    o += len; p += len;
+  } while (p < data.length);
+  return out;
+}
+
+// Minimal 16-bit PNG around caller-supplied scanlines (each row: filter byte +
+// filtered bytes). CRCs are zero: the reader under test does not check them.
+export function png16(w, h, colorType, scanlines) {
+  const u32 = (v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const chunk = (type, data) => [...u32(data.length), ...[...type].map(c => c.charCodeAt(0)), ...data, 0, 0, 0, 0];
+  const idat = zlibStored(scanlines);
+  return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10,
+    ...chunk('IHDR', [...u32(w), ...u32(h), 16, colorType, 0, 0, 0]),
+    ...chunk('IDAT', idat.subarray(0, 7)), ...chunk('IDAT', idat.subarray(7)), // split: reader must join IDATs
+    ...chunk('IEND', [])]);
+}
