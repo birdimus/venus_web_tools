@@ -648,113 +648,59 @@ function edgeInwardNormal(seg, areaSign, sIn) {
 //    , corners: [{x, y, tIn:[dx,dy], tOut:[dx,dy], convex:bool, turnAngle}] }]
 // f = working px per output texel (inputWidth / outSize).
 
-// §2.1: trace with saddle turn policy, orient, drop sub-texel contours.
+// §2.1: trace with directed edges, potrace turn policy, drop sub-texel contours.
+// Every boundary edge is directed so the inside pixel is on its right (y-down):
+// top edge E, right edge S, bottom edge W, left edge N. A vertex then has one
+// outgoing edge, or two at a saddle (two inside pixels touching diagonally),
+// where the choices are a right and a left turn and never straight on: going
+// straight swaps the inside to the other side of the path (potrace decompose.c
+// findpath, "ambiguous turn" -> right or left turn). Policy: always turn right,
+// i.e. stay on the same inside pixel, so diagonal neighbours trace as separate
+// contours (potrace's `white` policy: connect the background). Orientation
+// follows from the construction: outer contours have area > 0, holes area < 0.
 function traceContoursFE(mask, w, h, f) {
-  // --- edge finding (same as traceContours: pixel-corner grid coords) ---
-  const edges = [];
-  const edgeSet = new Set();
-  const isInside = (x, y) => {
-    if (x < 0 || x >= w || y < 0 || y >= h) return false;
-    return mask[y*w+x] === 1;
-  };
+  const vw = w+1, vh = h+1;
+  // out[v]: bit d set = a boundary edge leaves vertex v in direction d.
+  // Directions 0=E(+x) 1=S(+y) 2=W(-x) 3=N(-y); (d+1)&3 is a right turn.
+  const out = new Uint8Array(vw*vh);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!isInside(x, y)) continue;
-    if (!isInside(x+1, y)) {
-      const k = `${x+1},${y},${x+1},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x+1, y, x+1, y+1]); }
-    }
-    if (!isInside(x, y+1)) {
-      const k = `${x},${y+1},${x+1},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y+1, x+1, y+1]); }
-    }
-    if (!isInside(x-1, y)) {
-      const k = `${x},${y},${x},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x, y+1]); }
-    }
-    if (!isInside(x, y-1)) {
-      const k = `${x},${y},${x+1},${y}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x+1, y]); }
-    }
+    if (!mask[y*w+x]) continue;
+    if (y === 0   || !mask[(y-1)*w+x]) out[y*vw+x]       |= 1; // top edge, E
+    if (x === w-1 || !mask[y*w+x+1])   out[y*vw+x+1]     |= 2; // right edge, S
+    if (y === h-1 || !mask[(y+1)*w+x]) out[(y+1)*vw+x+1] |= 4; // bottom edge, W
+    if (x === 0   || !mask[y*w+x-1])   out[(y+1)*vw+x]   |= 8; // left edge, N
   }
-  const pointToEdges = new Map();
-  const ptKey = (x, y) => `${x},${y}`;
-  edges.forEach((e, idx) => {
-    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
-    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
-    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
-    pointToEdges.get(k1).push(idx);
-    pointToEdges.get(k2).push(idx);
-  });
-  // --- link with saddle turn policy: straightest, tie-break right ---
-  const used = new Uint8Array(edges.length);
-  const rawContours = [];
-  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
-    if (used[startIdx]) continue;
-    const contour = [];
-    let currIdx = startIdx;
-    let currPt = [edges[startIdx][0], edges[startIdx][1]];
-    const startPt = [...currPt];
-    let prevPt = null;
-    while (true) {
-      used[currIdx] = 1;
-      const e = edges[currIdx];
-      const nextPt = (e[0] === currPt[0] && e[1] === currPt[1]) ? [e[2], e[3]] : [e[0], e[1]];
-      contour.push([...currPt]);
-      prevPt = currPt;
-      currPt = nextPt;
-      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) break;
-      const cands = (pointToEdges.get(ptKey(currPt[0], currPt[1])) || []).filter(i => !used[i]);
-      if (cands.length === 0) break;
-      if (cands.length === 1) { currIdx = cands[0]; }
-      else {
-        // Saddle (4 edges meet): pick straightest, tie-break right (y-down).
-        const dInx = currPt[0]-prevPt[0], dIny = currPt[1]-prevPt[1];
-        let best = cands[0], bestScore = -Infinity;
-        for (const ci of cands) {
-          const ce = edges[ci];
-          const ox = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[2]-currPt[0] : ce[0]-currPt[0];
-          const oy = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[3]-currPt[1] : ce[1]-currPt[1];
-          const dot = dInx*ox + dIny*oy;
-          const cross = dInx*oy - dIny*ox;
-          const score = dot + (cross > 0 ? 1e-3 : 0); // straightest, then right
-          if (score > bestScore) { bestScore = score; best = ci; }
-        }
-        currIdx = best;
-      }
-      if (contour.length > edges.length + 10) break;
-    }
-    if (contour.length >= 3) rawContours.push(contour);
-  }
-  // --- orient + classify + drop tiny ---
-  const pixAt = (wx, wy) => mask[Math.max(0, Math.min(h-1, Math.round(wy-0.5)))*w +
-                                 Math.max(0, Math.min(w-1, Math.round(wx-0.5)))];
-  const out = [];
+  const STEP = [1, vw, -1, -vw];
+  const used = new Uint8Array(vw*vh);
+  const res = [];
   const minArea = f*f; // ~one texel
-  for (let contour of rawContours) {
-    let area = signedArea(contour);
-    if (Math.abs(area) < 1e-9) continue;
-    let areaSign = area > 0 ? 1 : -1;
-    // Which side is the shape on? Sample the mask just inside the loop.
-    // Use the LONGEST edge: at an acute apex the shape can be narrower than
-    // the 0.5px sample offset, so sampling at an arbitrary (first) edge can
-    // land outside and misclassify isOuter (found via acute-triangle probe).
-    let bi = 0, bl = -1;
-    for (let i = 0; i < contour.length; i++) {
-      const a = contour[i], b = contour[(i+1)%contour.length];
-      const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
-      if (l2 > bl) { bl = l2; bi = i; }
+  for (let v0 = 0; v0 < vw*vh; v0++) {
+    let pending = out[v0] & ~used[v0];
+    while (pending) {
+      const d0 = (pending & 1) ? 0 : (pending & 2) ? 1 : (pending & 4) ? 2 : 3;
+      // The policy maps every edge to exactly one successor, so following it
+      // from (v0,d0) returns to (v0,d0) and visits one whole contour.
+      const contour = [];
+      let v = v0, d = d0;
+      do {
+        used[v] |= 1 << d;
+        const x = v % vw;
+        contour.push([x, (v-x)/vw]);
+        v += STEP[d];
+        const o = out[v], r = (d+1)&3, l = (d+3)&3;
+        if ((o >> r) & 1) d = r;        // right turn (the only choice made at a saddle)
+        else if (!((o >> d) & 1)) {     // not straight on
+          if (!((o >> l) & 1)) break;   // open boundary: cannot happen on a pixel mask
+          d = l;                        // left turn
+        }
+      } while (v !== v0 || d !== d0);
+      pending = out[v0] & ~used[v0];
+      const area = signedArea(contour);
+      if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
+      res.push({ points: contour, area, isOuter: area > 0 });
     }
-    const p0 = contour[bi], p1 = contour[(bi+1)%contour.length];
-    let ex = p1[0]-p0[0], ey = p1[1]-p0[1];
-    const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
-    const lx = areaSign > 0 ? -ey : ey, ly = areaSign > 0 ? ex : -ex;
-    const isOuter = pixAt((p0[0]+p1[0])/2 + lx*0.5, (p0[1]+p1[1])/2 + ly*0.5) === 1;
-    // Convention: outer -> area > 0, hole -> area < 0 (interior on right).
-    if ((area > 0) !== isOuter) { contour.reverse(); area = -area; }
-    if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
-    out.push({ points: contour, area, isOuter });
   }
-  return out;
+  return res;
 }
 
 // §2.2: Douglas-Peucker on an open polyline.
@@ -804,189 +750,195 @@ function simplifyClosed(points, tol) {
   return s1.slice(0, -1).concat(s2.slice(0, -1));
 }
 
-// §2.3: chord-angle corner detection (Chetverikov/Szabó spirit).
-// Window W covers ~3 texels of arc per side; turn > angleDeg is a candidate;
-// non-maximum suppression within ±W; type by turn sign vs orientation.
-// Tangents are refit by total least squares over the adjacent run, clipped to W.
-function findCornersFE(points, area, f, angleDeg = 30, isOuter = true, origPoints = null) {
-  const W = Math.max(4, 3*f);
-  const n = points.length;
-  if (n < 3) return [];
-  const areaSign = area > 0 ? 1 : -1;
-  const thresh = angleDeg * Math.PI/180;
-  // Cumulative arc length (closed) for the simplified points (corner detection).
-  const cum = [0];
-  for (let i = 1; i <= n; i++) {
-    const a = points[i-1], b = points[i % n];
-    cum.push(cum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+// §2.3: corner detection on the dense traced contour. IPAN99 (Chetverikov &
+// Szabó 1999): a point is a candidate if a triangle (p-, p, p+) can be inscribed
+// with both arms in [dMin, dMax] and opening angle <= alphaMax. The arms grow
+// from dMin outwards and the search stops at the first violated condition; the
+// sharpest admissible triangle is the point's sharpness. Candidates then
+// compete within dMin, the paper's alternative neighbourhood for close corners.
+// Paper defaults dMin = 7 px, dMax = dMin + 2, alphaMax = 150 deg (turn >= 30).
+// dMin is raised to one texel so sub-texel wiggles are not corners.
+// Three departures from the paper, all for corners closer than 2*dMin (stem
+// ends) on a crack-following contour:
+// - each point is averaged with its two neighbours first: the paper assumes an
+//   8-connected chain, and pixel-corner steps zigzag by an extra half pixel;
+// - an arm is admissible only if the contour under it bows less than FE_BOW px
+//   from the chord, so a triangle cannot wrap round a neighbouring corner;
+// - suppression is greedy (sharpest first, against accepted corners only), so
+//   a discarded point between two corners cannot take one of them with it.
+// Corners closer than dMin working px are not resolved; both stay rounded.
+// Returns dense-contour indices, ascending.
+const FE_SKIP = 2;  // dense steps on each side of a corner that belong to the corner
+const FE_BOW = 1.5; // staircase amplitude is 0.71 px
+function feCornerScale(f) {
+  const dMin = Math.max(7, f);
+  return { dMin, dMax: dMin + 2 };
+}
+function findCornersIPAN(dense, f, angleDeg = 30) {
+  const n = dense.length;
+  const { dMin, dMax } = feCornerScale(f);
+  const minTurn = angleDeg * Math.PI/180; // alphaMax = pi - minTurn
+  const dMax2 = dMax*dMax;
+  const maxSteps = Math.min((n-1) >> 1, Math.ceil(dMax*Math.SQRT2) + 2);
+  const X = new Float64Array(n), Y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = dense[(i-1+n) % n], b = dense[i], c = dense[(i+1) % n];
+    X[i] = (a[0]+b[0]+c[0])/3; Y[i] = (a[1]+b[1]+c[1])/3;
   }
-  const total = cum[n];
-  if (total < 1e-9) return [];
-  // Cumulative arc length for the ORIGINAL dense contour (line fitting).
-  // If not provided, fall back to the simplified points.
-  const op = origPoints || points;
-  const on = op.length;
-  const ocum = [0];
-  for (let i = 1; i <= on; i++) {
-    const a = op[i-1], b = op[i % on];
-    ocum.push(ocum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  // Largest distance from the chord i -> i+dir*k of the points under it.
+  function bow(i, dir, k, ax, ay, a2) {
+    const inv = 1/Math.sqrt(a2);
+    let worst = 0;
+    for (let s = 1; s < k; s++) {
+      const j = (i + dir*s + n*2) % n;
+      const dv = Math.abs((X[j]-X[i])*ay - (Y[j]-Y[i])*ax) * inv;
+      if (dv > worst) worst = dv;
+    }
+    return worst;
   }
-  const ototal = ocum[on];
-  // Point at signed arc offset s from vertex i (interpolated, wraps).
-  function atArc(i, s) {
-    let t = (((cum[i]+s) % total) + total) % total;
-    for (let j = 0; j < n; j++) {
-      if (t >= cum[j] && t <= cum[j+1]) {
-        const sl = cum[j+1]-cum[j], u = sl > 0 ? (t-cum[j])/sl : 0;
-        const a = points[j], b = points[(j+1) % n];
-        return [a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1])];
+  const turn = new Float64Array(n); // sharpness pi - alpha; 0 = not a candidate
+  for (let i = 0; i < n; i++) {
+    let kf = 1, kb = 1, best = 0;
+    for (let d = dMin; d <= dMax; d++) {
+      // Each arm ends at the first contour point at distance >= d.
+      const d2 = d*d;
+      let ax = 0, ay = 0, bx = 0, by = 0, a2 = 0, b2 = 0;
+      for (; kf <= maxSteps; kf++) {
+        const j = (i+kf) % n; ax = X[j]-X[i]; ay = Y[j]-Y[i]; a2 = ax*ax + ay*ay;
+        if (a2 >= d2) break;
+      }
+      for (; kb <= maxSteps; kb++) {
+        const j = (i-kb+n) % n; bx = X[j]-X[i]; by = Y[j]-Y[i]; b2 = bx*bx + by*by;
+        if (b2 >= d2) break;
+      }
+      if (kf > maxSteps || kb > maxSteps || a2 > dMax2 || b2 > dMax2) break;
+      if (bow(i, 1, kf, ax, ay, a2) > FE_BOW || bow(i, -1, kb, bx, by, b2) > FE_BOW) break;
+      const c = Math.max(-1, Math.min(1, (ax*bx + ay*by) / Math.sqrt(a2*b2)));
+      const t = Math.PI - Math.acos(c);
+      if (t < minTurn) break; // alpha > alphaMax
+      if (t > best) best = t;
+    }
+    turn[i] = best;
+  }
+  const cand = [];
+  for (let i = 0; i < n; i++) if (turn[i]) cand.push(i);
+  cand.sort((a, b) => turn[b]-turn[a] || a-b);
+  // Accepted corners are bucketed in dMin cells, so each test reads 3x3 cells.
+  const dMin2 = dMin*dMin, corners = [], cells = new Map();
+  for (const i of cand) {
+    const gx = Math.floor(X[i]/dMin), gy = Math.floor(Y[i]/dMin);
+    let keep = true;
+    for (let cy = gy-1; cy <= gy+1 && keep; cy++) for (let cx = gx-1; cx <= gx+1 && keep; cx++) {
+      const cell = cells.get(cy*65536 + cx);
+      if (!cell) continue;
+      for (const j of cell) {
+        const dx = X[j]-X[i], dy = Y[j]-Y[i];
+        if (dx*dx + dy*dy < dMin2) { keep = false; break; }
       }
     }
-    return [...points[i % n]];
+    if (!keep) continue;
+    corners.push(i);
+    const key = gy*65536 + gx, cell = cells.get(key);
+    if (cell) cell.push(i); else cells.set(key, [i]);
   }
-  // Collect original-contour points within arc distance W of (ox,oy),
-  // walking the dense contour (for accurate line fits). Skips the first
-  // 2px to get past the corner ambiguity (the simplified apex can be ~1px
-  // off the true corner, landing the nearest vertex on the wrong edge).
-  function origRunPts(ox, oy, dir) {
-    // Find nearest original vertex to (ox,oy).
-    let best = 0, bestD2 = Infinity;
-    for (let j = 0; j < on; j++) {
-      const dx = op[j][0]-ox, dy = op[j][1]-oy;
-      const d2 = dx*dx + dy*dy;
-      if (d2 < bestD2) { bestD2 = d2; best = j; }
-    }
-    const pts = [];
-    let acc = 0;
-    let j = best;
-    for (let k = 0; k < on && acc < W; k++) {
-      const nj = (j + dir + on) % on;
-      const step = Math.hypot(op[nj][0]-op[j][0], op[nj][1]-op[j][1]);
-      acc += step;
-      j = nj;
-      if (acc > 2.0) pts.push(op[j]); // skip corner region
-    }
-    return pts;
-  }
-  // Turn angle at each vertex.
-  const turn = new Float64Array(n), cr = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const v = points[i], a = atArc(i, -W), b = atArc(i, W);
-    const ux = v[0]-a[0], uy = v[1]-a[1], vx = b[0]-v[0], vy = b[1]-v[1];
-    const ul = Math.hypot(ux, uy), vl = Math.hypot(vx, vy);
-    if (ul < 1e-9 || vl < 1e-9) continue;
-    const dot = Math.max(-1, Math.min(1, (ux*vx+uy*vy)/(ul*vl)));
-    turn[i] = Math.acos(dot);
-    cr[i] = (ux*vy-uy*vx)/(ul*vl);
-  }
-  // Candidates + NMS (local max within ±W arc).
-  const cand = [];
-  for (let i = 0; i < n; i++) {
-    if (turn[i] < thresh) continue;
-    let isMax = true;
-    for (let j = 0; j < n; j++) {
-      if (j === i) continue;
-      let d = Math.abs(cum[j]-cum[i]);
-      d = Math.min(d, total-d);
-      if (d <= W && turn[j] > turn[i]) { isMax = false; break; }
-    }
-    if (isMax) cand.push(i);
-  }
-  // Total-least-squares LINE fit (point + direction) of a point set.
-  function fitLine(pts) {
-    if (pts.length < 2) return null;
+  return corners.sort((a, b) => a-b);
+}
+
+// Edge lines and apex for each detected corner. Each side is a total-least-
+// squares line through the dense contour points of that side, starting FE_SKIP
+// steps from the corner and ending FE_SKIP steps before the neighbouring corner
+// or after W steps. The apex is the intersection of the two lines (potrace
+// trace.c adjust_vertices: "calculate the intersection of the two optimal line
+// segments"). W covers three texels and at least 16 px: on a staircase at an
+// arbitrary slope a shorter fit misplaced a 35-degree apex by up to 1.4 px.
+function fitCornersFE(pts, cornerIdx, f) {
+  const n = pts.length, m = cornerIdx.length;
+  const W = Math.max(16, Math.round(3*f));
+  function fitLine(run) {
     let cx = 0, cy = 0;
-    for (const p of pts) { cx += p[0]; cy += p[1]; }
-    cx /= pts.length; cy /= pts.length;
+    for (const p of run) { cx += p[0]; cy += p[1]; }
+    cx /= run.length; cy /= run.length;
     let Sxx = 0, Syy = 0, Sxy = 0;
-    for (const p of pts) {
+    for (const p of run) {
       const dx = p[0]-cx, dy = p[1]-cy;
       Sxx += dx*dx; Syy += dy*dy; Sxy += dx*dy;
     }
     const th = 0.5*Math.atan2(2*Sxy, Sxx-Syy);
     return { px: cx, py: cy, dx: Math.cos(th), dy: Math.sin(th) };
   }
-  // Intersection of two lines (each {px,py,dx,dy}).
-  function lineIntersect(l1, l2) {
-    const denom = l1.dx*l2.dy - l1.dy*l2.dx;
-    if (Math.abs(denom) < 1e-9) return null;
-    const s = ((l2.px-l1.px)*l2.dy - (l2.py-l1.py)*l2.dx) / denom;
-    return [l1.px + s*l1.dx, l1.py + s*l1.dy];
-  }
-  // Collect up to W arc of points along the run, one direction from vertex i.
-  // Includes the corner vertex itself; interpolates if an edge exceeds W.
-  function runPts(i, dir) {
-    const pts = [[...points[i]]];
-    let acc = 0, j = i;
-    while (acc < W) {
-      const aj = ((j % n)+n) % n, bj = (((j+dir) % n)+n) % n;
-      const a = points[aj], b = points[bj];
-      const sl = Math.hypot(b[0]-a[0], b[1]-a[1]);
-      if (sl < 1e-9) { j += dir; continue; }
-      const remaining = W - acc;
-      if (sl <= remaining) {
-        pts.push([...b]);
-        acc += sl; j += dir;
-      } else {
-        const t = remaining / sl;
-        pts.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]);
-        break;
-      }
-      const vj = ((j % n)+n) % n;
-      if (cand.includes(vj) && vj !== i) break;
-      if (pts.length > n+2) break;
+  // Line for one side of corner ci. dir +1 = outgoing, -1 = incoming; gap =
+  // dense steps to the neighbouring corner on that side. The direction is
+  // oriented along travel.
+  function sideLine(ci, dir, gap) {
+    const last = Math.min(W, gap - FE_SKIP - 1, (n-1) >> 1);
+    const run = [];
+    for (let s = FE_SKIP + 1; s <= last; s++) run.push(pts[(ci + dir*s + n*2) % n]);
+    const c = pts[ci];
+    let line;
+    if (run.length >= 5) line = fitLine(run);
+    else {
+      // Too short to fit: chord to the neighbouring corner, or to the window end.
+      const q = pts[(ci + dir*Math.min(gap, W, (n-1) >> 1) + n*2) % n];
+      const dx = q[0]-c[0], dy = q[1]-c[1], l = Math.hypot(dx, dy) || 1;
+      line = { px: (c[0]+q[0])/2, py: (c[1]+q[1])/2, dx: dx/l, dy: dy/l };
     }
-    return pts;
+    // Away from the corner along this side is +travel for the outgoing side
+    // and -travel for the incoming side.
+    const away = (line.px-c[0])*line.dx + (line.py-c[1])*line.dy;
+    if ((away < 0) === (dir > 0)) { line.dx = -line.dx; line.dy = -line.dy; }
+    return line;
   }
   const corners = [];
-  for (const i of cand) {
-    const v = points[i];
-    // Fit LINES to the ORIGINAL dense contour runs (not the DP-simplified
-    // vertices, which can be ~1px off the true edge and would misplace the wedge).
-    const lIn = fitLine(origRunPts(v[0], v[1], -1)), lOut = fitLine(origRunPts(v[0], v[1], +1));
-    // Apex = intersection of the two fitted edge lines.
-    let apex = [...v], tIn = null, tOut = null;
-    const a = atArc(i, -W), b = atArc(i, W);
-    let cIn = [v[0]-a[0], v[1]-a[1]], cOut = [b[0]-v[0], b[1]-v[1]];
-    const norm = (u) => { const l = Math.hypot(u[0], u[1]) || 1; return [u[0]/l, u[1]/l]; };
-    cIn = norm(cIn); cOut = norm(cOut);
-    if (lIn && lOut) {
-      const p = lineIntersect(lIn, lOut);
-      if (p) apex = p;
-      // Orient fitted directions along travel: tIn into apex, tOut out of apex.
-      let dIn = [lIn.dx, lIn.dy], dOut = [lOut.dx, lOut.dy];
-      if (dIn[0]*cIn[0] + dIn[1]*cIn[1] < 0) dIn = [-dIn[0], -dIn[1]];
-      if (dOut[0]*cOut[0] + dOut[1]*cOut[1] < 0) dOut = [-dOut[0], -dOut[1]];
-      tIn = dIn; tOut = dOut;
-    } else {
-      tIn = cIn; tOut = cOut; // fallback to chord tangents
+  for (let j = 0; j < m; j++) {
+    const ci = cornerIdx[j], c = pts[ci];
+    const gapF = m > 1 ? (cornerIdx[(j+1) % m] - ci + n) % n : n;
+    const gapB = m > 1 ? (ci - cornerIdx[(j-1+m) % m] + n) % n : n;
+    const lIn = sideLine(ci, -1, gapB), lOut = sideLine(ci, +1, gapF);
+    let x = c[0], y = c[1];
+    const denom = lIn.dx*lOut.dy - lIn.dy*lOut.dx;
+    if (Math.abs(denom) > 1e-9) {
+      const s = ((lOut.px-lIn.px)*lOut.dy - (lOut.py-lIn.py)*lOut.dx) / denom;
+      const ix = lIn.px + s*lIn.dx, iy = lIn.py + s*lIn.dy;
+      // Keep the traced point if the lines meet implausibly far from it.
+      if ((ix-x)*(ix-x) + (iy-y)*(iy-y) <= W*W) { x = ix; y = iy; }
     }
-    const convex = (cr[i] > 0) === (areaSign > 0);
-    // Convex to the loop = convex to the shape for outer contours, but
-    // concave to the shape for holes (shape is outside the loop).
-    const convexShape = isOuter ? convex : !convex;
-    corners.push({ x: apex[0], y: apex[1], tIn, tOut,
-                   convex: convexShape, turnAngle: turn[i], _vi: i });
+    const dot = Math.max(-1, Math.min(1, lIn.dx*lOut.dx + lIn.dy*lOut.dy));
+    corners.push({ x, y, tIn: [lIn.dx, lIn.dy], tOut: [lOut.dx, lOut.dy],
+                   // The shape interior is on the right of travel (y-down), so a
+                   // right turn (cross > 0) is convex for outer contours and holes alike.
+                   convex: denom > 0, turnAngle: Math.acos(dot), _vi: -1 });
   }
-  // Order along contour.
-  corners.sort((p, q) => p._vi - q._vi);
   return corners;
 }
 
-// §2 orchestrator: trace -> orient -> simplify -> corners.
+// §2 orchestrator: trace -> corners on the dense contour -> simplify each run
+// between corners, so a corner is exactly one vertex, placed at its apex.
 function buildFrontEnd(mask, w, h, f, dpTol = 1.0, angleDeg = 30) {
   const contours = [];
   for (const c of traceContoursFE(mask, w, h, f)) {
-    const simp = simplifyClosed(c.points, dpTol);
+    const dense = c.points, n = dense.length;
+    const cornerIdx = findCornersIPAN(dense, f, angleDeg);
+    const corners = fitCornersFE(dense, cornerIdx, f);
+    const m = corners.length;
+    let simp;
+    if (m === 0) simp = simplifyClosed(dense, dpTol);
+    else {
+      simp = [];
+      for (let j = 0; j < m; j++) {
+        const a = corners[j], b = corners[(j+1) % m], i0 = cornerIdx[j];
+        const gap = m > 1 ? (cornerIdx[(j+1) % m] - i0 + n) % n : n;
+        const run = [[a.x, a.y]];
+        for (let s = FE_SKIP + 1; s <= gap - FE_SKIP - 1; s++) run.push(dense[(i0+s) % n]);
+        run.push([b.x, b.y]);
+        const sr = simplifyOpen(run, dpTol);
+        a._vi = simp.length;
+        for (let q = 0; q < sr.length-1; q++) simp.push(sr[q]);
+      }
+    }
     if (simp.length < 3) continue;
     const area = signedArea(simp);
     if (Math.abs(area) < 1e-9) continue;
-    contours.push({
-      points: simp,
-      area,
-      isOuter: c.isOuter,
-      corners: findCornersFE(simp, area, f, angleDeg, c.isOuter, c.points),
-    });
+    contours.push({ points: simp, area, isOuter: c.isOuter, corners });
   }
   return contours;
 }
@@ -1290,6 +1242,32 @@ function msdfBuildShape(fe, seed) {
       pts[vi] = [k.x, k.y];
     }
     let cornerIdx = c.corners.map(k => ((k._vi % n) + n) % n);
+    // Skip degenerate edges (upstream import-font.cpp adds an edge only when its
+    // endpoint differs from the current position). A corner flag moves to the
+    // vertex that is kept.
+    {
+      const isCorner = new Uint8Array(n);
+      for (const i of cornerIdx) isCorner[i] = 1;
+      const same = (p, q) => Math.abs(p[0]-q[0]) < 1e-6 && Math.abs(p[1]-q[1]) < 1e-6;
+      const kept = [], keptCorner = [];
+      for (let i = 0; i < n; i++) {
+        if (kept.length && same(pts[i], kept[kept.length-1])) {
+          if (isCorner[i]) keptCorner[keptCorner.length-1] = 1;
+          continue;
+        }
+        kept.push(pts[i]); keptCorner.push(isCorner[i]);
+      }
+      if (kept.length > 1 && same(kept[0], kept[kept.length-1])) {
+        if (keptCorner.pop()) keptCorner[0] = 1;
+        kept.pop();
+      }
+      if (kept.length < n) {
+        pts = kept; n = pts.length;
+        cornerIdx = [];
+        for (let i = 0; i < n; i++) if (keptCorner[i]) cornerIdx.push(i);
+        if (n < 2) continue;
+      }
+    }
     // Contours with fewer than three edges are split into thirds first
     // (NOTES.md §4.1). The front end guarantees n>=3 (buildFrontEnd drops
     // shorter), so this is defensive.
@@ -2448,113 +2426,59 @@ function edgeInwardNormal(seg, areaSign, sIn) {
 //    , corners: [{x, y, tIn:[dx,dy], tOut:[dx,dy], convex:bool, turnAngle}] }]
 // f = working px per output texel (inputWidth / outSize).
 
-// §2.1: trace with saddle turn policy, orient, drop sub-texel contours.
+// §2.1: trace with directed edges, potrace turn policy, drop sub-texel contours.
+// Every boundary edge is directed so the inside pixel is on its right (y-down):
+// top edge E, right edge S, bottom edge W, left edge N. A vertex then has one
+// outgoing edge, or two at a saddle (two inside pixels touching diagonally),
+// where the choices are a right and a left turn and never straight on: going
+// straight swaps the inside to the other side of the path (potrace decompose.c
+// findpath, "ambiguous turn" -> right or left turn). Policy: always turn right,
+// i.e. stay on the same inside pixel, so diagonal neighbours trace as separate
+// contours (potrace's `white` policy: connect the background). Orientation
+// follows from the construction: outer contours have area > 0, holes area < 0.
 function traceContoursFE(mask, w, h, f) {
-  // --- edge finding (same as traceContours: pixel-corner grid coords) ---
-  const edges = [];
-  const edgeSet = new Set();
-  const isInside = (x, y) => {
-    if (x < 0 || x >= w || y < 0 || y >= h) return false;
-    return mask[y*w+x] === 1;
-  };
+  const vw = w+1, vh = h+1;
+  // out[v]: bit d set = a boundary edge leaves vertex v in direction d.
+  // Directions 0=E(+x) 1=S(+y) 2=W(-x) 3=N(-y); (d+1)&3 is a right turn.
+  const out = new Uint8Array(vw*vh);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!isInside(x, y)) continue;
-    if (!isInside(x+1, y)) {
-      const k = `${x+1},${y},${x+1},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x+1, y, x+1, y+1]); }
-    }
-    if (!isInside(x, y+1)) {
-      const k = `${x},${y+1},${x+1},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y+1, x+1, y+1]); }
-    }
-    if (!isInside(x-1, y)) {
-      const k = `${x},${y},${x},${y+1}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x, y+1]); }
-    }
-    if (!isInside(x, y-1)) {
-      const k = `${x},${y},${x+1},${y}`;
-      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x+1, y]); }
-    }
+    if (!mask[y*w+x]) continue;
+    if (y === 0   || !mask[(y-1)*w+x]) out[y*vw+x]       |= 1; // top edge, E
+    if (x === w-1 || !mask[y*w+x+1])   out[y*vw+x+1]     |= 2; // right edge, S
+    if (y === h-1 || !mask[(y+1)*w+x]) out[(y+1)*vw+x+1] |= 4; // bottom edge, W
+    if (x === 0   || !mask[y*w+x-1])   out[(y+1)*vw+x]   |= 8; // left edge, N
   }
-  const pointToEdges = new Map();
-  const ptKey = (x, y) => `${x},${y}`;
-  edges.forEach((e, idx) => {
-    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
-    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
-    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
-    pointToEdges.get(k1).push(idx);
-    pointToEdges.get(k2).push(idx);
-  });
-  // --- link with saddle turn policy: straightest, tie-break right ---
-  const used = new Uint8Array(edges.length);
-  const rawContours = [];
-  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
-    if (used[startIdx]) continue;
-    const contour = [];
-    let currIdx = startIdx;
-    let currPt = [edges[startIdx][0], edges[startIdx][1]];
-    const startPt = [...currPt];
-    let prevPt = null;
-    while (true) {
-      used[currIdx] = 1;
-      const e = edges[currIdx];
-      const nextPt = (e[0] === currPt[0] && e[1] === currPt[1]) ? [e[2], e[3]] : [e[0], e[1]];
-      contour.push([...currPt]);
-      prevPt = currPt;
-      currPt = nextPt;
-      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) break;
-      const cands = (pointToEdges.get(ptKey(currPt[0], currPt[1])) || []).filter(i => !used[i]);
-      if (cands.length === 0) break;
-      if (cands.length === 1) { currIdx = cands[0]; }
-      else {
-        // Saddle (4 edges meet): pick straightest, tie-break right (y-down).
-        const dInx = currPt[0]-prevPt[0], dIny = currPt[1]-prevPt[1];
-        let best = cands[0], bestScore = -Infinity;
-        for (const ci of cands) {
-          const ce = edges[ci];
-          const ox = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[2]-currPt[0] : ce[0]-currPt[0];
-          const oy = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[3]-currPt[1] : ce[1]-currPt[1];
-          const dot = dInx*ox + dIny*oy;
-          const cross = dInx*oy - dIny*ox;
-          const score = dot + (cross > 0 ? 1e-3 : 0); // straightest, then right
-          if (score > bestScore) { bestScore = score; best = ci; }
-        }
-        currIdx = best;
-      }
-      if (contour.length > edges.length + 10) break;
-    }
-    if (contour.length >= 3) rawContours.push(contour);
-  }
-  // --- orient + classify + drop tiny ---
-  const pixAt = (wx, wy) => mask[Math.max(0, Math.min(h-1, Math.round(wy-0.5)))*w +
-                                 Math.max(0, Math.min(w-1, Math.round(wx-0.5)))];
-  const out = [];
+  const STEP = [1, vw, -1, -vw];
+  const used = new Uint8Array(vw*vh);
+  const res = [];
   const minArea = f*f; // ~one texel
-  for (let contour of rawContours) {
-    let area = signedArea(contour);
-    if (Math.abs(area) < 1e-9) continue;
-    let areaSign = area > 0 ? 1 : -1;
-    // Which side is the shape on? Sample the mask just inside the loop.
-    // Use the LONGEST edge: at an acute apex the shape can be narrower than
-    // the 0.5px sample offset, so sampling at an arbitrary (first) edge can
-    // land outside and misclassify isOuter (found via acute-triangle probe).
-    let bi = 0, bl = -1;
-    for (let i = 0; i < contour.length; i++) {
-      const a = contour[i], b = contour[(i+1)%contour.length];
-      const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
-      if (l2 > bl) { bl = l2; bi = i; }
+  for (let v0 = 0; v0 < vw*vh; v0++) {
+    let pending = out[v0] & ~used[v0];
+    while (pending) {
+      const d0 = (pending & 1) ? 0 : (pending & 2) ? 1 : (pending & 4) ? 2 : 3;
+      // The policy maps every edge to exactly one successor, so following it
+      // from (v0,d0) returns to (v0,d0) and visits one whole contour.
+      const contour = [];
+      let v = v0, d = d0;
+      do {
+        used[v] |= 1 << d;
+        const x = v % vw;
+        contour.push([x, (v-x)/vw]);
+        v += STEP[d];
+        const o = out[v], r = (d+1)&3, l = (d+3)&3;
+        if ((o >> r) & 1) d = r;        // right turn (the only choice made at a saddle)
+        else if (!((o >> d) & 1)) {     // not straight on
+          if (!((o >> l) & 1)) break;   // open boundary: cannot happen on a pixel mask
+          d = l;                        // left turn
+        }
+      } while (v !== v0 || d !== d0);
+      pending = out[v0] & ~used[v0];
+      const area = signedArea(contour);
+      if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
+      res.push({ points: contour, area, isOuter: area > 0 });
     }
-    const p0 = contour[bi], p1 = contour[(bi+1)%contour.length];
-    let ex = p1[0]-p0[0], ey = p1[1]-p0[1];
-    const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
-    const lx = areaSign > 0 ? -ey : ey, ly = areaSign > 0 ? ex : -ex;
-    const isOuter = pixAt((p0[0]+p1[0])/2 + lx*0.5, (p0[1]+p1[1])/2 + ly*0.5) === 1;
-    // Convention: outer -> area > 0, hole -> area < 0 (interior on right).
-    if ((area > 0) !== isOuter) { contour.reverse(); area = -area; }
-    if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
-    out.push({ points: contour, area, isOuter });
   }
-  return out;
+  return res;
 }
 
 // §2.2: Douglas-Peucker on an open polyline.
@@ -2604,189 +2528,195 @@ function simplifyClosed(points, tol) {
   return s1.slice(0, -1).concat(s2.slice(0, -1));
 }
 
-// §2.3: chord-angle corner detection (Chetverikov/Szabó spirit).
-// Window W covers ~3 texels of arc per side; turn > angleDeg is a candidate;
-// non-maximum suppression within ±W; type by turn sign vs orientation.
-// Tangents are refit by total least squares over the adjacent run, clipped to W.
-function findCornersFE(points, area, f, angleDeg = 30, isOuter = true, origPoints = null) {
-  const W = Math.max(4, 3*f);
-  const n = points.length;
-  if (n < 3) return [];
-  const areaSign = area > 0 ? 1 : -1;
-  const thresh = angleDeg * Math.PI/180;
-  // Cumulative arc length (closed) for the simplified points (corner detection).
-  const cum = [0];
-  for (let i = 1; i <= n; i++) {
-    const a = points[i-1], b = points[i % n];
-    cum.push(cum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+// §2.3: corner detection on the dense traced contour. IPAN99 (Chetverikov &
+// Szabó 1999): a point is a candidate if a triangle (p-, p, p+) can be inscribed
+// with both arms in [dMin, dMax] and opening angle <= alphaMax. The arms grow
+// from dMin outwards and the search stops at the first violated condition; the
+// sharpest admissible triangle is the point's sharpness. Candidates then
+// compete within dMin, the paper's alternative neighbourhood for close corners.
+// Paper defaults dMin = 7 px, dMax = dMin + 2, alphaMax = 150 deg (turn >= 30).
+// dMin is raised to one texel so sub-texel wiggles are not corners.
+// Three departures from the paper, all for corners closer than 2*dMin (stem
+// ends) on a crack-following contour:
+// - each point is averaged with its two neighbours first: the paper assumes an
+//   8-connected chain, and pixel-corner steps zigzag by an extra half pixel;
+// - an arm is admissible only if the contour under it bows less than FE_BOW px
+//   from the chord, so a triangle cannot wrap round a neighbouring corner;
+// - suppression is greedy (sharpest first, against accepted corners only), so
+//   a discarded point between two corners cannot take one of them with it.
+// Corners closer than dMin working px are not resolved; both stay rounded.
+// Returns dense-contour indices, ascending.
+const FE_SKIP = 2;  // dense steps on each side of a corner that belong to the corner
+const FE_BOW = 1.5; // staircase amplitude is 0.71 px
+function feCornerScale(f) {
+  const dMin = Math.max(7, f);
+  return { dMin, dMax: dMin + 2 };
+}
+function findCornersIPAN(dense, f, angleDeg = 30) {
+  const n = dense.length;
+  const { dMin, dMax } = feCornerScale(f);
+  const minTurn = angleDeg * Math.PI/180; // alphaMax = pi - minTurn
+  const dMax2 = dMax*dMax;
+  const maxSteps = Math.min((n-1) >> 1, Math.ceil(dMax*Math.SQRT2) + 2);
+  const X = new Float64Array(n), Y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = dense[(i-1+n) % n], b = dense[i], c = dense[(i+1) % n];
+    X[i] = (a[0]+b[0]+c[0])/3; Y[i] = (a[1]+b[1]+c[1])/3;
   }
-  const total = cum[n];
-  if (total < 1e-9) return [];
-  // Cumulative arc length for the ORIGINAL dense contour (line fitting).
-  // If not provided, fall back to the simplified points.
-  const op = origPoints || points;
-  const on = op.length;
-  const ocum = [0];
-  for (let i = 1; i <= on; i++) {
-    const a = op[i-1], b = op[i % on];
-    ocum.push(ocum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  // Largest distance from the chord i -> i+dir*k of the points under it.
+  function bow(i, dir, k, ax, ay, a2) {
+    const inv = 1/Math.sqrt(a2);
+    let worst = 0;
+    for (let s = 1; s < k; s++) {
+      const j = (i + dir*s + n*2) % n;
+      const dv = Math.abs((X[j]-X[i])*ay - (Y[j]-Y[i])*ax) * inv;
+      if (dv > worst) worst = dv;
+    }
+    return worst;
   }
-  const ototal = ocum[on];
-  // Point at signed arc offset s from vertex i (interpolated, wraps).
-  function atArc(i, s) {
-    let t = (((cum[i]+s) % total) + total) % total;
-    for (let j = 0; j < n; j++) {
-      if (t >= cum[j] && t <= cum[j+1]) {
-        const sl = cum[j+1]-cum[j], u = sl > 0 ? (t-cum[j])/sl : 0;
-        const a = points[j], b = points[(j+1) % n];
-        return [a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1])];
+  const turn = new Float64Array(n); // sharpness pi - alpha; 0 = not a candidate
+  for (let i = 0; i < n; i++) {
+    let kf = 1, kb = 1, best = 0;
+    for (let d = dMin; d <= dMax; d++) {
+      // Each arm ends at the first contour point at distance >= d.
+      const d2 = d*d;
+      let ax = 0, ay = 0, bx = 0, by = 0, a2 = 0, b2 = 0;
+      for (; kf <= maxSteps; kf++) {
+        const j = (i+kf) % n; ax = X[j]-X[i]; ay = Y[j]-Y[i]; a2 = ax*ax + ay*ay;
+        if (a2 >= d2) break;
+      }
+      for (; kb <= maxSteps; kb++) {
+        const j = (i-kb+n) % n; bx = X[j]-X[i]; by = Y[j]-Y[i]; b2 = bx*bx + by*by;
+        if (b2 >= d2) break;
+      }
+      if (kf > maxSteps || kb > maxSteps || a2 > dMax2 || b2 > dMax2) break;
+      if (bow(i, 1, kf, ax, ay, a2) > FE_BOW || bow(i, -1, kb, bx, by, b2) > FE_BOW) break;
+      const c = Math.max(-1, Math.min(1, (ax*bx + ay*by) / Math.sqrt(a2*b2)));
+      const t = Math.PI - Math.acos(c);
+      if (t < minTurn) break; // alpha > alphaMax
+      if (t > best) best = t;
+    }
+    turn[i] = best;
+  }
+  const cand = [];
+  for (let i = 0; i < n; i++) if (turn[i]) cand.push(i);
+  cand.sort((a, b) => turn[b]-turn[a] || a-b);
+  // Accepted corners are bucketed in dMin cells, so each test reads 3x3 cells.
+  const dMin2 = dMin*dMin, corners = [], cells = new Map();
+  for (const i of cand) {
+    const gx = Math.floor(X[i]/dMin), gy = Math.floor(Y[i]/dMin);
+    let keep = true;
+    for (let cy = gy-1; cy <= gy+1 && keep; cy++) for (let cx = gx-1; cx <= gx+1 && keep; cx++) {
+      const cell = cells.get(cy*65536 + cx);
+      if (!cell) continue;
+      for (const j of cell) {
+        const dx = X[j]-X[i], dy = Y[j]-Y[i];
+        if (dx*dx + dy*dy < dMin2) { keep = false; break; }
       }
     }
-    return [...points[i % n]];
+    if (!keep) continue;
+    corners.push(i);
+    const key = gy*65536 + gx, cell = cells.get(key);
+    if (cell) cell.push(i); else cells.set(key, [i]);
   }
-  // Collect original-contour points within arc distance W of (ox,oy),
-  // walking the dense contour (for accurate line fits). Skips the first
-  // 2px to get past the corner ambiguity (the simplified apex can be ~1px
-  // off the true corner, landing the nearest vertex on the wrong edge).
-  function origRunPts(ox, oy, dir) {
-    // Find nearest original vertex to (ox,oy).
-    let best = 0, bestD2 = Infinity;
-    for (let j = 0; j < on; j++) {
-      const dx = op[j][0]-ox, dy = op[j][1]-oy;
-      const d2 = dx*dx + dy*dy;
-      if (d2 < bestD2) { bestD2 = d2; best = j; }
-    }
-    const pts = [];
-    let acc = 0;
-    let j = best;
-    for (let k = 0; k < on && acc < W; k++) {
-      const nj = (j + dir + on) % on;
-      const step = Math.hypot(op[nj][0]-op[j][0], op[nj][1]-op[j][1]);
-      acc += step;
-      j = nj;
-      if (acc > 2.0) pts.push(op[j]); // skip corner region
-    }
-    return pts;
-  }
-  // Turn angle at each vertex.
-  const turn = new Float64Array(n), cr = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const v = points[i], a = atArc(i, -W), b = atArc(i, W);
-    const ux = v[0]-a[0], uy = v[1]-a[1], vx = b[0]-v[0], vy = b[1]-v[1];
-    const ul = Math.hypot(ux, uy), vl = Math.hypot(vx, vy);
-    if (ul < 1e-9 || vl < 1e-9) continue;
-    const dot = Math.max(-1, Math.min(1, (ux*vx+uy*vy)/(ul*vl)));
-    turn[i] = Math.acos(dot);
-    cr[i] = (ux*vy-uy*vx)/(ul*vl);
-  }
-  // Candidates + NMS (local max within ±W arc).
-  const cand = [];
-  for (let i = 0; i < n; i++) {
-    if (turn[i] < thresh) continue;
-    let isMax = true;
-    for (let j = 0; j < n; j++) {
-      if (j === i) continue;
-      let d = Math.abs(cum[j]-cum[i]);
-      d = Math.min(d, total-d);
-      if (d <= W && turn[j] > turn[i]) { isMax = false; break; }
-    }
-    if (isMax) cand.push(i);
-  }
-  // Total-least-squares LINE fit (point + direction) of a point set.
-  function fitLine(pts) {
-    if (pts.length < 2) return null;
+  return corners.sort((a, b) => a-b);
+}
+
+// Edge lines and apex for each detected corner. Each side is a total-least-
+// squares line through the dense contour points of that side, starting FE_SKIP
+// steps from the corner and ending FE_SKIP steps before the neighbouring corner
+// or after W steps. The apex is the intersection of the two lines (potrace
+// trace.c adjust_vertices: "calculate the intersection of the two optimal line
+// segments"). W covers three texels and at least 16 px: on a staircase at an
+// arbitrary slope a shorter fit misplaced a 35-degree apex by up to 1.4 px.
+function fitCornersFE(pts, cornerIdx, f) {
+  const n = pts.length, m = cornerIdx.length;
+  const W = Math.max(16, Math.round(3*f));
+  function fitLine(run) {
     let cx = 0, cy = 0;
-    for (const p of pts) { cx += p[0]; cy += p[1]; }
-    cx /= pts.length; cy /= pts.length;
+    for (const p of run) { cx += p[0]; cy += p[1]; }
+    cx /= run.length; cy /= run.length;
     let Sxx = 0, Syy = 0, Sxy = 0;
-    for (const p of pts) {
+    for (const p of run) {
       const dx = p[0]-cx, dy = p[1]-cy;
       Sxx += dx*dx; Syy += dy*dy; Sxy += dx*dy;
     }
     const th = 0.5*Math.atan2(2*Sxy, Sxx-Syy);
     return { px: cx, py: cy, dx: Math.cos(th), dy: Math.sin(th) };
   }
-  // Intersection of two lines (each {px,py,dx,dy}).
-  function lineIntersect(l1, l2) {
-    const denom = l1.dx*l2.dy - l1.dy*l2.dx;
-    if (Math.abs(denom) < 1e-9) return null;
-    const s = ((l2.px-l1.px)*l2.dy - (l2.py-l1.py)*l2.dx) / denom;
-    return [l1.px + s*l1.dx, l1.py + s*l1.dy];
-  }
-  // Collect up to W arc of points along the run, one direction from vertex i.
-  // Includes the corner vertex itself; interpolates if an edge exceeds W.
-  function runPts(i, dir) {
-    const pts = [[...points[i]]];
-    let acc = 0, j = i;
-    while (acc < W) {
-      const aj = ((j % n)+n) % n, bj = (((j+dir) % n)+n) % n;
-      const a = points[aj], b = points[bj];
-      const sl = Math.hypot(b[0]-a[0], b[1]-a[1]);
-      if (sl < 1e-9) { j += dir; continue; }
-      const remaining = W - acc;
-      if (sl <= remaining) {
-        pts.push([...b]);
-        acc += sl; j += dir;
-      } else {
-        const t = remaining / sl;
-        pts.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]);
-        break;
-      }
-      const vj = ((j % n)+n) % n;
-      if (cand.includes(vj) && vj !== i) break;
-      if (pts.length > n+2) break;
+  // Line for one side of corner ci. dir +1 = outgoing, -1 = incoming; gap =
+  // dense steps to the neighbouring corner on that side. The direction is
+  // oriented along travel.
+  function sideLine(ci, dir, gap) {
+    const last = Math.min(W, gap - FE_SKIP - 1, (n-1) >> 1);
+    const run = [];
+    for (let s = FE_SKIP + 1; s <= last; s++) run.push(pts[(ci + dir*s + n*2) % n]);
+    const c = pts[ci];
+    let line;
+    if (run.length >= 5) line = fitLine(run);
+    else {
+      // Too short to fit: chord to the neighbouring corner, or to the window end.
+      const q = pts[(ci + dir*Math.min(gap, W, (n-1) >> 1) + n*2) % n];
+      const dx = q[0]-c[0], dy = q[1]-c[1], l = Math.hypot(dx, dy) || 1;
+      line = { px: (c[0]+q[0])/2, py: (c[1]+q[1])/2, dx: dx/l, dy: dy/l };
     }
-    return pts;
+    // Away from the corner along this side is +travel for the outgoing side
+    // and -travel for the incoming side.
+    const away = (line.px-c[0])*line.dx + (line.py-c[1])*line.dy;
+    if ((away < 0) === (dir > 0)) { line.dx = -line.dx; line.dy = -line.dy; }
+    return line;
   }
   const corners = [];
-  for (const i of cand) {
-    const v = points[i];
-    // Fit LINES to the ORIGINAL dense contour runs (not the DP-simplified
-    // vertices, which can be ~1px off the true edge and would misplace the wedge).
-    const lIn = fitLine(origRunPts(v[0], v[1], -1)), lOut = fitLine(origRunPts(v[0], v[1], +1));
-    // Apex = intersection of the two fitted edge lines.
-    let apex = [...v], tIn = null, tOut = null;
-    const a = atArc(i, -W), b = atArc(i, W);
-    let cIn = [v[0]-a[0], v[1]-a[1]], cOut = [b[0]-v[0], b[1]-v[1]];
-    const norm = (u) => { const l = Math.hypot(u[0], u[1]) || 1; return [u[0]/l, u[1]/l]; };
-    cIn = norm(cIn); cOut = norm(cOut);
-    if (lIn && lOut) {
-      const p = lineIntersect(lIn, lOut);
-      if (p) apex = p;
-      // Orient fitted directions along travel: tIn into apex, tOut out of apex.
-      let dIn = [lIn.dx, lIn.dy], dOut = [lOut.dx, lOut.dy];
-      if (dIn[0]*cIn[0] + dIn[1]*cIn[1] < 0) dIn = [-dIn[0], -dIn[1]];
-      if (dOut[0]*cOut[0] + dOut[1]*cOut[1] < 0) dOut = [-dOut[0], -dOut[1]];
-      tIn = dIn; tOut = dOut;
-    } else {
-      tIn = cIn; tOut = cOut; // fallback to chord tangents
+  for (let j = 0; j < m; j++) {
+    const ci = cornerIdx[j], c = pts[ci];
+    const gapF = m > 1 ? (cornerIdx[(j+1) % m] - ci + n) % n : n;
+    const gapB = m > 1 ? (ci - cornerIdx[(j-1+m) % m] + n) % n : n;
+    const lIn = sideLine(ci, -1, gapB), lOut = sideLine(ci, +1, gapF);
+    let x = c[0], y = c[1];
+    const denom = lIn.dx*lOut.dy - lIn.dy*lOut.dx;
+    if (Math.abs(denom) > 1e-9) {
+      const s = ((lOut.px-lIn.px)*lOut.dy - (lOut.py-lIn.py)*lOut.dx) / denom;
+      const ix = lIn.px + s*lIn.dx, iy = lIn.py + s*lIn.dy;
+      // Keep the traced point if the lines meet implausibly far from it.
+      if ((ix-x)*(ix-x) + (iy-y)*(iy-y) <= W*W) { x = ix; y = iy; }
     }
-    const convex = (cr[i] > 0) === (areaSign > 0);
-    // Convex to the loop = convex to the shape for outer contours, but
-    // concave to the shape for holes (shape is outside the loop).
-    const convexShape = isOuter ? convex : !convex;
-    corners.push({ x: apex[0], y: apex[1], tIn, tOut,
-                   convex: convexShape, turnAngle: turn[i], _vi: i });
+    const dot = Math.max(-1, Math.min(1, lIn.dx*lOut.dx + lIn.dy*lOut.dy));
+    corners.push({ x, y, tIn: [lIn.dx, lIn.dy], tOut: [lOut.dx, lOut.dy],
+                   // The shape interior is on the right of travel (y-down), so a
+                   // right turn (cross > 0) is convex for outer contours and holes alike.
+                   convex: denom > 0, turnAngle: Math.acos(dot), _vi: -1 });
   }
-  // Order along contour.
-  corners.sort((p, q) => p._vi - q._vi);
   return corners;
 }
 
-// §2 orchestrator: trace -> orient -> simplify -> corners.
+// §2 orchestrator: trace -> corners on the dense contour -> simplify each run
+// between corners, so a corner is exactly one vertex, placed at its apex.
 function buildFrontEnd(mask, w, h, f, dpTol = 1.0, angleDeg = 30) {
   const contours = [];
   for (const c of traceContoursFE(mask, w, h, f)) {
-    const simp = simplifyClosed(c.points, dpTol);
+    const dense = c.points, n = dense.length;
+    const cornerIdx = findCornersIPAN(dense, f, angleDeg);
+    const corners = fitCornersFE(dense, cornerIdx, f);
+    const m = corners.length;
+    let simp;
+    if (m === 0) simp = simplifyClosed(dense, dpTol);
+    else {
+      simp = [];
+      for (let j = 0; j < m; j++) {
+        const a = corners[j], b = corners[(j+1) % m], i0 = cornerIdx[j];
+        const gap = m > 1 ? (cornerIdx[(j+1) % m] - i0 + n) % n : n;
+        const run = [[a.x, a.y]];
+        for (let s = FE_SKIP + 1; s <= gap - FE_SKIP - 1; s++) run.push(dense[(i0+s) % n]);
+        run.push([b.x, b.y]);
+        const sr = simplifyOpen(run, dpTol);
+        a._vi = simp.length;
+        for (let q = 0; q < sr.length-1; q++) simp.push(sr[q]);
+      }
+    }
     if (simp.length < 3) continue;
     const area = signedArea(simp);
     if (Math.abs(area) < 1e-9) continue;
-    contours.push({
-      points: simp,
-      area,
-      isOuter: c.isOuter,
-      corners: findCornersFE(simp, area, f, angleDeg, c.isOuter, c.points),
-    });
+    contours.push({ points: simp, area, isOuter: c.isOuter, corners });
   }
   return contours;
 }
@@ -3090,6 +3020,32 @@ function msdfBuildShape(fe, seed) {
       pts[vi] = [k.x, k.y];
     }
     let cornerIdx = c.corners.map(k => ((k._vi % n) + n) % n);
+    // Skip degenerate edges (upstream import-font.cpp adds an edge only when its
+    // endpoint differs from the current position). A corner flag moves to the
+    // vertex that is kept.
+    {
+      const isCorner = new Uint8Array(n);
+      for (const i of cornerIdx) isCorner[i] = 1;
+      const same = (p, q) => Math.abs(p[0]-q[0]) < 1e-6 && Math.abs(p[1]-q[1]) < 1e-6;
+      const kept = [], keptCorner = [];
+      for (let i = 0; i < n; i++) {
+        if (kept.length && same(pts[i], kept[kept.length-1])) {
+          if (isCorner[i]) keptCorner[keptCorner.length-1] = 1;
+          continue;
+        }
+        kept.push(pts[i]); keptCorner.push(isCorner[i]);
+      }
+      if (kept.length > 1 && same(kept[0], kept[kept.length-1])) {
+        if (keptCorner.pop()) keptCorner[0] = 1;
+        kept.pop();
+      }
+      if (kept.length < n) {
+        pts = kept; n = pts.length;
+        cornerIdx = [];
+        for (let i = 0; i < n; i++) if (keptCorner[i]) cornerIdx.push(i);
+        if (n < 2) continue;
+      }
+    }
     // Contours with fewer than three edges are split into thirds first
     // (NOTES.md §4.1). The front end guarantees n>=3 (buildFrontEnd drops
     // shorter), so this is defensive.
