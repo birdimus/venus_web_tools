@@ -1,11 +1,32 @@
 # Icosahedra Tool Suite
 
-Static site for game-dev image tools.
+Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everything runs in the browser; images never leave the tab.
 
 ## Routes
 - `/` — Suite landing
-- `/normals/` — Normal Map Generator (16-bit PNG, AI depth via Depth Anything V2)
-- `/dxt/` — BCn Texture Exporter
+- `/normals/` — Normal Map Generator (16-bit PNG in and out, 5-band detail EQ, AI depth via Depth Anything V2)
+- `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
+- `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
+
+## Layout
+- `shared/` — design tokens, base and component CSS, self-hosted fonts, `ui.js`
+- `ad/` — the sponsored slot (CSS, canonical markup, photo)
+- `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
+- `tests/` — golden-output tests for the `lib/` modules
+
+## Run
+Serve the directory over HTTP (the pages are ES modules with workers, so `file://` will not work):
+
+```sh
+python3 -m http.server 8000
+```
+
+## Test
+No Node needed; macOS ships a JavaScript shell:
+
+```sh
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m tests/run.js
+```
 
 ## Deploy
 Upload the contents of this directory to static hosting. No build step, no server required.
