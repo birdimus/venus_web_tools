@@ -83,7 +83,7 @@
     </label>
   </header>
 <h1>SDF Generator</h1>
-<div class="sub">Signed distance fields for crisp text &amp; UI at any scale. 1-channel standard, 3-channel MSDF.</div>
+<div class="sub">Signed distance fields for crisp text &amp; UI at any scale. 1-channel standard, 2-channel convex corners (Valve 2007), 3-channel MSDF.</div>
 
 <div class="panel">
   <div class="drop" id="drop">Drop a PNG here, or tap to choose<input type="file" id="file" accept="image/png,image/webp,image/jpeg"></div>
@@ -94,7 +94,7 @@
   <div class="grid">
     <div class="ctl">
       <label>Channels <b id="v-chan">1</b></label>
-      <div class="seg" id="seg-chan"><button data-v="1" class="on">1-ch</button><button data-v="3">3-ch MSDF</button></div>
+      <div class="seg" id="seg-chan"><button data-v="1" class="on">1-ch</button><button data-v="2">2-ch convex</button><button data-v="3">3-ch MSDF</button></div>
     </div>
     <div class="ctl">
       <label>Output size <b id="v-size">256</b></label>
@@ -137,15 +137,8 @@
     </a>
   </div>
 
-<script>
-"use strict";
-// ---------- state ----------
-const S = { img:null, imgW:0, imgH:0, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0 };
-const $ = id => document.getElementById(id);
-const status = t => { $("status").textContent = t; };
-
-// ---------- 1D squared distance transform (Felzenszwalb & Huttenlocher) ----------
-function dt1d(f, n, d, v, z) {
+<script type="text/plain" id="sdfWorkerSource">
+function dt1d(f, n, d, v, z, a) {
   v[0] = 0; z[0] = -1e20; z[1] = 1e20;
   let k = 0;
   for (let q = 1; q < n; q++) {
@@ -158,6 +151,7 @@ function dt1d(f, n, d, v, z) {
     while (z[k+1] < q) k++;
     const dx = q - v[k];
     d[q] = dx*dx + f[v[k]];
+    if (a) a[q] = v[k]; // §3.3: parabola index = argmin coordinate
   }
 }
 
@@ -185,7 +179,1874 @@ function distanceTransform(src, w, h) {
   return out;
 }
 
+// 2D Euclidean distance transform with argmin (§3.3 wedge clipping).
+// `src` is 0 at features, INF elsewhere. Returns {d, ax, ay}: squared
+// distances and the nearest-feature pixel coordinates.
+function distanceTransformArgmin(src, w, h) {
+  const tmp = new Float64Array(w*h), tmpAy = new Int32Array(w*h);
+  const col = new Float64Array(h), dcol = new Float64Array(h), acol = new Int32Array(h);
+  const v = new Int32Array(Math.max(w,h)), z = new Float64Array(Math.max(w,h)+1);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) col[y] = src[y*w+x];
+    dt1d(col, h, dcol, v, z, acol);
+    for (let y = 0; y < h; y++) { tmp[y*w+x] = dcol[y]; tmpAy[y*w+x] = acol[y]; }
+  }
+  const d = new Float64Array(w*h), ax = new Int32Array(w*h), ay = new Int32Array(w*h);
+  const row = new Float64Array(w), drow = new Float64Array(w), arow = new Int32Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) row[x] = tmp[y*w+x];
+    dt1d(row, w, drow, v, z, arow);
+    for (let x = 0; x < w; x++) {
+      const i = y*w+x, axv = arow[x];
+      d[i] = drow[x]; ax[i] = axv; ay[i] = tmpAy[y*w+axv];
+    }
+  }
+  return { d, ax, ay };
+}
+
 // ---------- SDF core ----------
+// §5.6: area-average downscale of a binary mask, then threshold at 0.5.
+// Thresholding then downscaling aliases; averaging first preserves coverage.
+// Fast path for integer scale factors (the common case).
+function downscaleMask(mask, pw, ph, cw, ch) {
+  const out = new Uint8Array(cw*ch);
+  const kx = pw / cw, ky = ph / ch;
+  if (Number.isInteger(kx) && Number.isInteger(ky)) {
+    const thr = kx*ky/2;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        let sum = 0;
+        for (let iy = 0; iy < ky; iy++) {
+          const row = (y*ky+iy)*pw + x*kx;
+          for (let ix = 0; ix < kx; ix++) sum += mask[row+ix];
+        }
+        out[y*cw+x] = (sum >= thr) ? 1 : 0;
+      }
+    }
+    return out;
+  }
+  // Fractional fallback: exact area weights.
+  const sx = kx, sy = ky;
+  for (let y = 0; y < ch; y++) {
+    const y0 = y*sy, y1 = (y+1)*sy;
+    const iy0 = Math.max(0, Math.floor(y0)), iy1 = Math.min(ph, Math.ceil(y1));
+    for (let x = 0; x < cw; x++) {
+      const x0 = x*sx, x1 = (x+1)*sx;
+      const ix0 = Math.max(0, Math.floor(x0)), ix1 = Math.min(pw, Math.ceil(x1));
+      let sum = 0, area = 0;
+      for (let iy = iy0; iy < iy1; iy++) {
+        const wy = Math.min(iy+1, y1) - Math.max(iy, y0);
+        for (let ix = ix0; ix < ix1; ix++) {
+          const wx = Math.min(ix+1, x1) - Math.max(ix, x0);
+          sum += mask[iy*pw+ix] * wx * wy;
+          area += wx * wy;
+        }
+      }
+      out[y*cw+x] = (sum >= area*0.5) ? 1 : 0;
+    }
+  }
+  return out;
+}
+function computeSDF(mask, w, h) {
+  // mask: Uint8Array, 1=inside, 0=outside
+  const n = w*h, INF = 1e20;
+  const fIn = new Float64Array(n), fOut = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    fIn[i] = mask[i] ? 0 : INF;   // distance to inside (for outside pixels)
+    fOut[i] = mask[i] ? INF : 0;  // distance to outside (for inside pixels)
+  }
+  const dIn = distanceTransform(fIn, w, h);   // dist to nearest inside
+  const dOut = distanceTransform(fOut, w, h); // dist to nearest outside
+  const sdf = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const inside = mask[i] === 1;
+    const d = Math.sqrt(inside ? dOut[i] : dIn[i]);
+    sdf[i] = W.sign * (inside ? d : -d);
+  }
+  return sdf;
+}
+
+// ============================================================================
+// 3-channel MSDF: proper vector-based implementation following Chlumsky's msdfgen.
+// 1. Trace bitmap mask into vector contours (marching squares)
+// 2. Detect corners by angle between consecutive segments
+// 3. Color splines between corners with CYAN/MAGENTA/YELLOW (edgeColoringSimple)
+// 4. For each pixel, compute exact point-to-segment distance per channel
+// ============================================================================
+
+// Edge colors (secondary colors, each with 2 channels on)
+const MSDF_CYAN = 6;    // G+B
+const MSDF_MAGENTA = 5; // R+B
+const MSDF_YELLOW = 3;  // R+G
+const MSDF_WHITE = 7;   // R+G+B
+
+// Trace the mask boundary into vector contours using marching squares.
+// Returns array of contours, each contour is array of [x,y] points.
+// Points are in pixel coordinates, boundary lies between pixels.
+function traceContours(mask, w, h) {
+  // Find all boundary edges (between inside and outside pixels)
+  // For each inside pixel, check right and bottom neighbors
+  const edges = []; // each: [x1,y1,x2,y2] in "grid" coordinates (pixel corners)
+  const edgeSet = new Set(); // for deduplication: "x1,y1,x2,y2"
+  
+  const isInside = (x, y) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return false;
+    return mask[y * w + x] === 1;
+  };
+  
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!isInside(x, y)) continue;
+      // Right edge: between (x,y) and (x+1,y)
+      // In grid coords, this is vertical line from (x+1,y) to (x+1,y+1)
+      if (!isInside(x + 1, y)) {
+        const key = `${x+1},${y},${x+1},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x + 1, y, x + 1, y + 1]);
+        }
+      }
+      // Bottom edge: between (x,y) and (x,y+1)
+      // In grid coords, horizontal line from (x,y+1) to (x+1,y+1)
+      if (!isInside(x, y + 1)) {
+        const key = `${x},${y+1},${x+1},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y + 1, x + 1, y + 1]);
+        }
+      }
+      // Left edge: between (x,y) and (x-1,y)
+      if (!isInside(x - 1, y)) {
+        const key = `${x},${y},${x},${y+1}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y, x, y + 1]);
+        }
+      }
+      // Top edge: between (x,y) and (x,y-1)
+      if (!isInside(x, y - 1)) {
+        const key = `${x},${y},${x+1},${y}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([x, y, x + 1, y]);
+        }
+      }
+    }
+  }
+  
+  // Link edges into contours by matching endpoints
+  // Build adjacency: point -> list of edge indices
+  const pointToEdges = new Map();
+  const ptKey = (x, y) => `${x},${y}`;
+  edges.forEach((e, idx) => {
+    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
+    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
+    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
+    pointToEdges.get(k1).push(idx);
+    pointToEdges.get(k2).push(idx);
+  });
+  
+  const used = new Uint8Array(edges.length);
+  const contours = [];
+  
+  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
+    if (used[startIdx]) continue;
+    // Start a new contour
+    const contour = [];
+    let currIdx = startIdx;
+    let currPt = [edges[startIdx][0], edges[startIdx][1]];
+    const startPt = [...currPt];
+    
+    while (true) {
+      used[currIdx] = 1;
+      const e = edges[currIdx];
+      // Determine direction: from currPt to the other endpoint
+      let nextPt;
+      if (e[0] === currPt[0] && e[1] === currPt[1]) {
+        nextPt = [e[2], e[3]];
+      } else {
+        nextPt = [e[0], e[1]];
+      }
+      contour.push([...currPt]);
+      currPt = nextPt;
+      
+      // Check if we've closed the loop
+      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) {
+        break;
+      }
+      
+      // Find next unused edge from currPt
+      const key = ptKey(currPt[0], currPt[1]);
+      const candidates = pointToEdges.get(key) || [];
+      let found = -1;
+      for (const idx of candidates) {
+        if (!used[idx]) {
+          found = idx;
+          break;
+        }
+      }
+      if (found < 0) break; // Dead end (shouldn't happen for closed shapes)
+      currIdx = found;
+      
+      // Safety: prevent infinite loops
+      if (contour.length > edges.length + 10) break;
+    }
+    
+    if (contour.length >= 3) {
+      contours.push(contour);
+    }
+  }
+  
+  return contours;
+}
+
+// Simplify contour by merging collinear consecutive segments.
+// Returns array of segments: each {p0:[x,y], p1:[x,y]}
+function contourToSegments(contour) {
+  const segs = [];
+  const n = contour.length;
+  if (n < 2) return segs;
+  
+  // First, create segments from points
+  const rawSegs = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = contour[i];
+    const p1 = contour[(i + 1) % n];
+    if (p0[0] !== p1[0] || p0[1] !== p1[1]) {
+      rawSegs.push({ p0: [...p0], p1: [...p1] });
+    }
+  }
+  
+  // Merge collinear consecutive segments
+  for (const s of rawSegs) {
+    if (segs.length === 0) {
+      segs.push(s);
+      continue;
+    }
+    const prev = segs[segs.length - 1];
+    // Check if collinear: direction vectors are parallel
+    const d1x = prev.p1[0] - prev.p0[0], d1y = prev.p1[1] - prev.p0[1];
+    const d2x = s.p1[0] - s.p0[0], d2y = s.p1[1] - s.p0[1];
+    const cross = d1x * d2y - d1y * d2x;
+    const dot = d1x * d2x + d1y * d2y;
+    if (Math.abs(cross) < 1e-9 && dot > 0) {
+      // Collinear and same direction: extend prev
+      prev.p1 = [...s.p1];
+    } else {
+      segs.push(s);
+    }
+  }
+  
+  // Check if first and last can be merged (closed contour)
+  if (segs.length > 1) {
+    const first = segs[0], last = segs[segs.length - 1];
+    const d1x = last.p1[0] - last.p0[0], d1y = last.p1[1] - last.p0[1];
+    const d2x = first.p1[0] - first.p0[0], d2y = first.p1[1] - first.p0[1];
+    const cross = d1x * d2y - d1y * d2x;
+    const dot = d1x * d2x + d1y * d2y;
+    if (Math.abs(cross) < 1e-9 && dot > 0) {
+      first.p0 = [...last.p0];
+      segs.pop();
+    }
+  }
+  
+  return segs;
+}
+
+// Chlumsky's edgeColoringSimple algorithm.
+// Assigns CYAN/MAGENTA/YELLOW to splines between corners.
+// angleThreshold: max angle (radians) to NOT be a corner. Default 3.0 (~172 deg).
+// Matches msdfgen's exact algorithm including seed-based color switching.
+function colorEdgesSimple(contours, angleThreshold = 3.0) {
+  const crossThreshold = Math.sin(angleThreshold);
+  // Seed is mutated by reference (like C++ unsigned long long &seed)
+  const seedRef = { v: 0 };
+  
+  const seedExtract2 = () => {
+    const v = seedRef.v & 1;
+    seedRef.v >>= 1;
+    return v;
+  };
+  
+  const seedExtract3 = () => {
+    const v = seedRef.v % 3;
+    seedRef.v = Math.floor(seedRef.v / 3);
+    return v;
+  };
+  
+  const initColor = () => {
+    const colors = [MSDF_CYAN, MSDF_MAGENTA, MSDF_YELLOW];
+    return colors[seedExtract3()];
+  };
+  
+  const switchColor = (color, banned = 0) => {
+    if (banned) {
+      const combined = color & banned;
+      // If combined is RED(1), GREEN(2), or BLUE(4), use complement
+      if (combined === 1 || combined === 2 || combined === 4) {
+        return combined ^ MSDF_WHITE;
+      }
+    }
+    // Bit-shift rotation like msdfgen: shift left by (1 + seed&1), wrap around
+    const shifted = color << (1 + seedExtract2());
+    return (shifted | (shifted >> 3)) & MSDF_WHITE;
+  };
+  
+  const allSegments = [];
+  const allCorners = [];
+  
+  for (const contour of contours) {
+    const segs = contourToSegments(contour);
+    if (segs.length === 0) continue;
+    
+    // Identify corners (indices into segs, for coloring). minLen=8 working px
+    // filters staircase jaggies from tracing the binary mask.
+    const corners = findCorners(segs, 8, crossThreshold).map(c => c.segIdxs[1]);
+    // Record corners with global segment indices for the vector rasterizer
+    const base = allSegments.length;
+    for (const c of findCorners(segs, 8, crossThreshold)) {
+      allCorners.push({ x: c.x, y: c.y, segIdxs: c.segIdxs.map(i => i + base) });
+    }
+    
+    let color = initColor();
+    const m = segs.length;
+    
+    if (corners.length === 0) {
+      // Smooth contour: single color
+      color = switchColor(color);
+      for (const s of segs) s.color = color;
+    } else if (corners.length === 1) {
+      // Teardrop: need 3 colors, split the contour into thirds
+      color = switchColor(color);
+      const c1 = color;
+      color = switchColor(color);
+      const c2 = color;
+      // Assign: first third c1, second third WHITE, third third c2
+      // Simplified: split by index
+      const corner = corners[0];
+      for (let i = 0; i < m; i++) {
+        const idx = (corner + i) % m;
+        const frac = i / m;
+        if (frac < 1/3) segs[idx].color = c1;
+        else if (frac < 2/3) segs[idx].color = MSDF_WHITE;
+        else segs[idx].color = c2;
+      }
+    } else {
+      // Multiple corners: color each spline between corners
+      const cornerCount = corners.length;
+      color = switchColor(color);
+      const initialColor = color;
+      let spline = 0;
+      const start = corners[0];
+      for (let i = 0; i < m; i++) {
+        const index = (start + i) % m;
+        if (spline + 1 < cornerCount && corners[spline + 1] === index) {
+          spline++;
+          // Don't use initialColor for the last spline (avoid conflict)
+          const banned = (spline === cornerCount - 1) ? initialColor : 0;
+          color = switchColor(color, banned);
+        }
+        segs[index].color = color;
+      }
+    }
+    
+    allSegments.push(...segs);
+  }
+  
+  return { segments: allSegments, corners: allCorners };
+}
+
+// Compute MSDF via vector edges.
+// 1. Fast 1-channel SDF via distance transform (correct except at corners).
+// 2. Trace + color with msdfgen's exact edgeColoringSimple.
+// 3. Near corners ONLY: compute true per-channel point-to-segment distances.
+//    Each channel stores distance to its own edge (a LINEAR function); the median
+//    of the interpolated channels reconstructs the SHARP corner, while 1-channel
+//    stores min(d1,d2) which has a kink and interpolates to a rounded corner.
+// 4. Away from corners: all channels = 1-ch SDF (median is unaffected).
+// Point-to-segment squared distance (for corner-zone refinement).
+function pointToSegmentSq(px, py, seg) {
+  const ax = seg.p0[0], ay = seg.p0[1];
+  const dx = seg.p1[0] - ax, dy = seg.p1[1] - ay;
+  const len2 = dx * dx + dy * dy;
+  let cx, cy;
+  if (len2 < 1e-12) { cx = ax; cy = ay; }
+  else {
+    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    cx = ax + t * dx; cy = ay + t * dy;
+  }
+  const ex = px - cx, ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
+
+
+// ---------- shared corner helpers (2-ch convex + 3-ch MSDF) ----------
+// Sharp-turn test. aDir/bDir are normalized direction vectors. The test is
+// orientation-agnostic: it only measures how sharp the turn is.
+function isSharpTurn(aDir, bDir, crossThreshold) {
+  const dot = aDir[0]*bDir[0] + aDir[1]*bDir[1];
+  const cross = aDir[0]*bDir[1] - aDir[1]*bDir[0];
+  return dot <= 0 || Math.abs(cross) > crossThreshold;
+}
+function norm2(v) {
+  const l = Math.hypot(v[0], v[1]) || 1;
+  return [v[0]/l, v[1]/l];
+}
+// Identify corners. Returns [{x, y, segIdxs:[prevIdx, currIdx]}] — the two
+// segments meeting at each corner.
+// Skips corners where either adjacent segment is shorter than minLen:
+// traced binary masks produce 1-2px staircase jaggies that are not real
+// shape corners; treating every jag as a corner defeats channel separation.
+function findCorners(segs, minLen, crossThreshold) {
+  const corners = [];
+  const m = segs.length;
+  const segLen = (s) => Math.hypot(s.p1[0]-s.p0[0], s.p1[1]-s.p0[1]);
+  for (let i = 0; i < m; i++) {
+    const prev = segs[(i-1+m)%m], curr = segs[i];
+    if (segLen(prev) < minLen || segLen(curr) < minLen) continue;
+    if (isSharpTurn(norm2([prev.p1[0]-prev.p0[0], prev.p1[1]-prev.p0[1]]),
+                    norm2([curr.p1[0]-curr.p0[0], curr.p1[1]-curr.p0[1]]),
+                    crossThreshold))
+      corners.push({ x: curr.p0[0], y: curr.p0[1], segIdxs: [(i-1+m)%m, i] });
+  }
+  return corners;
+}
+// Signed polygon area (shoelace), working pixel coords (x right, y down).
+// Sign gives loop orientation: >0 = screen-clockwise = loop interior on the
+// right of travel; <0 = loop interior on the left of travel.
+function signedArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i+1)%pts.length];
+    a += p[0]*q[1] - q[0]*p[1];
+  }
+  return a/2;
+}
+// Inward (shape-interior) normal of an edge's supporting line, y-down coords.
+// areaSign: sign of the loop's signed area. sIn: +1 if loop interior is the
+// shape interior, -1 for holes (loop interior is shape exterior).
+function edgeInwardNormal(seg, areaSign, sIn) {
+  let dx = seg.p1[0]-seg.p0[0], dy = seg.p1[1]-seg.p0[1];
+  const l = Math.hypot(dx,dy)||1; dx/=l; dy/=l;
+  // Loop interior is right of travel when area>0, left when area<0.
+  // In y-down coords: right normal = (-dy,dx), left normal = (dy,-dx).
+  const nx = areaSign>0 ? -dy : dy, ny = areaSign>0 ? dx : -dx;
+  return [nx*sIn, ny*sIn];
+}
+
+// ---------- front end (§2: bitmap -> oriented polylines with real corners) ----------
+// Per NOTES.md section 2. Shared by the two-field (§3) and three-field (§4)
+// constructions. This is the only genuinely hard part: a corner is exactly
+// the information a raster distance field throws away.
+//
+// Output of buildFrontEnd(mask, w, h, f):
+//   [{ points: [[x,y],...]  // simplified, closed (not duplicated), consistently oriented
+//    , area: number         // signed area (working px^2)
+//    , isOuter: bool        // true = outer contour, false = hole
+//    , corners: [{x, y, tIn:[dx,dy], tOut:[dx,dy], convex:bool, turnAngle}] }]
+// f = working px per output texel (inputWidth / outSize).
+
+// §2.1: trace with saddle turn policy, orient, drop sub-texel contours.
+function traceContoursFE(mask, w, h, f) {
+  // --- edge finding (same as traceContours: pixel-corner grid coords) ---
+  const edges = [];
+  const edgeSet = new Set();
+  const isInside = (x, y) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return false;
+    return mask[y*w+x] === 1;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!isInside(x, y)) continue;
+    if (!isInside(x+1, y)) {
+      const k = `${x+1},${y},${x+1},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x+1, y, x+1, y+1]); }
+    }
+    if (!isInside(x, y+1)) {
+      const k = `${x},${y+1},${x+1},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y+1, x+1, y+1]); }
+    }
+    if (!isInside(x-1, y)) {
+      const k = `${x},${y},${x},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x, y+1]); }
+    }
+    if (!isInside(x, y-1)) {
+      const k = `${x},${y},${x+1},${y}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x+1, y]); }
+    }
+  }
+  const pointToEdges = new Map();
+  const ptKey = (x, y) => `${x},${y}`;
+  edges.forEach((e, idx) => {
+    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
+    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
+    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
+    pointToEdges.get(k1).push(idx);
+    pointToEdges.get(k2).push(idx);
+  });
+  // --- link with saddle turn policy: straightest, tie-break right ---
+  const used = new Uint8Array(edges.length);
+  const rawContours = [];
+  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
+    if (used[startIdx]) continue;
+    const contour = [];
+    let currIdx = startIdx;
+    let currPt = [edges[startIdx][0], edges[startIdx][1]];
+    const startPt = [...currPt];
+    let prevPt = null;
+    while (true) {
+      used[currIdx] = 1;
+      const e = edges[currIdx];
+      const nextPt = (e[0] === currPt[0] && e[1] === currPt[1]) ? [e[2], e[3]] : [e[0], e[1]];
+      contour.push([...currPt]);
+      prevPt = currPt;
+      currPt = nextPt;
+      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) break;
+      const cands = (pointToEdges.get(ptKey(currPt[0], currPt[1])) || []).filter(i => !used[i]);
+      if (cands.length === 0) break;
+      if (cands.length === 1) { currIdx = cands[0]; }
+      else {
+        // Saddle (4 edges meet): pick straightest, tie-break right (y-down).
+        const dInx = currPt[0]-prevPt[0], dIny = currPt[1]-prevPt[1];
+        let best = cands[0], bestScore = -Infinity;
+        for (const ci of cands) {
+          const ce = edges[ci];
+          const ox = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[2]-currPt[0] : ce[0]-currPt[0];
+          const oy = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[3]-currPt[1] : ce[1]-currPt[1];
+          const dot = dInx*ox + dIny*oy;
+          const cross = dInx*oy - dIny*ox;
+          const score = dot + (cross > 0 ? 1e-3 : 0); // straightest, then right
+          if (score > bestScore) { bestScore = score; best = ci; }
+        }
+        currIdx = best;
+      }
+      if (contour.length > edges.length + 10) break;
+    }
+    if (contour.length >= 3) rawContours.push(contour);
+  }
+  // --- orient + classify + drop tiny ---
+  const pixAt = (wx, wy) => mask[Math.max(0, Math.min(h-1, Math.round(wy-0.5)))*w +
+                                 Math.max(0, Math.min(w-1, Math.round(wx-0.5)))];
+  const out = [];
+  const minArea = f*f; // ~one texel
+  for (let contour of rawContours) {
+    let area = signedArea(contour);
+    if (Math.abs(area) < 1e-9) continue;
+    let areaSign = area > 0 ? 1 : -1;
+    // Which side is the shape on? Sample the mask just inside the loop.
+    // Use the LONGEST edge: at an acute apex the shape can be narrower than
+    // the 0.5px sample offset, so sampling at an arbitrary (first) edge can
+    // land outside and misclassify isOuter (found via acute-triangle probe).
+    let bi = 0, bl = -1;
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i], b = contour[(i+1)%contour.length];
+      const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
+      if (l2 > bl) { bl = l2; bi = i; }
+    }
+    const p0 = contour[bi], p1 = contour[(bi+1)%contour.length];
+    let ex = p1[0]-p0[0], ey = p1[1]-p0[1];
+    const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
+    const lx = areaSign > 0 ? -ey : ey, ly = areaSign > 0 ? ex : -ex;
+    const isOuter = pixAt((p0[0]+p1[0])/2 + lx*0.5, (p0[1]+p1[1])/2 + ly*0.5) === 1;
+    // Convention: outer -> area > 0, hole -> area < 0 (interior on right).
+    if ((area > 0) !== isOuter) { contour.reverse(); area = -area; }
+    if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
+    out.push({ points: contour, area, isOuter });
+  }
+  return out;
+}
+
+// §2.2: Douglas-Peucker on an open polyline.
+function simplifyOpen(points, tol) {
+  const n = points.length;
+  if (n <= 2) return points.map(p => [...p]);
+  const keep = new Uint8Array(n);
+  keep[0] = 1; keep[n-1] = 1;
+  const stack = [[0, n-1]];
+  while (stack.length) {
+    const [s, e] = stack.pop();
+    const x1 = points[s][0], y1 = points[s][1];
+    const dx = points[e][0]-x1, dy = points[e][1]-y1;
+    const len2 = dx*dx + dy*dy;
+    let maxD = 0, maxI = -1;
+    for (let i = s+1; i < e; i++) {
+      const px = points[i][0], py = points[i][1];
+      let d;
+      if (len2 === 0) d = Math.hypot(px-x1, py-y1);
+      else {
+        const t = ((px-x1)*dx + (py-y1)*dy) / len2;
+        d = Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
+      }
+      if (d > maxD) { maxD = d; maxI = i; }
+    }
+    if (maxD > tol) { keep[maxI] = 1; stack.push([s, maxI], [maxI, e]); }
+  }
+  const res = [];
+  for (let i = 0; i < n; i++) if (keep[i]) res.push([...points[i]]);
+  return res;
+}
+
+// §2.2: DP on a closed contour — split at the vertex farthest from vertex 0.
+function simplifyClosed(points, tol) {
+  const n = points.length;
+  if (n < 3) return points.map(p => [...p]);
+  let farI = 0, farD2 = 0;
+  for (let i = 1; i < n; i++) {
+    const dx = points[i][0]-points[0][0], dy = points[i][1]-points[0][1];
+    const d2 = dx*dx + dy*dy;
+    if (d2 > farD2) { farD2 = d2; farI = i; }
+  }
+  const half1 = points.slice(0, farI+1);
+  const half2 = points.slice(farI).concat([points[0]]);
+  const s1 = simplifyOpen(half1, tol);
+  const s2 = simplifyOpen(half2, tol);
+  return s1.slice(0, -1).concat(s2.slice(0, -1));
+}
+
+// §2.3: chord-angle corner detection (Chetverikov/Szabó spirit).
+// Window W covers ~3 texels of arc per side; turn > angleDeg is a candidate;
+// non-maximum suppression within ±W; type by turn sign vs orientation.
+// Tangents are refit by total least squares over the adjacent run, clipped to W.
+function findCornersFE(points, area, f, angleDeg = 30, isOuter = true, origPoints = null) {
+  const W = Math.max(4, 3*f);
+  const n = points.length;
+  if (n < 3) return [];
+  const areaSign = area > 0 ? 1 : -1;
+  const thresh = angleDeg * Math.PI/180;
+  // Cumulative arc length (closed) for the simplified points (corner detection).
+  const cum = [0];
+  for (let i = 1; i <= n; i++) {
+    const a = points[i-1], b = points[i % n];
+    cum.push(cum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  }
+  const total = cum[n];
+  if (total < 1e-9) return [];
+  // Cumulative arc length for the ORIGINAL dense contour (line fitting).
+  // If not provided, fall back to the simplified points.
+  const op = origPoints || points;
+  const on = op.length;
+  const ocum = [0];
+  for (let i = 1; i <= on; i++) {
+    const a = op[i-1], b = op[i % on];
+    ocum.push(ocum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  }
+  const ototal = ocum[on];
+  // Point at signed arc offset s from vertex i (interpolated, wraps).
+  function atArc(i, s) {
+    let t = (((cum[i]+s) % total) + total) % total;
+    for (let j = 0; j < n; j++) {
+      if (t >= cum[j] && t <= cum[j+1]) {
+        const sl = cum[j+1]-cum[j], u = sl > 0 ? (t-cum[j])/sl : 0;
+        const a = points[j], b = points[(j+1) % n];
+        return [a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1])];
+      }
+    }
+    return [...points[i % n]];
+  }
+  // Collect original-contour points within arc distance W of (ox,oy),
+  // walking the dense contour (for accurate line fits). Skips the first
+  // 2px to get past the corner ambiguity (the simplified apex can be ~1px
+  // off the true corner, landing the nearest vertex on the wrong edge).
+  function origRunPts(ox, oy, dir) {
+    // Find nearest original vertex to (ox,oy).
+    let best = 0, bestD2 = Infinity;
+    for (let j = 0; j < on; j++) {
+      const dx = op[j][0]-ox, dy = op[j][1]-oy;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < bestD2) { bestD2 = d2; best = j; }
+    }
+    const pts = [];
+    let acc = 0;
+    let j = best;
+    for (let k = 0; k < on && acc < W; k++) {
+      const nj = (j + dir + on) % on;
+      const step = Math.hypot(op[nj][0]-op[j][0], op[nj][1]-op[j][1]);
+      acc += step;
+      j = nj;
+      if (acc > 2.0) pts.push(op[j]); // skip corner region
+    }
+    return pts;
+  }
+  // Turn angle at each vertex.
+  const turn = new Float64Array(n), cr = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = points[i], a = atArc(i, -W), b = atArc(i, W);
+    const ux = v[0]-a[0], uy = v[1]-a[1], vx = b[0]-v[0], vy = b[1]-v[1];
+    const ul = Math.hypot(ux, uy), vl = Math.hypot(vx, vy);
+    if (ul < 1e-9 || vl < 1e-9) continue;
+    const dot = Math.max(-1, Math.min(1, (ux*vx+uy*vy)/(ul*vl)));
+    turn[i] = Math.acos(dot);
+    cr[i] = (ux*vy-uy*vx)/(ul*vl);
+  }
+  // Candidates + NMS (local max within ±W arc).
+  const cand = [];
+  for (let i = 0; i < n; i++) {
+    if (turn[i] < thresh) continue;
+    let isMax = true;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      let d = Math.abs(cum[j]-cum[i]);
+      d = Math.min(d, total-d);
+      if (d <= W && turn[j] > turn[i]) { isMax = false; break; }
+    }
+    if (isMax) cand.push(i);
+  }
+  // Total-least-squares LINE fit (point + direction) of a point set.
+  function fitLine(pts) {
+    if (pts.length < 2) return null;
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; }
+    cx /= pts.length; cy /= pts.length;
+    let Sxx = 0, Syy = 0, Sxy = 0;
+    for (const p of pts) {
+      const dx = p[0]-cx, dy = p[1]-cy;
+      Sxx += dx*dx; Syy += dy*dy; Sxy += dx*dy;
+    }
+    const th = 0.5*Math.atan2(2*Sxy, Sxx-Syy);
+    return { px: cx, py: cy, dx: Math.cos(th), dy: Math.sin(th) };
+  }
+  // Intersection of two lines (each {px,py,dx,dy}).
+  function lineIntersect(l1, l2) {
+    const denom = l1.dx*l2.dy - l1.dy*l2.dx;
+    if (Math.abs(denom) < 1e-9) return null;
+    const s = ((l2.px-l1.px)*l2.dy - (l2.py-l1.py)*l2.dx) / denom;
+    return [l1.px + s*l1.dx, l1.py + s*l1.dy];
+  }
+  // Collect up to W arc of points along the run, one direction from vertex i.
+  // Includes the corner vertex itself; interpolates if an edge exceeds W.
+  function runPts(i, dir) {
+    const pts = [[...points[i]]];
+    let acc = 0, j = i;
+    while (acc < W) {
+      const aj = ((j % n)+n) % n, bj = (((j+dir) % n)+n) % n;
+      const a = points[aj], b = points[bj];
+      const sl = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if (sl < 1e-9) { j += dir; continue; }
+      const remaining = W - acc;
+      if (sl <= remaining) {
+        pts.push([...b]);
+        acc += sl; j += dir;
+      } else {
+        const t = remaining / sl;
+        pts.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]);
+        break;
+      }
+      const vj = ((j % n)+n) % n;
+      if (cand.includes(vj) && vj !== i) break;
+      if (pts.length > n+2) break;
+    }
+    return pts;
+  }
+  const corners = [];
+  for (const i of cand) {
+    const v = points[i];
+    // Fit LINES to the ORIGINAL dense contour runs (not the DP-simplified
+    // vertices, which can be ~1px off the true edge and would misplace the wedge).
+    const lIn = fitLine(origRunPts(v[0], v[1], -1)), lOut = fitLine(origRunPts(v[0], v[1], +1));
+    // Apex = intersection of the two fitted edge lines.
+    let apex = [...v], tIn = null, tOut = null;
+    const a = atArc(i, -W), b = atArc(i, W);
+    let cIn = [v[0]-a[0], v[1]-a[1]], cOut = [b[0]-v[0], b[1]-v[1]];
+    const norm = (u) => { const l = Math.hypot(u[0], u[1]) || 1; return [u[0]/l, u[1]/l]; };
+    cIn = norm(cIn); cOut = norm(cOut);
+    if (lIn && lOut) {
+      const p = lineIntersect(lIn, lOut);
+      if (p) apex = p;
+      // Orient fitted directions along travel: tIn into apex, tOut out of apex.
+      let dIn = [lIn.dx, lIn.dy], dOut = [lOut.dx, lOut.dy];
+      if (dIn[0]*cIn[0] + dIn[1]*cIn[1] < 0) dIn = [-dIn[0], -dIn[1]];
+      if (dOut[0]*cOut[0] + dOut[1]*cOut[1] < 0) dOut = [-dOut[0], -dOut[1]];
+      tIn = dIn; tOut = dOut;
+    } else {
+      tIn = cIn; tOut = cOut; // fallback to chord tangents
+    }
+    const convex = (cr[i] > 0) === (areaSign > 0);
+    // Convex to the loop = convex to the shape for outer contours, but
+    // concave to the shape for holes (shape is outside the loop).
+    const convexShape = isOuter ? convex : !convex;
+    corners.push({ x: apex[0], y: apex[1], tIn, tOut,
+                   convex: convexShape, turnAngle: turn[i], _vi: i });
+  }
+  // Order along contour.
+  corners.sort((p, q) => p._vi - q._vi);
+  return corners;
+}
+
+// §2 orchestrator: trace -> orient -> simplify -> corners.
+function buildFrontEnd(mask, w, h, f, dpTol = 1.0, angleDeg = 30) {
+  const contours = [];
+  for (const c of traceContoursFE(mask, w, h, f)) {
+    const simp = simplifyClosed(c.points, dpTol);
+    if (simp.length < 3) continue;
+    const area = signedArea(simp);
+    if (Math.abs(area) < 1e-9) continue;
+    contours.push({
+      points: simp,
+      area,
+      isOuter: c.isOuter,
+      corners: findCornersFE(simp, area, f, angleDeg, c.isOuter, c.points),
+    });
+  }
+  return contours;
+}
+
+// ---------- two-field output (§3: wedge masks + 2x distance transform) ----------
+// Per NOTES.md section 3.2 (Green 2007 §4.3). For each corner, build two wedge
+// triangles from the fitted tangents; add them (convex, wedges outside) or cut
+// them (concave, wedges inside). The SDF of each modified mask then measures
+// perpendicular distance to the continued edge lines. Merge: R=fieldA, G=fieldB,
+// except near concave apexes where R=G=max(fieldA,fieldB) (union of half-planes).
+
+// Scanline triangle fill on a binary mask (pixel centers, half-plane test).
+function rasterizeTriangle(mask, w, h, ax, ay, bx, by, cx, cy, value) {
+  const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+  const maxX = Math.min(w-1, Math.ceil(Math.max(ax, bx, cx)));
+  const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+  const maxY = Math.min(h-1, Math.ceil(Math.max(ay, by, cy)));
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const px = x+0.5, py = y+0.5;
+      const w0 = (bx-ax)*(py-ay) - (by-ay)*(px-ax);
+      const w1 = (cx-bx)*(py-by) - (cy-by)*(px-bx);
+      const w2 = (ax-cx)*(py-cy) - (ay-cy)*(px-cx);
+      if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) {
+        mask[y*w+x] = value;
+      }
+    }
+  }
+}
+
+// Triangle fill clipped to the corner's territory (§3.3): a pixel is only
+// filled if its nearest boundary pixel of the BASE mask (argmin of the
+// distance transform) lies on this corner's two edge runs (owner map).
+// Prevents a wedge from crossing a neighbouring stroke and filling a gap.
+function rasterizeTriangleClipped(mask, w, h, ax, ay, bx, by, cx, cy, value, clip) {
+  const { base, tIn, tOut, owner, cornerIdx } = clip;
+  const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+  const maxX = Math.min(w-1, Math.ceil(Math.max(ax, bx, cx)));
+  const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+  const maxY = Math.min(h-1, Math.ceil(Math.max(ay, by, cy)));
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const px = x+0.5, py = y+0.5;
+      const w0 = (bx-ax)*(py-ay) - (by-ay)*(px-ax);
+      const w1 = (cx-bx)*(py-by) - (cy-by)*(px-bx);
+      const w2 = (ax-cx)*(py-cy) - (ay-cy)*(px-cx);
+      if (!((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)))
+        continue;
+      const p = y*w+x;
+      // Nearest boundary pixel of the base mask: nearest outside pixel for
+      // inside p, nearest inside pixel for outside p (always a boundary px).
+      const t = base[p] ? tOut : tIn;
+      if (owner[t.ay[p]*w + t.ax[p]] !== cornerIdx) continue;
+      mask[p] = value;
+    }
+  }
+}
+
+// Stamp each corner's territory: pixels within R of the two incident edge
+// rays (incoming: apex - t*tIn; outgoing: apex + t*tOut). owner[p] = corner
+// index or -1. First stamp wins; tight zigzags are genuinely ambiguous.
+function stampCornerOwners(owner, w, h, corners) {
+  const R = 2.0, R2 = R*R;
+  corners.forEach((k, ki) => {
+    const rays = [[-k.tIn[0], -k.tIn[1]], [k.tOut[0], k.tOut[1]]];
+    const rayLen = Math.max(k.Lx, k.Ly) + 4;
+    for (const [dx, dy] of rays) {
+      const steps = Math.ceil(rayLen);
+      for (let s = 0; s <= steps; s++) {
+        const px = k.cx + dx*s, py = k.cy + dy*s;
+        const x0 = Math.max(0, Math.floor(px-R)), x1 = Math.min(w-1, Math.ceil(px+R));
+        const y0 = Math.max(0, Math.floor(py-R)), y1 = Math.min(h-1, Math.ceil(py+R));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const ddx = (x+0.5)-px, ddy = (y+0.5)-py;
+          if (ddx*ddx + ddy*ddy <= R2) {
+            const i = y*w+x;
+            if (owner[i] === -1) owner[i] = ki;
+          }
+        }
+      }
+    }
+  });
+}
+
+function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, capRes = true, clipWedges = true) {
+  const fe = buildFrontEnd(pmask, pw, ph, f);
+  // Collect corners with wedge length L = clamp(spreadW/sin(turn), 2*spreadW, 8*spreadW),
+  // capped at 0.4× the distance to the nearest other corner to prevent
+  // wedge overlap (which would corrupt the SDF with double-cuts).
+  const allCorners = [];
+  for (const c of fe) for (const k of c.corners) {
+    const L0 = Math.max(2*spreadW, Math.min(8*spreadW,
+      spreadW / Math.sin(Math.max(k.turnAngle, 1e-3))));
+    allCorners.push({ x: k.x, y: k.y, tIn: k.tIn, tOut: k.tOut,
+                      convex: k.convex, L: L0 });
+  }
+  // Cap L by nearest-corner distance.
+  for (let i = 0; i < allCorners.length; i++) {
+    let minD2 = Infinity;
+    for (let j = 0; j < allCorners.length; j++) {
+      if (i === j) continue;
+      const dx = allCorners[i].x - allCorners[j].x;
+      const dy = allCorners[i].y - allCorners[j].y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < minD2) minD2 = d2;
+    }
+    if (isFinite(minD2)) {
+      allCorners[i].L = Math.min(allCorners[i].L, 0.4*Math.sqrt(minD2));
+    }
+  }
+  // §5.6 working-resolution cap: trace/find corners at full input res (vector
+  // geometry is exact), but rasterize the wedge masks and run the two distance
+  // transforms at min(input, 4*output). Corner positions and wedge lengths are
+  // scaled by (sx, sy); tangents are unit directions, unaffected. capRes=false
+  // keeps the old full-resolution path for A/B comparison.
+  let ww2 = pw, wh2 = ph, sx = 1, sy = 1, base = pmask, spread2 = spreadW;
+  if (capRes) {
+    ww2 = Math.min(pw, 4*ow); wh2 = Math.min(ph, 4*oh);
+    sx = ww2/pw; sy = wh2/ph;
+    base = (ww2 === pw && wh2 === ph) ? pmask : downscaleMask(pmask, pw, ph, ww2, wh2);
+    spread2 = spreadW*sx;
+  }
+  for (const k of allCorners) {
+    k.cx = k.x*sx; k.cy = k.y*sy; k.Lx = k.L*sx; k.Ly = k.L*sy;
+  }
+  const map2 = v => Math.max(0, Math.min(1, 0.5 + v/(2*spread2)));
+  // §3.3: clip wedges to the corner's territory. Argmin of the base-mask
+  // distance transform gives each pixel's nearest boundary pixel; the owner
+  // map marks which corner's edge runs each boundary pixel belongs to.
+  const n2 = ww2*wh2, INF2 = 1e20;
+  const fIn = new Float64Array(n2), fOut = new Float64Array(n2);
+  for (let i = 0; i < n2; i++) { fIn[i] = base[i] ? 0 : INF2; fOut[i] = base[i] ? INF2 : 0; }
+  const argIn = clipWedges ? distanceTransformArgmin(fIn, ww2, wh2) : null;
+  const argOut = clipWedges ? distanceTransformArgmin(fOut, ww2, wh2) : null;
+  const owner = new Int32Array(n2).fill(-1);
+  if (clipWedges) stampCornerOwners(owner, ww2, wh2, allCorners);
+  // Two masks: add wedges (convex) or cut them (concave).
+  const maskA = new Uint8Array(base), maskB = new Uint8Array(base);
+  allCorners.forEach((k, ki) => {
+    const v = k.convex ? 1 : 0;
+    const clip = clipWedges ? { base, tIn: argIn, tOut: argOut, owner, cornerIdx: ki } : null;
+    const rast = clipWedges ? rasterizeTriangleClipped : rasterizeTriangle;
+    const cargs = clipWedges ? [v, clip] : [v];
+    rast(maskA, ww2, wh2,
+      k.cx, k.cy,
+      k.cx + k.Lx*k.tIn[0], k.cy + k.Ly*k.tIn[1],
+      k.cx + k.Lx*k.tOut[0], k.cy + k.Ly*k.tOut[1], ...cargs);
+    rast(maskB, ww2, wh2,
+      k.cx, k.cy,
+      k.cx - k.Lx*k.tIn[0], k.cy - k.Ly*k.tIn[1],
+      k.cx - k.Lx*k.tOut[0], k.cy - k.Ly*k.tOut[1], ...cargs);
+  });
+  // Two signed fields (capped working px).
+  const fieldA = computeSDF(maskA, ww2, wh2);
+  const fieldB = computeSDF(maskB, ww2, wh2);
+  // Merge at working res: default R=fieldA, G=fieldB; near a concave apex
+  // (within L+spreadW, and the concave is the nearest apex) use max instead.
+  const Rw = new Float32Array(fieldA), Gw = new Float32Array(fieldB);
+  const concave = allCorners.filter(k => !k.convex);
+  for (const kc of concave) {
+    const Rc = Math.max(kc.Lx, kc.Ly) + spread2, Rc2 = Rc*Rc;
+    const x0 = Math.max(0, Math.floor(kc.cx - Rc)), x1 = Math.min(ww2-1, Math.ceil(kc.cx + Rc));
+    const y0 = Math.max(0, Math.floor(kc.cy - Rc)), y1 = Math.min(wh2-1, Math.ceil(kc.cy + Rc));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = (x+0.5)-kc.cx, dy = (y+0.5)-kc.cy;
+      if (dx*dx + dy*dy > Rc2) continue;
+      // Nearer apex wins: only max if a concave is the nearest apex.
+      let bestD2 = Infinity, bestConcave = false;
+      for (const ka of allCorners) {
+        const ax = (x+0.5)-ka.cx, ay = (y+0.5)-ka.cy;
+        const d2 = ax*ax + ay*ay;
+        if (d2 < bestD2) { bestD2 = d2; bestConcave = !ka.convex; }
+      }
+      if (bestConcave) {
+        const i = y*ww2+x;
+        const m = Math.max(fieldA[i], fieldB[i]);
+        Rw[i] = m; Gw[i] = m;
+      }
+    }
+  }
+  // Downsample per channel (box filter on mapped values, like the 1-ch path).
+  const o1 = new Float32Array(ow*oh), o2 = new Float32Array(ow*oh);
+  for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
+    const bx0 = Math.floor(x*ww2/ow), bx1 = Math.min(ww2, Math.floor((x+1)*ww2/ow)+1);
+    const by0 = Math.floor(y*wh2/oh), by1 = Math.min(wh2, Math.floor((y+1)*wh2/oh)+1);
+    let aR = 0, aG = 0, c = 0;
+    for (let by = by0; by < by1; by++) for (let bx = bx0; bx < bx1; bx++) {
+      const i = by*ww2+bx;
+      aR += map2(Rw[i]); aG += map2(Gw[i]); c++;
+    }
+    o1[y*ow+x] = aR/c; o2[y*ow+x] = aG/c;
+  }
+  return { o1, o2, numCorners: allCorners.length };
+}
+
+// 2-channel convex corners — Green 2007 (Valve), section 4.3 "Sharp corners".
+// At each CONVEX corner, R = signed distance to edge-1's supporting LINE,
+// G = signed distance to edge-2's supporting LINE (positive inside shape).
+// Reconstruction is min(R,G): logical AND = intersection of the two
+// half-planes = the convex wedge. Each channel is LINEAR in the corner zone,
+// so bilinear interpolation reconstructs the corner exactly; 1-channel stores
+// min(d1,d2), whose kink interpolates to a rounded corner.
+// Concave corners are left as 1-channel (rounded) for now — they need
+// max(R,G) (union of half-planes), a per-corner mode the MSDF median of three
+// selects automatically (median(d1,d1,d2)=min, median(d1,d2,d2)=max).
+// o1/o2 are output-res mapped fields (o1 = base 1-ch, R overwritten in corner
+// zones); ch1 is the working-res signed SDF in working px (for the guard).
+
+// ---------- three-field MSDF output (§4: based on msdfgen 1.13) ----------
+// Edge colors are the secondary colors; adjacent splines share exactly one channel.
+// (Named MSDF_* to avoid clashing with the legacy 3-ch path's CYAN/MAGENTA/YELLOW.)
+const MSDF_C = 6, MSDF_M = 5, MSDF_Y = 3, MSDF_W = 7;
+
+function msdfSymmetricalTrichotomy(position, n) {
+  return Math.floor(3 + 2.875*position/(n-1) - 1.4375 + 0.5) - 3;
+}
+function msdfSeedExtract2(seed) { return [Number(seed & 1n), seed >> 1n]; }
+function msdfSeedExtract3(seed) { return [Number(seed % 3n), seed / 3n]; }
+function msdfSwitchColor(color, seed, banned) {
+  if (banned) {
+    const combined = color & banned;
+    if (combined === 1 || combined === 2 || combined === 4)
+      return [combined ^ MSDF_W, seed];
+  }
+  const ex = msdfSeedExtract2(seed);
+  const shifted = color << (1 + ex[0]);
+  return [((shifted | (shifted >> 3)) & MSDF_W), ex[1]];
+}
+// Color one contour's n edges given the corner edge-indices (edge starting at
+// each corner vertex). Port of edgeColoringSimple fed with explicit corners.
+function msdfColorContour(n, cornerIdx, seed) {
+  const colors = new Array(n).fill(0);
+  const corners = [...cornerIdx].sort((a,b) => a-b);
+  let ex = msdfSeedExtract3(seed);
+  let color = [MSDF_C, MSDF_M, MSDF_Y][ex[0]]; seed = ex[1];
+  if (corners.length === 0) {
+    const sw = msdfSwitchColor(color, seed, 0); color = sw[0]; seed = sw[1];
+    colors.fill(color);
+  } else if (corners.length === 1) {
+    const cols = [0, MSDF_W, 0];
+    let sw = msdfSwitchColor(color, seed, 0); cols[0] = sw[0]; seed = sw[1];
+    sw = msdfSwitchColor(cols[0], seed, 0); cols[2] = sw[0]; seed = sw[1];
+    const corner = corners[0];
+    // n>=3 here (msdfBuildShape splits shorter contours into thirds first).
+    for (let i = 0; i < n; i++)
+      colors[(corner+i) % n] = cols[1 + msdfSymmetricalTrichotomy(i, n)];
+  } else {
+    const cc = corners.length, start = corners[0];
+    let sw = msdfSwitchColor(color, seed, 0); color = sw[0]; seed = sw[1];
+    const initialColor = color;
+    let spline = 0;
+    for (let i = 0; i < n; i++) {
+      const idx = (start + i) % n;
+      if (spline + 1 < cc && corners[spline+1] === idx) {
+        spline++;
+        sw = msdfSwitchColor(color, seed, spline === cc-1 ? initialColor : 0);
+        color = sw[0]; seed = sw[1];
+      }
+      colors[idx] = color;
+    }
+  }
+  return { colors, seed };
+}
+// Build the MSDF edge list from the front end. Each contour's n simplified
+// points become n LinearSegments with colors; prev/next linked per contour.
+// Corner vertices are snapped to the fitted apexes so edges meet exactly at
+// the explicit corners (required for the perpendicular-distance logic).
+// Upstream Shape::normalize + edgeColoringSimple teardrop for contours with
+// fewer than three edges: each edge is split into thirds; a 2-edge contour is
+// re-rooted to start at the corner vertex. Returns {pts, cornerIdx} with the
+// corner remapped to vertex 0. Feeding the result through the n>=3 teardrop
+// path (symmetricalTrichotomy) then yields exactly upstream's colors:
+// [c0,c0,c1,c1,c2,c2] for 2 edges, [c0,c1,c2] for 1.
+function msdfSplitThirds(pts, cornerIdx) {
+  const n = pts.length;
+  const lerp = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+  if (n === 1) {
+    // Degenerate closed loop (p0->p0); three coincident sub-edges.
+    const p = pts[0];
+    return { pts: [[...p], [...p], [...p]], cornerIdx: [] };
+  }
+  // n === 2: edges are p0->p1, p1->p0. Order starting at the corner vertex.
+  const corner = cornerIdx.length ? cornerIdx[0] : 0;
+  const o = corner === 1 ? [pts[1], pts[0]] : [pts[0], pts[1]];
+  const out = [];
+  for (const [a, b] of [[o[0], o[1]], [o[1], o[0]]])
+    out.push([...a], lerp(a, b, 1/3), lerp(a, b, 2/3));
+  return { pts: out, cornerIdx: cornerIdx.length ? [0] : [] };
+}
+
+function msdfBuildShape(fe, seed) {
+  const edges = [];
+  let sd = BigInt(seed || 0);
+  for (const c of fe) {
+    let pts = c.points.map(p => [p[0], p[1]]); // copy
+    let n = pts.length;
+    if (n < 2) continue;
+    // Snap corner vertices to the fitted apexes.
+    for (const k of c.corners) {
+      const vi = ((k._vi % n) + n) % n;
+      pts[vi] = [k.x, k.y];
+    }
+    let cornerIdx = c.corners.map(k => ((k._vi % n) + n) % n);
+    // Contours with fewer than three edges are split into thirds first
+    // (NOTES.md §4.1). The front end guarantees n>=3 (buildFrontEnd drops
+    // shorter), so this is defensive.
+    if (n < 3 && (n === 1 || cornerIdx.length === 1)) {
+      const sp = msdfSplitThirds(pts, cornerIdx);
+      pts = sp.pts; cornerIdx = sp.cornerIdx; n = pts.length;
+    }
+    const res = msdfColorContour(n, cornerIdx, sd); sd = res.seed;
+    const base = edges.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i+1) % n];
+      const abx = b[0]-a[0], aby = b[1]-a[1];
+      const abl = Math.sqrt(abx*abx + aby*aby) || 1e-12;
+      edges.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1],
+                   dx: abx/abl, dy: aby/abl, abl, ab2: abx*abx+aby*aby,
+                   color: res.colors[i], prev: null, next: null });
+    }
+    for (let i = 0; i < n; i++) {
+      edges[base+i].prev = edges[base + (i-1+n) % n];
+      edges[base+i].next = edges[base + (i+1) % n];
+    }
+  }
+  return edges;
+}
+
+// SignedDistance: {d, dot}. Port of LinearSegment::signedDistance.
+// Per-edge precomputed: dx,dy unit direction; abl length; ab2 squared length.
+function msdfSegDist(px, py, e) {
+  const aqx = px - e.ax, aqy = py - e.ay;
+  const param = (aqx*e.dx + aqy*e.dy) / e.abl;
+  // eq = p[param > .5] - origin
+  const ex = (param > 0.5 ? e.bx : e.ax) - px;
+  const ey = (param > 0.5 ? e.by : e.ay) - py;
+  const endDist = Math.sqrt(ex*ex + ey*ey);
+  if (param > 0 && param < 1) {
+    const ortho = e.dy*aqx - e.dx*aqy; // dot(ab.getOrthonormal(false), aq)
+    if (Math.abs(ortho) < endDist) return { d: ortho, dot: 0, param };
+  }
+  const cross = aqx*e.dy - aqy*e.dx; // sign matches cross(aq, ab)
+  const sgn = cross > 0 ? 1 : cross < 0 ? -1 : 1;
+  const eql = endDist || 1e-12;
+  const dt = Math.abs((e.dx*ex + e.dy*ey) / eql);
+  return { d: sgn * endDist, dot: dt, param };
+}
+// SignedDistance::operator< : |d| first, smaller dot wins ties.
+function msdfSDLess(a, b) {
+  const aa = Math.abs(a.d), bb = Math.abs(b.d);
+  if (aa !== bb) return aa < bb;
+  return a.dot < b.dot;
+}
+// getOrthonormal(false): (-y, x)/len. crossProduct(ep, edgeDir) with normalized dir.
+function msdfPerpDist(pd, epx, epy, dx, dy) {
+  const ts = epx*dx + epy*dy;
+  if (ts > 0) {
+    const perp = epx*dy - epy*dx;
+    if (Math.abs(perp) < Math.abs(pd)) return { ok: true, d: perp };
+  }
+  return { ok: false, d: pd };
+}
+// One channel's PerpendicularDistanceSelectorBase state.
+function msdfNewChan() {
+  return { minD: -1e300, minDot: 0, negPerp: -1e300, posPerp: 1e300, near: null, nearParam: 0 };
+}
+function msdfChanClear(ch) {
+  ch.minD = -1e300; ch.minDot = 0; ch.negPerp = -1e300; ch.posPerp = 1e300;
+  ch.near = null; ch.nearParam = 0;
+}
+function msdfChanReset(ch, delta) {
+  // nonZeroSign(n) = 2*(n > 0)-1: note 0 maps to -1, not 0 (upstream arithmetics.hpp).
+  ch.minD += (ch.minD > 0 ? 1 : -1) * delta;
+  const a = Math.abs(ch.minD);
+  ch.negPerp = -a; ch.posPerp = a; ch.near = null; ch.nearParam = 0;
+}
+// ---------- §5.4 EdgeCache (port of upstream EdgeSegment::EdgeCache) ----------
+// Exact pruning: an edge is skipped only if it cannot beat the current minimum,
+// given the query moved at most delta since the edge was last evaluated. Output
+// is bit-identical to the no-cache path. One cache per edge, shared across the
+// three channel selectors (as in upstream MultiDistanceSelector).
+function msdfNewEdgeCache() {
+  return { px: 0, py: 0, absD: 0, add: 0, bdd: 0, aPerp: 0, bPerp: 0, init: false };
+}
+// Port of PerpendicularDistanceSelectorBase::isEdgeRelevant.
+function msdfIsEdgeRelevant(cache, ch, px, py) {
+  if (!cache.init) return true;
+  const dx = px - cache.px, dy = py - cache.py;
+  const delta = 1.001 * Math.sqrt(dx*dx + dy*dy); // DISTANCE_DELTA_FACTOR
+  if (cache.absD - delta <= Math.abs(ch.minD)) return true;
+  if (Math.abs(cache.add) < delta) return true;
+  if (Math.abs(cache.bdd) < delta) return true;
+  if (cache.add > 0 &&
+      (cache.aPerp < 0 ? cache.aPerp + delta >= ch.negPerp
+                       : cache.aPerp - delta <= ch.posPerp)) return true;
+  if (cache.bdd > 0 &&
+      (cache.bPerp < 0 ? cache.bPerp + delta >= ch.negPerp
+                       : cache.bPerp - delta <= ch.posPerp)) return true;
+  return false;
+}
+// Port of MultiDistanceSelector::addEdge: single distance computation shared
+// across channels, per-channel relevance test, shared cache refresh.
+function msdfMultiAddEdge(chR, chG, chB, cache, e, px, py) {
+  const c = e.color;
+  const relR = (c & 1) && msdfIsEdgeRelevant(cache, chR, px, py);
+  const relG = (c & 2) && msdfIsEdgeRelevant(cache, chG, px, py);
+  const relB = (c & 4) && msdfIsEdgeRelevant(cache, chB, px, py);
+  if (!relR && !relG && !relB) return false;
+  const sd = msdfSegDist(px, py, e);
+  if (c & 1 && msdfSDLess(sd, { d: chR.minD, dot: chR.minDot })) {
+    chR.minD = sd.d; chR.minDot = sd.dot; chR.near = e; chR.nearParam = sd.param;
+  }
+  if (c & 2 && msdfSDLess(sd, { d: chG.minD, dot: chG.minDot })) {
+    chG.minD = sd.d; chG.minDot = sd.dot; chG.near = e; chG.nearParam = sd.param;
+  }
+  if (c & 4 && msdfSDLess(sd, { d: chB.minD, dot: chB.minDot })) {
+    chB.minD = sd.d; chB.minDot = sd.dot; chB.near = e; chB.nearParam = sd.param;
+  }
+  cache.px = px; cache.py = py; cache.absD = Math.abs(sd.d); cache.init = true;
+  const apx = px - e.ax, apy = py - e.ay;
+  const bpx = px - e.bx, bpy = py - e.by;
+  const adx = e.dx, ady = e.dy;
+  let sx = e.prev.dx+adx, sy = e.prev.dy+ady;
+  let sl = Math.sqrt(sx*sx + sy*sy); if (sl > 0) { sx/=sl; sy/=sl; } else { sx=0; sy=0; }
+  const add = apx*sx + apy*sy;
+  let tx = adx+e.next.dx, ty = ady+e.next.dy;
+  let tl = Math.sqrt(tx*tx + ty*ty); if (tl > 0) { tx/=tl; ty/=tl; } else { tx=0; ty=0; }
+  const bdd = -(bpx*tx + bpy*ty);
+  if (add > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, apx, apy, -adx, -ady);
+    if (r.ok) {
+      pd = -r.d;
+      if (c & 1) { if (pd <= 0 && pd > chR.negPerp) chR.negPerp = pd; if (pd >= 0 && pd < chR.posPerp) chR.posPerp = pd; }
+      if (c & 2) { if (pd <= 0 && pd > chG.negPerp) chG.negPerp = pd; if (pd >= 0 && pd < chG.posPerp) chG.posPerp = pd; }
+      if (c & 4) { if (pd <= 0 && pd > chB.negPerp) chB.negPerp = pd; if (pd >= 0 && pd < chB.posPerp) chB.posPerp = pd; }
+    }
+    cache.aPerp = pd;
+  }
+  if (bdd > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, bpx, bpy, adx, ady);
+    if (r.ok) {
+      pd = r.d;
+      if (c & 1) { if (pd <= 0 && pd > chR.negPerp) chR.negPerp = pd; if (pd >= 0 && pd < chR.posPerp) chR.posPerp = pd; }
+      if (c & 2) { if (pd <= 0 && pd > chG.negPerp) chG.negPerp = pd; if (pd >= 0 && pd < chG.posPerp) chG.posPerp = pd; }
+      if (c & 4) { if (pd <= 0 && pd > chB.negPerp) chB.negPerp = pd; if (pd >= 0 && pd < chB.posPerp) chB.posPerp = pd; }
+    }
+    cache.bPerp = pd;
+  }
+  cache.add = add; cache.bdd = bdd;
+  return true;
+}
+// Port of PerpendicularDistanceSelector::addEdge (per channel).
+function msdfChanAddEdge(ch, e, px, py) {
+  const sd = msdfSegDist(px, py, e);
+  if (msdfSDLess(sd, { d: ch.minD, dot: ch.minDot })) {
+    ch.minD = sd.d; ch.minDot = sd.dot; ch.near = e; ch.nearParam = sd.param;
+  }
+  const apx = px - e.ax, apy = py - e.ay;
+  const bpx = px - e.bx, bpy = py - e.by;
+  const adx = e.dx, ady = e.dy; // unit dir (== bDir for linear)
+  const pdx = e.prev.dx, pdy = e.prev.dy;
+  const ndx = e.next.dx, ndy = e.next.dy;
+  // (prevDir + aDir).normalize(true) — normalize(true) returns zero vector if zero
+  let sx = pdx+adx, sy = pdy+ady;
+  let sl = Math.sqrt(sx*sx + sy*sy); if (sl > 0) { sx/=sl; sy/=sl; } else { sx=0; sy=0; }
+  const add = apx*sx + apy*sy;
+  let tx = adx+ndx, ty = ady+ndy;
+  let tl = Math.sqrt(tx*tx + ty*ty); if (tl > 0) { tx/=tl; ty/=tl; } else { tx=0; ty=0; }
+  const bdd = -(bpx*tx + bpy*ty);
+  if (add > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, apx, apy, -adx, -ady);
+    if (r.ok) {
+      pd = -r.d;
+      if (pd <= 0 && pd > ch.negPerp) ch.negPerp = pd;
+      if (pd >= 0 && pd < ch.posPerp) ch.posPerp = pd;
+    }
+  }
+  if (bdd > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, bpx, bpy, adx, ady);
+    if (r.ok) {
+      pd = r.d;
+      if (pd <= 0 && pd > ch.negPerp) ch.negPerp = pd;
+      if (pd >= 0 && pd < ch.posPerp) ch.posPerp = pd;
+    }
+  }
+}
+// Port of EdgeSegment::distanceToPerpendicularDistance (base version, used by
+// LinearSegment): only converts when the query is beyond the endpoint along the
+// edge direction (ts test) and the perpendicular distance is no larger.
+function msdfDistToPerp(e, d, param, px, py) {
+  if (param < 0) {
+    const aqx = px-e.ax, aqy = py-e.ay;
+    if (aqx*e.dx + aqy*e.dy < 0) {
+      const pd = aqx*e.dy - aqy*e.dx; // cross(aq, dir)
+      if (Math.abs(pd) <= Math.abs(d)) return pd;
+    }
+  } else if (param > 1) {
+    const bqx = px-e.bx, bqy = py-e.by;
+    if (bqx*e.dx + bqy*e.dy > 0) {
+      const pd = bqx*e.dy - bqy*e.dx; // cross(bq, dir)
+      if (Math.abs(pd) <= Math.abs(d)) return pd;
+    }
+  }
+  return d;
+}
+// Port of PerpendicularDistanceSelectorBase::computeDistance.
+function msdfChanDist(ch, px, py) {
+  let md = ch.minD < 0 ? ch.negPerp : ch.posPerp;
+  if (ch.near) {
+    const pd = msdfDistToPerp(ch.near, ch.minD, ch.nearParam, px, py);
+    if (Math.abs(pd) < Math.abs(md)) md = pd;
+  }
+  return md;
+}
+// Evaluate one output texel: query point in working px, returns {r,g,b} signed px.
+// Channel states are caller-allocated and cleared per texel (§5.8).
+function msdfEvalTexel(edges, px, py, chR, chG, chB) {
+  msdfChanClear(chR); msdfChanClear(chG); msdfChanClear(chB);
+  for (const e of edges) {
+    const c = e.color;
+    if (c & 1) msdfChanAddEdge(chR, e, px, py);
+    if (c & 2) msdfChanAddEdge(chG, e, px, py);
+    if (c & 4) msdfChanAddEdge(chB, e, px, py);
+  }
+  return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py), b: msdfChanDist(chB, px, py) };
+}
+// Cached texel evaluation (§5.4). `last` tracks the previous evaluated query
+// point {px,py,init}; minima are inflated by 1.001× the move distance (upstream
+// reset), then edges that cannot beat them are skipped via isEdgeRelevant.
+// Bit-identical to msdfEvalTexel. Returns {r,g,b,skipped} where skipped counts
+// pruned edges.
+function msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last) {
+  let delta = 0;
+  if (last.init) {
+    const dx = px - last.px, dy = py - last.py;
+    delta = 1.001 * Math.sqrt(dx*dx + dy*dy);
+  }
+  msdfChanReset(chR, delta); msdfChanReset(chG, delta); msdfChanReset(chB, delta);
+  last.px = px; last.py = py; last.init = true;
+  let skipped = 0;
+  for (let i = 0; i < edges.length; i++) {
+    if (!msdfMultiAddEdge(chR, chG, chB, caches[i], edges[i], px, py)) skipped++;
+  }
+  return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py),
+           b: msdfChanDist(chB, px, py), skipped };
+}
+// Build the 3-field MSDF at output resolution. Returns {o1,o2,o3} mapped [0,1].
+// Sign: front-end contours are outer=CW / holes=CCW in y-down, so msdf raw d
+// is negative inside; negate then apply W.sign to match the 1-ch convention.
+// ch1: raw 1-channel SDF at working res (user convention, working px) for the
+// §5.3 band test. Yields every 64 rows; returns null if superseded (§5.7).
+// ch1 is the §5.6 capped-res 1-channel SDF (cw×ch, distances in capped-px);
+// wScale converts full working px to capped-px.
+async function buildThreeField(pmask, pw, ph, f, spreadW, ow, oh, seed, ch1, cw, ch, wScale, token) {
+  const fe = buildFrontEnd(pmask, pw, ph, f);
+  const edges = msdfBuildShape(fe, seed);
+  edges._pw = pw; edges._ph = ph;
+  const caches = edges.map(() => msdfNewEdgeCache()); // §5.4 EdgeCache
+  const o1 = new Float32Array(ow*oh), o2 = new Float32Array(ow*oh), o3 = new Float32Array(ow*oh);
+  const sgn = -W.sign; // raw is neg-inside; W.sign flips to user convention
+  const band = spreadW + f;
+  const bandC = band / wScale; // band threshold in capped-px (§5.6)
+  const invW = 1 / wScale; // full working px -> capped-px
+  const chR = msdfNewChan(), chG = msdfNewChan(), chB = msdfNewChan();
+  const last = { px: 0, py: 0, init: false };
+  let skipped = 0, pruned = 0, evaled = 0;
+  for (let y = 0; y < oh; y++) {
+    // Serpentine row order (§5.4): the query moves one texel per step, so the
+    // EdgeCache prunes maximally. Output index i is still y*ow+x.
+    const xs = (y & 1) ? ow-1 : 0, xe = (y & 1) ? -1 : ow, xd = (y & 1) ? -1 : 1;
+    for (let x = xs; x !== xe; x += xd) {
+      const px = (x+0.5)*pw/ow, py = (y+0.5)*ph/oh;
+      const i = y*ow+x;
+      // §5.3 band test on the capped-res ch1: texels whose 1-channel distance
+      // exceeds spread_w + f decode to 0/1 regardless of channel content.
+      const pxi = Math.min(cw-1, Math.max(0, Math.round(px*invW-0.5)));
+      const pyi = Math.min(ch-1, Math.max(0, Math.round(py*invW-0.5)));
+      const sd = ch1[pyi*cw+pxi];
+      if (sd >= bandC) { o1[i]=o2[i]=o3[i]=1; skipped++; continue; }
+      if (sd <= -bandC) { o1[i]=o2[i]=o3[i]=0; skipped++; continue; }
+      const v = msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last);
+      pruned += v.skipped; evaled++;
+      o1[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.r/(2*spreadW)));
+      o2[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.g/(2*spreadW)));
+      o3[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.b/(2*spreadW)));
+    }
+    if ((y & 63) === 63) {
+      await new Promise(r=>setTimeout(r,0));
+      if (W.cancelled) return null;
+    }
+  }
+  // Error correction (§4.4): pxRange in output texels = 2*W.spread.
+  const fixed = msdfErrorCorrect(o1, o2, o3, ow, oh, edges, 2*W.spread);
+  console.log(`[3-field] EC fixed ${fixed}, band-skipped ${skipped}/${ow*oh}, edge-pruned ${pruned}/${evaled*edges.length} (${(100*pruned/Math.max(1,evaled*edges.length)).toFixed(1)}%)`);
+  return { o1, o2, o3, numEdges: edges.length };
+}
+
+// ---------- three-field MSDF error correction (§4.4) ----------
+function msdfMedian3(a, b, c) { return Math.max(Math.min(a,b), Math.min(Math.max(a,b), c)); }
+function msdfMix(a, b, t) { return a + (b-a)*t; }
+
+function msdfErrorCorrect(o1, o2, o3, ow, oh, edges, pxRangeOut) {
+  // Port of upstream MSDFErrorCorrection (msdfgen 1.13), EDGE_PRIORITY mode,
+  // shape-free: protectCorners + protectEdges + findErrors with the base
+  // artifact classifier (no shape-distance re-check). Upstream constants:
+  // ARTIFACT_T_EPSILON=.01, PROTECTION_RADIUS_TOLERANCE=1.001,
+  // defaultMinDeviationRatio=1.11111111111111111.
+  const n = ow*oh;
+  const stencil = new Uint8Array(n); // bit 1 = ERROR, bit 2 = PROTECTED (upstream Flags)
+  const ERROR = 1, PROTECTED = 2;
+  const ARTIFACT_T_EPSILON = 0.01;
+  const PROTECTION_RADIUS_TOLERANCE = 1.001;
+  const minDeviationRatio = 1.11111111111111111;
+  // Spans: expected median delta per texel = minDeviationRatio * (SDF units
+  // per output texel). pxRangeOut is in output texels, so 1 texel step maps
+  // to 1/pxRangeOut; diagonal steps scale by sqrt(2).
+  const hSpan = minDeviationRatio / pxRangeOut;
+  const vSpan = minDeviationRatio / pxRangeOut;
+  const dSpan = minDeviationRatio * Math.SQRT2 / pxRangeOut;
+
+  // BaseArtifactClassifier: span + protectedFlag, rangeTest + evaluate.
+  function baseClassifier(span, protectedFlag) {
+    return {
+      rangeTest(at, bt, xt, am, bm, xm) {
+        if ((am > 0.5 && bm > 0.5 && xm <= 0.5) || (am < 0.5 && bm < 0.5 && xm >= 0.5) ||
+            (!protectedFlag && msdfMedian3(am, bm, xm) !== xm)) {
+          const axSpan = (xt-at)*span, bxSpan = (bt-xt)*span;
+          if (!(xm >= am-axSpan && xm <= am+axSpan && xm >= bm-bxSpan && xm <= bm+bxSpan))
+            return 3; // CLASSIFIER_FLAG_CANDIDATE|CLASSIFIER_FLAG_ARTIFACT
+          return 1; // CLASSIFIER_FLAG_CANDIDATE
+        }
+        return 0;
+      },
+      evaluate(t, m, flags) { return (flags & 2) !== 0; }
+    };
+  }
+  // interpolatedMedian, linear and quadratic (bilinear) forms.
+  function interpMedian(a, b, t) {
+    return msdfMedian3(msdfMix(a[0],b[0],t), msdfMix(a[1],b[1],t), msdfMix(a[2],b[2],t));
+  }
+  function interpMedianQ(a, l, q, t) {
+    return msdfMedian3(t*(t*q[0]+l[0])+a[0], t*(t*q[1]+l[1])+a[1], t*(t*q[2]+l[2])+a[2]);
+  }
+  // Port of upstream solveQuadratic. Returns solution array ([] = none).
+  function solveQuadratic(a, b, c) {
+    if (a === 0 || Math.abs(b) > 1e12*Math.abs(a)) {
+      if (b === 0) return []; // c==0 (-1, "0==0") also yields no usable t
+      return [-c/b];
+    }
+    const dscr = b*b - 4*a*c;
+    if (dscr > 0) {
+      const s = Math.sqrt(dscr);
+      return [(-b+s)/(2*a), (-b-s)/(2*a)];
+    } else if (dscr === 0) {
+      return [-b/(2*a)];
+    }
+    return [];
+  }
+  function hasLinearArtifactInner(cls, am, bm, a, b, dA, dB) {
+    const t = dA/(dA-dB);
+    if (t > ARTIFACT_T_EPSILON && t < 1-ARTIFACT_T_EPSILON) {
+      const xm = interpMedian(a, b, t);
+      return cls.evaluate(t, xm, cls.rangeTest(0, 1, t, am, bm, xm));
+    }
+    return false;
+  }
+  function hasLinearArtifact(cls, am, a, b) {
+    const bm = msdfMedian3(b[0], b[1], b[2]);
+    return Math.abs(am-0.5) >= Math.abs(bm-0.5) && (
+      hasLinearArtifactInner(cls, am, bm, a, b, a[1]-a[0], b[1]-b[0]) ||
+      hasLinearArtifactInner(cls, am, bm, a, b, a[2]-a[1], b[2]-b[1]) ||
+      hasLinearArtifactInner(cls, am, bm, a, b, a[0]-a[2], b[0]-b[2])
+    );
+  }
+  function hasDiagonalArtifactInner(cls, am, dm, a, l, q, dA, dBC, dD, tEx0, tEx1) {
+    const ts = solveQuadratic(dD-dBC+dA, dBC-dA-dA, dA);
+    for (const t of ts) {
+      if (t > ARTIFACT_T_EPSILON && t < 1-ARTIFACT_T_EPSILON) {
+        const xm = interpMedianQ(a, l, q, t);
+        let rangeFlags = cls.rangeTest(0, 1, t, am, dm, xm);
+        if (tEx0 > 0 && tEx0 < 1) {
+          let tEnd0 = 0, tEnd1 = 1, em0 = am, em1 = dm;
+          const emx = interpMedianQ(a, l, q, tEx0);
+          if (tEx0 > t) { tEnd1 = tEx0; em1 = emx; } else { tEnd0 = tEx0; em0 = emx; }
+          rangeFlags |= cls.rangeTest(tEnd0, tEnd1, t, em0, em1, xm);
+        }
+        if (tEx1 > 0 && tEx1 < 1) {
+          let tEnd0 = 0, tEnd1 = 1, em0 = am, em1 = dm;
+          const emx = interpMedianQ(a, l, q, tEx1);
+          if (tEx1 > t) { tEnd1 = tEx1; em1 = emx; } else { tEnd0 = tEx1; em0 = emx; }
+          rangeFlags |= cls.rangeTest(tEnd0, tEnd1, t, em0, em1, xm);
+        }
+        if (cls.evaluate(t, xm, rangeFlags)) return true;
+      }
+    }
+    return false;
+  }
+  function hasDiagonalArtifact(cls, am, a, b, c, d) {
+    const dm = msdfMedian3(d[0], d[1], d[2]);
+    if (Math.abs(am-0.5) >= Math.abs(dm-0.5)) {
+      const abc = [a[0]-b[0]-c[0], a[1]-b[1]-c[1], a[2]-b[2]-c[2]];
+      const l = [-a[0]-abc[0], -a[1]-abc[1], -a[2]-abc[2]];
+      const q = [d[0]+abc[0], d[1]+abc[1], d[2]+abc[2]];
+      const tEx = [-0.5*l[0]/q[0], -0.5*l[1]/q[1], -0.5*l[2]/q[2]];
+      return (
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[1]-a[0], b[1]-b[0]+c[1]-c[0], d[1]-d[0], tEx[0], tEx[1]) ||
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[2]-a[1], b[2]-b[1]+c[2]-c[1], d[2]-d[1], tEx[1], tEx[2]) ||
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[0]-a[2], b[0]-b[2]+c[0]-c[2], d[0]-d[2], tEx[2], tEx[0])
+      );
+    }
+    return false;
+  }
+  // edgeBetweenTexelsChannel / edgeBetweenTexels (RED=1, GREEN=2, BLUE=4).
+  function edgeBetweenTexelsChannel(a, b, ch) {
+    const t = (a[ch]-0.5)/(a[ch]-b[ch]);
+    if (t > 0 && t < 1) {
+      const c0 = msdfMix(a[0],b[0],t), c1 = msdfMix(a[1],b[1],t), c2 = msdfMix(a[2],b[2],t);
+      const chv = ch === 0 ? c0 : ch === 1 ? c1 : c2;
+      return msdfMedian3(c0, c1, c2) === chv;
+    }
+    return false;
+  }
+  function edgeBetweenTexels(a, b) {
+    return (edgeBetweenTexelsChannel(a, b, 0) ? 1 : 0) |
+           (edgeBetweenTexelsChannel(a, b, 1) ? 2 : 0) |
+           (edgeBetweenTexelsChannel(a, b, 2) ? 4 : 0);
+  }
+  function protectExtremeChannels(idx, msd, m, mask) {
+    if (((mask&1) && msd[0] !== m) || ((mask&2) && msd[1] !== m) || ((mask&4) && msd[2] !== m))
+      stencil[idx] |= PROTECTED;
+  }
+  const get = (x, y) => { const i = y*ow+x; return [o1[i], o2[i], o3[i]]; };
+
+  // 1. protectCorners: upstream condition !(commonColor&(commonColor-1)).
+  const pw = edges._pw || 1, ph = edges._ph || 1;
+  const sx = ow / pw, sy = oh / ph;
+  for (const e of edges) {
+    const commonColor = e.prev.color & e.color;
+    if (!(commonColor & (commonColor-1))) {
+      const cx = e.ax * sx, cy = e.ay * sy;
+      const l = Math.floor(cx - 0.5), b = Math.floor(cy - 0.5);
+      const r = l+1, t = b+1;
+      if (l < ow && b < oh && r >= 0 && t >= 0) {
+        if (l >= 0 && b >= 0) stencil[b*ow+l] |= PROTECTED;
+        if (r < ow && b >= 0) stencil[b*ow+r] |= PROTECTED;
+        if (l >= 0 && t < oh) stencil[t*ow+l] |= PROTECTED;
+        if (r < ow && t < oh) stencil[t*ow+r] |= PROTECTED;
+      }
+    }
+  }
+  // 2. protectEdges: horizontal, vertical, and both diagonal texel pairs.
+  const radiusH = PROTECTION_RADIUS_TOLERANCE / pxRangeOut;
+  const radiusV = PROTECTION_RADIUS_TOLERANCE / pxRangeOut;
+  const radiusD = PROTECTION_RADIUS_TOLERANCE * Math.SQRT2 / pxRangeOut;
+  for (let y = 0; y < oh; y++) {
+    for (let x = 0; x < ow-1; x++) {
+      const left = get(x, y), right = get(x+1, y);
+      const lm = msdfMedian3(left[0], left[1], left[2]);
+      const rm = msdfMedian3(right[0], right[1], right[2]);
+      if (Math.abs(lm-0.5) + Math.abs(rm-0.5) < radiusH) {
+        const mask = edgeBetweenTexels(left, right);
+        protectExtremeChannels(y*ow+x, left, lm, mask);
+        protectExtremeChannels(y*ow+x+1, right, rm, mask);
+      }
+    }
+  }
+  for (let y = 0; y < oh-1; y++) {
+    for (let x = 0; x < ow; x++) {
+      const bottom = get(x, y), top = get(x, y+1);
+      const bm = msdfMedian3(bottom[0], bottom[1], bottom[2]);
+      const tm = msdfMedian3(top[0], top[1], top[2]);
+      if (Math.abs(bm-0.5) + Math.abs(tm-0.5) < radiusV) {
+        const mask = edgeBetweenTexels(bottom, top);
+        protectExtremeChannels(y*ow+x, bottom, bm, mask);
+        protectExtremeChannels((y+1)*ow+x, top, tm, mask);
+      }
+    }
+  }
+  for (let y = 0; y < oh-1; y++) {
+    for (let x = 0; x < ow-1; x++) {
+      const lb = get(x, y), rb = get(x+1, y), lt = get(x, y+1), rt = get(x+1, y+1);
+      const mlb = msdfMedian3(lb[0], lb[1], lb[2]);
+      const mrb = msdfMedian3(rb[0], rb[1], rb[2]);
+      const mlt = msdfMedian3(lt[0], lt[1], lt[2]);
+      const mrt = msdfMedian3(rt[0], rt[1], rt[2]);
+      if (Math.abs(mlb-0.5) + Math.abs(mrt-0.5) < radiusD) {
+        const mask = edgeBetweenTexels(lb, rt);
+        protectExtremeChannels(y*ow+x, lb, mlb, mask);
+        protectExtremeChannels((y+1)*ow+x+1, rt, mrt, mask);
+      }
+      if (Math.abs(mrb-0.5) + Math.abs(mlt-0.5) < radiusD) {
+        const mask = edgeBetweenTexels(rb, lt);
+        protectExtremeChannels(y*ow+x+1, rb, mrb, mask);
+        protectExtremeChannels((y+1)*ow+x, lt, mlt, mask);
+      }
+    }
+  }
+  // 3. findErrors: linear artifacts on 4 axial neighbors, diagonal artifacts
+  // on 4 diagonal neighbors, with the base classifier.
+  for (let y = 0; y < oh; y++) {
+    for (let x = 0; x < ow; x++) {
+      const idx = y*ow+x;
+      const c = get(x, y);
+      const cm = msdfMedian3(c[0], c[1], c[2]);
+      const protectedFlag = (stencil[idx] & PROTECTED) !== 0;
+      const hCls = baseClassifier(hSpan, protectedFlag);
+      const vCls = baseClassifier(vSpan, protectedFlag);
+      const dCls = baseClassifier(dSpan, protectedFlag);
+      let l = null, b = null, r = null, t = null;
+      const err = (
+        (x > 0 && ((l = get(x-1, y)), hasLinearArtifact(hCls, cm, c, l))) ||
+        (y > 0 && ((b = get(x, y-1)), hasLinearArtifact(vCls, cm, c, b))) ||
+        (x < ow-1 && ((r = get(x+1, y)), hasLinearArtifact(hCls, cm, c, r))) ||
+        (y < oh-1 && ((t = get(x, y+1)), hasLinearArtifact(vCls, cm, c, t))) ||
+        (x > 0 && y > 0 && hasDiagonalArtifact(dCls, cm, c, l, b, get(x-1, y-1))) ||
+        (x < ow-1 && y > 0 && hasDiagonalArtifact(dCls, cm, c, r, b, get(x+1, y-1))) ||
+        (x > 0 && y < oh-1 && hasDiagonalArtifact(dCls, cm, c, l, t, get(x-1, y+1))) ||
+        (x < ow-1 && y < oh-1 && hasDiagonalArtifact(dCls, cm, c, r, t, get(x+1, y+1)))
+      );
+      if (err) stencil[idx] |= ERROR;
+    }
+  }
+  // 4. apply: flagged texels get all three channels set to median.
+  let fixed = 0;
+  for (let i = 0; i < n; i++) {
+    if (stencil[i] & ERROR) {
+      const m = msdfMedian3(o1[i], o2[i], o3[i]);
+      o1[i] = o2[i] = o3[i] = m;
+      fixed++;
+    }
+  }
+  return fixed;
+}
+
+// ---------- pipeline ----------
+
+// ---------- Worker message handler (NOTES.md §5.7) ----------
+// Receives rasterized RGBA + params, runs the full SDF pipeline,
+// posts progress at phase boundaries and transfers Float32 channels back.
+const W = { sign: 1, spread: 4, cancelled: false, jobId: null };
+
+async function runJob(msg) {
+  const { jobId, chan, sign, spread, thr, pad, outSize, ww, wh } = msg;
+  const rgba = new Uint8Array(msg.rgba); // transferred buffer
+  W.jobId = jobId; W.sign = sign; W.spread = spread; W.cancelled = false;
+  const t0 = Date.now();
+  const prog = (done, total) => postMessage({ jobId, type: 'progress', done, total });
+
+  // mask from alpha (or luminance if no alpha)
+  let hasAlpha = false;
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 250) { hasAlpha = true; break; }
+  const mask = new Uint8Array(ww * wh);
+  for (let p = 0; p < ww * wh; p++) {
+    const v = hasAlpha ? rgba[p*4+3] : (0.2126*rgba[p*4] + 0.7152*rgba[p*4+1] + 0.0722*rgba[p*4+2]);
+    mask[p] = v >= thr ? 1 : 0;
+  }
+  if (W.cancelled) return;
+  prog(1, 4);
+
+  // pad (padding is in output px; convert to working px)
+  const outW = outSize, outH = Math.round(outW * wh / ww);
+  const padWorking = Math.round(pad * (ww / outW));
+  const pw = ww + padWorking * 2, ph = wh + padWorking * 2;
+  const pmask = new Uint8Array(pw * ph);
+  for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++)
+    pmask[(y + padWorking) * pw + (x + padWorking)] = mask[y * ww + x];
+  if (W.cancelled) return;
+  prog(2, 4);
+
+  // SDF at capped working resolution (§5.6)
+  const spreadWorking = spread * (ww / outW);
+  const cw = Math.min(pw, 4 * outW), ch = Math.min(ph, 4 * outH);
+  const wScale = pw / cw;
+  const smallMask = (cw === pw && ch === ph) ? pmask : downscaleMask(pmask, pw, ph, cw, ch);
+  const ch1 = computeSDF(smallMask, cw, ch);
+  if (W.cancelled) return;
+  prog(3, 4);
+
+  // output channels
+  const ow = outSize, oh = Math.max(1, Math.round(outSize * ph / pw));
+  const o1 = new Float32Array(ow * oh);
+  let o2 = null, o3 = null, numEdges = 0, numCorners = 0;
+  if (chan >= 2) o2 = new Float32Array(ow * oh);
+  if (chan >= 2) o3 = new Float32Array(ow * oh);
+
+  if (chan === 1) {
+    o1.set(downsampleCh1(ch1, cw, ch, ow, oh, spreadWorking / wScale));
+  } else if (chan === 3) {
+    const f = ww / outW;
+    const res = await buildThreeField(pmask, pw, ph, f, spreadWorking, ow, oh, 0,
+      ch1, cw, ch, wScale, 0);
+    if (!res || W.cancelled) return;
+    o1.set(res.o1); o2.set(res.o2); o3.set(res.o3);
+    numEdges = res.numEdges;
+  } else if (chan === 2) {
+    const f = ww / outW;
+    const r = buildTwoField(pmask, pw, ph, f, spreadWorking, ow, oh);
+    if (W.cancelled) return;
+    o1.set(r.o1); o2.set(r.o2);
+    o3.set(downsampleCh1(ch1, cw, ch, ow, oh, spreadWorking / wScale));
+    numCorners = r.numCorners;
+  }
+
+  if (W.cancelled) return;
+  prog(4, 4);
+  const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+  const transfers = [o1.buffer];
+  if (o2) transfers.push(o2.buffer);
+  if (o3) transfers.push(o3.buffer);
+  postMessage({ jobId, type: 'result', o1, o2, o3, ow, oh, numEdges, numCorners, elapsed },
+    transfers);
+}
+
+onmessage = async (e) => {
+  const msg = e.data;
+  if (msg.type === 'cancel') { W.cancelled = true; return; }
+  if (msg.type === 'generate') {
+    try {
+      await runJob(msg);
+    } catch (err) {
+      postMessage({ jobId: msg.jobId, type: 'error', message: String(err && err.message || err) });
+    }
+  }
+};
+function downsampleCh1(ch1, cw, ch, ow, oh, spreadCapped) {
+  const o = new Float32Array(ow*oh);
+  const mapC = v=>Math.max(0,Math.min(1,0.5+v/(2*spreadCapped))); // capped-px units
+  for(let y=0;y<oh;y++)for(let x=0;x<ow;x++){
+    const sx0=Math.floor(x*cw/ow), sx1=Math.min(cw,Math.floor((x+1)*cw/ow)+1);
+    const sy0=Math.floor(y*ch/oh), sy1=Math.min(ch,Math.floor((y+1)*ch/oh)+1);
+    let a=0,c=0;
+    for(let sy=sy0;sy<sy1;sy++)for(let sx=sx0;sx<sx1;sx++){a+=mapC(ch1[sy*cw+sx]);c++;}
+    o[y*ow+x]=a/c;
+  }
+  return o;
+}
+
+</script>
+
+<script>
+"use strict";
+// ---------- state ----------
+const S = { img:null, imgW:0, imgH:0, chan:1, outSize:256, spread:16, pad:16, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0, genToken:0 };
+const $ = id => document.getElementById(id);
+const status = t => { $("status").textContent = t; };
+
+// ---------- 1D squared distance transform (Felzenszwalb & Huttenlocher) ----------
+function dt1d(f, n, d, v, z, a) {
+  v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  let k = 0;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q*q) - (f[v[k]] + v[k]*v[k])) / (2*q - 2*v[k]);
+    while (s <= z[k]) { k--; s = ((f[q] + q*q) - (f[v[k]] + v[k]*v[k])) / (2*q - 2*v[k]); }
+    k++; v[k] = q; z[k] = s; z[k+1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k+1] < q) k++;
+    const dx = q - v[k];
+    d[q] = dx*dx + f[v[k]];
+    if (a) a[q] = v[k]; // §3.3: parabola index = argmin coordinate
+  }
+}
+
+// 2D Euclidean distance transform. `src` is 0 at features, INF elsewhere.
+// Returns Float64Array of squared distances.
+function distanceTransform(src, w, h) {
+  const INF = 1e20;
+  const tmp = new Float64Array(w*h);
+  const col = new Float64Array(h), dcol = new Float64Array(h);
+  const v = new Int32Array(Math.max(w,h)), z = new Float64Array(Math.max(w,h)+1);
+  // columns
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) col[y] = src[y*w+x];
+    dt1d(col, h, dcol, v, z);
+    for (let y = 0; y < h; y++) tmp[y*w+x] = dcol[y];
+  }
+  // rows
+  const out = new Float64Array(w*h);
+  const row = new Float64Array(w), drow = new Float64Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) row[x] = tmp[y*w+x];
+    dt1d(row, w, drow, v, z);
+    for (let x = 0; x < w; x++) out[y*w+x] = drow[x];
+  }
+  return out;
+}
+
+// 2D Euclidean distance transform with argmin (§3.3 wedge clipping).
+// `src` is 0 at features, INF elsewhere. Returns {d, ax, ay}: squared
+// distances and the nearest-feature pixel coordinates.
+function distanceTransformArgmin(src, w, h) {
+  const tmp = new Float64Array(w*h), tmpAy = new Int32Array(w*h);
+  const col = new Float64Array(h), dcol = new Float64Array(h), acol = new Int32Array(h);
+  const v = new Int32Array(Math.max(w,h)), z = new Float64Array(Math.max(w,h)+1);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) col[y] = src[y*w+x];
+    dt1d(col, h, dcol, v, z, acol);
+    for (let y = 0; y < h; y++) { tmp[y*w+x] = dcol[y]; tmpAy[y*w+x] = acol[y]; }
+  }
+  const d = new Float64Array(w*h), ax = new Int32Array(w*h), ay = new Int32Array(w*h);
+  const row = new Float64Array(w), drow = new Float64Array(w), arow = new Int32Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) row[x] = tmp[y*w+x];
+    dt1d(row, w, drow, v, z, arow);
+    for (let x = 0; x < w; x++) {
+      const i = y*w+x, axv = arow[x];
+      d[i] = drow[x]; ax[i] = axv; ay[i] = tmpAy[y*w+axv];
+    }
+  }
+  return { d, ax, ay };
+}
+
+// ---------- SDF core ----------
+// §5.6: area-average downscale of a binary mask, then threshold at 0.5.
+// Thresholding then downscaling aliases; averaging first preserves coverage.
+// Fast path for integer scale factors (the common case).
+function downscaleMask(mask, pw, ph, cw, ch) {
+  const out = new Uint8Array(cw*ch);
+  const kx = pw / cw, ky = ph / ch;
+  if (Number.isInteger(kx) && Number.isInteger(ky)) {
+    const thr = kx*ky/2;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        let sum = 0;
+        for (let iy = 0; iy < ky; iy++) {
+          const row = (y*ky+iy)*pw + x*kx;
+          for (let ix = 0; ix < kx; ix++) sum += mask[row+ix];
+        }
+        out[y*cw+x] = (sum >= thr) ? 1 : 0;
+      }
+    }
+    return out;
+  }
+  // Fractional fallback: exact area weights.
+  const sx = kx, sy = ky;
+  for (let y = 0; y < ch; y++) {
+    const y0 = y*sy, y1 = (y+1)*sy;
+    const iy0 = Math.max(0, Math.floor(y0)), iy1 = Math.min(ph, Math.ceil(y1));
+    for (let x = 0; x < cw; x++) {
+      const x0 = x*sx, x1 = (x+1)*sx;
+      const ix0 = Math.max(0, Math.floor(x0)), ix1 = Math.min(pw, Math.ceil(x1));
+      let sum = 0, area = 0;
+      for (let iy = iy0; iy < iy1; iy++) {
+        const wy = Math.min(iy+1, y1) - Math.max(iy, y0);
+        for (let ix = ix0; ix < ix1; ix++) {
+          const wx = Math.min(ix+1, x1) - Math.max(ix, x0);
+          sum += mask[iy*pw+ix] * wx * wy;
+          area += wx * wy;
+        }
+      }
+      out[y*cw+x] = (sum >= area*0.5) ? 1 : 0;
+    }
+  }
+  return out;
+}
 function computeSDF(mask, w, h) {
   // mask: Uint8Array, 1=inside, 0=outside
   const n = w*h, INF = 1e20;
@@ -395,57 +2256,60 @@ function contourToSegments(contour) {
 // Chlumsky's edgeColoringSimple algorithm.
 // Assigns CYAN/MAGENTA/YELLOW to splines between corners.
 // angleThreshold: max angle (radians) to NOT be a corner. Default 3.0 (~172 deg).
+// Matches msdfgen's exact algorithm including seed-based color switching.
 function colorEdgesSimple(contours, angleThreshold = 3.0) {
   const crossThreshold = Math.sin(angleThreshold);
-  let seed = 0; // deterministic
+  // Seed is mutated by reference (like C++ unsigned long long &seed)
+  const seedRef = { v: 0 };
   
-  const isCorner = (aDir, bDir) => {
-    const dot = aDir[0] * bDir[0] + aDir[1] * bDir[1];
-    const cross = aDir[0] * bDir[1] - aDir[1] * bDir[0];
-    return dot <= 0 || Math.abs(cross) > crossThreshold;
+  const seedExtract2 = () => {
+    const v = seedRef.v & 1;
+    seedRef.v >>= 1;
+    return v;
   };
   
-  const normalize = (v) => {
-    const l = Math.hypot(v[0], v[1]) || 1;
-    return [v[0] / l, v[1] / l];
+  const seedExtract3 = () => {
+    const v = seedRef.v % 3;
+    seedRef.v = Math.floor(seedRef.v / 3);
+    return v;
   };
   
   const initColor = () => {
     const colors = [MSDF_CYAN, MSDF_MAGENTA, MSDF_YELLOW];
-    return colors[seed % 3];
+    return colors[seedExtract3()];
   };
   
   const switchColor = (color, banned = 0) => {
-    // Switch to a different secondary color
-    const colors = [MSDF_CYAN, MSDF_MAGENTA, MSDF_YELLOW];
-    // Simple: pick the next color that's not the current and not banned
-    for (const c of colors) {
-      if (c !== color && c !== banned) return c;
+    if (banned) {
+      const combined = color & banned;
+      // If combined is RED(1), GREEN(2), or BLUE(4), use complement
+      if (combined === 1 || combined === 2 || combined === 4) {
+        return combined ^ MSDF_WHITE;
+      }
     }
-    return color; // fallback
+    // Bit-shift rotation like msdfgen: shift left by (1 + seed&1), wrap around
+    const shifted = color << (1 + seedExtract2());
+    return (shifted | (shifted >> 3)) & MSDF_WHITE;
   };
   
   const allSegments = [];
+  const allCorners = [];
   
   for (const contour of contours) {
     const segs = contourToSegments(contour);
     if (segs.length === 0) continue;
     
-    // Identify corners
-    const corners = [];
-    const m = segs.length;
-    for (let i = 0; i < m; i++) {
-      const prev = segs[(i - 1 + m) % m];
-      const curr = segs[i];
-      const prevDir = normalize([prev.p1[0] - prev.p0[0], prev.p1[1] - prev.p0[1]]);
-      const currDir = normalize([curr.p1[0] - curr.p0[0], curr.p1[1] - curr.p0[1]]);
-      if (isCorner(prevDir, currDir)) {
-        corners.push(i);
-      }
+    // Identify corners (indices into segs, for coloring). minLen=8 working px
+    // filters staircase jaggies from tracing the binary mask.
+    const corners = findCorners(segs, 8, crossThreshold).map(c => c.segIdxs[1]);
+    // Record corners with global segment indices for the vector rasterizer
+    const base = allSegments.length;
+    for (const c of findCorners(segs, 8, crossThreshold)) {
+      allCorners.push({ x: c.x, y: c.y, segIdxs: c.segIdxs.map(i => i + base) });
     }
     
     let color = initColor();
-    seed++;
+    const m = segs.length;
     
     if (corners.length === 0) {
       // Smooth contour: single color
@@ -489,164 +2353,1334 @@ function colorEdgesSimple(contours, angleThreshold = 3.0) {
     allSegments.push(...segs);
   }
   
-  return allSegments;
-}
-
-// Point-to-segment distance (exact, Euclidean)
-function pointToSegment(px, py, seg) {
-  const ax = seg.p0[0], ay = seg.p0[1];
-  const bx = seg.p1[0], by = seg.p1[1];
-  const dx = bx - ax, dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  if (len2 < 1e-12) {
-    return Math.hypot(px - ax, py - ay);
-  }
-  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  const cx = ax + t * dx, cy = ay + t * dy;
-  return Math.hypot(px - cx, py - cy);
+  return { segments: allSegments, corners: allCorners };
 }
 
 // Compute MSDF via vector edges.
-// For each pixel, find nearest segment per channel (R,G,B) and compute exact distance.
-// Uses a spatial grid for O(1) segment lookup per pixel.
-function computeMSDF(mask, w, h) {
-  const contours = traceContours(mask, w, h);
-  const segments = colorEdgesSimple(contours, 3.0);
-  
-  const n = w * h;
-  const chR = new Float32Array(n);
-  const chG = new Float32Array(n);
-  const chB = new Float32Array(n);
-  
-  // Max distance we care about: spread (beyond this, SDF is clamped anyway)
-  // Use a generous bound based on image size if spread is small
-  const maxDist = Math.max(32, Math.min(w, h) / 4);
-  
-  // Build spatial grid: cell size = maxDist, each cell lists segments whose
-  // bounding box (expanded by maxDist) overlaps the cell
-  const cellSize = maxDist;
-  const gridW = Math.ceil(w / cellSize), gridH = Math.ceil(h / cellSize);
-  const grid = Array.from({length: gridW * gridH}, () => []);
-  
-  segments.forEach((seg, idx) => {
-    const minX = Math.min(seg.p0[0], seg.p1[0]) - maxDist;
-    const maxX = Math.max(seg.p0[0], seg.p1[0]) + maxDist;
-    const minY = Math.min(seg.p0[1], seg.p1[1]) - maxDist;
-    const maxY = Math.max(seg.p0[1], seg.p1[1]) + maxDist;
-    const gx0 = Math.max(0, Math.floor(minX / cellSize));
-    const gx1 = Math.min(gridW - 1, Math.floor(maxX / cellSize));
-    const gy0 = Math.max(0, Math.floor(minY / cellSize));
-    const gy1 = Math.min(gridH - 1, Math.floor(maxY / cellSize));
-    for (let gy = gy0; gy <= gy1; gy++) {
-      for (let gx = gx0; gx <= gx1; gx++) {
-        grid[gy * gridW + gx].push(idx);
+// 1. Fast 1-channel SDF via distance transform (correct except at corners).
+// 2. Trace + color with msdfgen's exact edgeColoringSimple.
+// 3. Near corners ONLY: compute true per-channel point-to-segment distances.
+//    Each channel stores distance to its own edge (a LINEAR function); the median
+//    of the interpolated channels reconstructs the SHARP corner, while 1-channel
+//    stores min(d1,d2) which has a kink and interpolates to a rounded corner.
+// 4. Away from corners: all channels = 1-ch SDF (median is unaffected).
+// Point-to-segment squared distance (for corner-zone refinement).
+function pointToSegmentSq(px, py, seg) {
+  const ax = seg.p0[0], ay = seg.p0[1];
+  const dx = seg.p1[0] - ax, dy = seg.p1[1] - ay;
+  const len2 = dx * dx + dy * dy;
+  let cx, cy;
+  if (len2 < 1e-12) { cx = ax; cy = ay; }
+  else {
+    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    cx = ax + t * dx; cy = ay + t * dy;
+  }
+  const ex = px - cx, ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
+
+
+// ---------- shared corner helpers (2-ch convex + 3-ch MSDF) ----------
+// Sharp-turn test. aDir/bDir are normalized direction vectors. The test is
+// orientation-agnostic: it only measures how sharp the turn is.
+function isSharpTurn(aDir, bDir, crossThreshold) {
+  const dot = aDir[0]*bDir[0] + aDir[1]*bDir[1];
+  const cross = aDir[0]*bDir[1] - aDir[1]*bDir[0];
+  return dot <= 0 || Math.abs(cross) > crossThreshold;
+}
+function norm2(v) {
+  const l = Math.hypot(v[0], v[1]) || 1;
+  return [v[0]/l, v[1]/l];
+}
+// Identify corners. Returns [{x, y, segIdxs:[prevIdx, currIdx]}] — the two
+// segments meeting at each corner.
+// Skips corners where either adjacent segment is shorter than minLen:
+// traced binary masks produce 1-2px staircase jaggies that are not real
+// shape corners; treating every jag as a corner defeats channel separation.
+function findCorners(segs, minLen, crossThreshold) {
+  const corners = [];
+  const m = segs.length;
+  const segLen = (s) => Math.hypot(s.p1[0]-s.p0[0], s.p1[1]-s.p0[1]);
+  for (let i = 0; i < m; i++) {
+    const prev = segs[(i-1+m)%m], curr = segs[i];
+    if (segLen(prev) < minLen || segLen(curr) < minLen) continue;
+    if (isSharpTurn(norm2([prev.p1[0]-prev.p0[0], prev.p1[1]-prev.p0[1]]),
+                    norm2([curr.p1[0]-curr.p0[0], curr.p1[1]-curr.p0[1]]),
+                    crossThreshold))
+      corners.push({ x: curr.p0[0], y: curr.p0[1], segIdxs: [(i-1+m)%m, i] });
+  }
+  return corners;
+}
+// Signed polygon area (shoelace), working pixel coords (x right, y down).
+// Sign gives loop orientation: >0 = screen-clockwise = loop interior on the
+// right of travel; <0 = loop interior on the left of travel.
+function signedArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i+1)%pts.length];
+    a += p[0]*q[1] - q[0]*p[1];
+  }
+  return a/2;
+}
+// Inward (shape-interior) normal of an edge's supporting line, y-down coords.
+// areaSign: sign of the loop's signed area. sIn: +1 if loop interior is the
+// shape interior, -1 for holes (loop interior is shape exterior).
+function edgeInwardNormal(seg, areaSign, sIn) {
+  let dx = seg.p1[0]-seg.p0[0], dy = seg.p1[1]-seg.p0[1];
+  const l = Math.hypot(dx,dy)||1; dx/=l; dy/=l;
+  // Loop interior is right of travel when area>0, left when area<0.
+  // In y-down coords: right normal = (-dy,dx), left normal = (dy,-dx).
+  const nx = areaSign>0 ? -dy : dy, ny = areaSign>0 ? dx : -dx;
+  return [nx*sIn, ny*sIn];
+}
+
+// ---------- front end (§2: bitmap -> oriented polylines with real corners) ----------
+// Per NOTES.md section 2. Shared by the two-field (§3) and three-field (§4)
+// constructions. This is the only genuinely hard part: a corner is exactly
+// the information a raster distance field throws away.
+//
+// Output of buildFrontEnd(mask, w, h, f):
+//   [{ points: [[x,y],...]  // simplified, closed (not duplicated), consistently oriented
+//    , area: number         // signed area (working px^2)
+//    , isOuter: bool        // true = outer contour, false = hole
+//    , corners: [{x, y, tIn:[dx,dy], tOut:[dx,dy], convex:bool, turnAngle}] }]
+// f = working px per output texel (inputWidth / outSize).
+
+// §2.1: trace with saddle turn policy, orient, drop sub-texel contours.
+function traceContoursFE(mask, w, h, f) {
+  // --- edge finding (same as traceContours: pixel-corner grid coords) ---
+  const edges = [];
+  const edgeSet = new Set();
+  const isInside = (x, y) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return false;
+    return mask[y*w+x] === 1;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!isInside(x, y)) continue;
+    if (!isInside(x+1, y)) {
+      const k = `${x+1},${y},${x+1},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x+1, y, x+1, y+1]); }
+    }
+    if (!isInside(x, y+1)) {
+      const k = `${x},${y+1},${x+1},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y+1, x+1, y+1]); }
+    }
+    if (!isInside(x-1, y)) {
+      const k = `${x},${y},${x},${y+1}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x, y+1]); }
+    }
+    if (!isInside(x, y-1)) {
+      const k = `${x},${y},${x+1},${y}`;
+      if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([x, y, x+1, y]); }
+    }
+  }
+  const pointToEdges = new Map();
+  const ptKey = (x, y) => `${x},${y}`;
+  edges.forEach((e, idx) => {
+    const k1 = ptKey(e[0], e[1]), k2 = ptKey(e[2], e[3]);
+    if (!pointToEdges.has(k1)) pointToEdges.set(k1, []);
+    if (!pointToEdges.has(k2)) pointToEdges.set(k2, []);
+    pointToEdges.get(k1).push(idx);
+    pointToEdges.get(k2).push(idx);
+  });
+  // --- link with saddle turn policy: straightest, tie-break right ---
+  const used = new Uint8Array(edges.length);
+  const rawContours = [];
+  for (let startIdx = 0; startIdx < edges.length; startIdx++) {
+    if (used[startIdx]) continue;
+    const contour = [];
+    let currIdx = startIdx;
+    let currPt = [edges[startIdx][0], edges[startIdx][1]];
+    const startPt = [...currPt];
+    let prevPt = null;
+    while (true) {
+      used[currIdx] = 1;
+      const e = edges[currIdx];
+      const nextPt = (e[0] === currPt[0] && e[1] === currPt[1]) ? [e[2], e[3]] : [e[0], e[1]];
+      contour.push([...currPt]);
+      prevPt = currPt;
+      currPt = nextPt;
+      if (currPt[0] === startPt[0] && currPt[1] === startPt[1]) break;
+      const cands = (pointToEdges.get(ptKey(currPt[0], currPt[1])) || []).filter(i => !used[i]);
+      if (cands.length === 0) break;
+      if (cands.length === 1) { currIdx = cands[0]; }
+      else {
+        // Saddle (4 edges meet): pick straightest, tie-break right (y-down).
+        const dInx = currPt[0]-prevPt[0], dIny = currPt[1]-prevPt[1];
+        let best = cands[0], bestScore = -Infinity;
+        for (const ci of cands) {
+          const ce = edges[ci];
+          const ox = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[2]-currPt[0] : ce[0]-currPt[0];
+          const oy = (ce[0] === currPt[0] && ce[1] === currPt[1]) ? ce[3]-currPt[1] : ce[1]-currPt[1];
+          const dot = dInx*ox + dIny*oy;
+          const cross = dInx*oy - dIny*ox;
+          const score = dot + (cross > 0 ? 1e-3 : 0); // straightest, then right
+          if (score > bestScore) { bestScore = score; best = ci; }
+        }
+        currIdx = best;
+      }
+      if (contour.length > edges.length + 10) break;
+    }
+    if (contour.length >= 3) rawContours.push(contour);
+  }
+  // --- orient + classify + drop tiny ---
+  const pixAt = (wx, wy) => mask[Math.max(0, Math.min(h-1, Math.round(wy-0.5)))*w +
+                                 Math.max(0, Math.min(w-1, Math.round(wx-0.5)))];
+  const out = [];
+  const minArea = f*f; // ~one texel
+  for (let contour of rawContours) {
+    let area = signedArea(contour);
+    if (Math.abs(area) < 1e-9) continue;
+    let areaSign = area > 0 ? 1 : -1;
+    // Which side is the shape on? Sample the mask just inside the loop.
+    // Use the LONGEST edge: at an acute apex the shape can be narrower than
+    // the 0.5px sample offset, so sampling at an arbitrary (first) edge can
+    // land outside and misclassify isOuter (found via acute-triangle probe).
+    let bi = 0, bl = -1;
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i], b = contour[(i+1)%contour.length];
+      const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
+      if (l2 > bl) { bl = l2; bi = i; }
+    }
+    const p0 = contour[bi], p1 = contour[(bi+1)%contour.length];
+    let ex = p1[0]-p0[0], ey = p1[1]-p0[1];
+    const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
+    const lx = areaSign > 0 ? -ey : ey, ly = areaSign > 0 ? ex : -ex;
+    const isOuter = pixAt((p0[0]+p1[0])/2 + lx*0.5, (p0[1]+p1[1])/2 + ly*0.5) === 1;
+    // Convention: outer -> area > 0, hole -> area < 0 (interior on right).
+    if ((area > 0) !== isOuter) { contour.reverse(); area = -area; }
+    if (Math.abs(area) < minArea) continue; // sub-texel: cannot be represented
+    out.push({ points: contour, area, isOuter });
+  }
+  return out;
+}
+
+// §2.2: Douglas-Peucker on an open polyline.
+function simplifyOpen(points, tol) {
+  const n = points.length;
+  if (n <= 2) return points.map(p => [...p]);
+  const keep = new Uint8Array(n);
+  keep[0] = 1; keep[n-1] = 1;
+  const stack = [[0, n-1]];
+  while (stack.length) {
+    const [s, e] = stack.pop();
+    const x1 = points[s][0], y1 = points[s][1];
+    const dx = points[e][0]-x1, dy = points[e][1]-y1;
+    const len2 = dx*dx + dy*dy;
+    let maxD = 0, maxI = -1;
+    for (let i = s+1; i < e; i++) {
+      const px = points[i][0], py = points[i][1];
+      let d;
+      if (len2 === 0) d = Math.hypot(px-x1, py-y1);
+      else {
+        const t = ((px-x1)*dx + (py-y1)*dy) / len2;
+        d = Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
+      }
+      if (d > maxD) { maxD = d; maxI = i; }
+    }
+    if (maxD > tol) { keep[maxI] = 1; stack.push([s, maxI], [maxI, e]); }
+  }
+  const res = [];
+  for (let i = 0; i < n; i++) if (keep[i]) res.push([...points[i]]);
+  return res;
+}
+
+// §2.2: DP on a closed contour — split at the vertex farthest from vertex 0.
+function simplifyClosed(points, tol) {
+  const n = points.length;
+  if (n < 3) return points.map(p => [...p]);
+  let farI = 0, farD2 = 0;
+  for (let i = 1; i < n; i++) {
+    const dx = points[i][0]-points[0][0], dy = points[i][1]-points[0][1];
+    const d2 = dx*dx + dy*dy;
+    if (d2 > farD2) { farD2 = d2; farI = i; }
+  }
+  const half1 = points.slice(0, farI+1);
+  const half2 = points.slice(farI).concat([points[0]]);
+  const s1 = simplifyOpen(half1, tol);
+  const s2 = simplifyOpen(half2, tol);
+  return s1.slice(0, -1).concat(s2.slice(0, -1));
+}
+
+// §2.3: chord-angle corner detection (Chetverikov/Szabó spirit).
+// Window W covers ~3 texels of arc per side; turn > angleDeg is a candidate;
+// non-maximum suppression within ±W; type by turn sign vs orientation.
+// Tangents are refit by total least squares over the adjacent run, clipped to W.
+function findCornersFE(points, area, f, angleDeg = 30, isOuter = true, origPoints = null) {
+  const W = Math.max(4, 3*f);
+  const n = points.length;
+  if (n < 3) return [];
+  const areaSign = area > 0 ? 1 : -1;
+  const thresh = angleDeg * Math.PI/180;
+  // Cumulative arc length (closed) for the simplified points (corner detection).
+  const cum = [0];
+  for (let i = 1; i <= n; i++) {
+    const a = points[i-1], b = points[i % n];
+    cum.push(cum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  }
+  const total = cum[n];
+  if (total < 1e-9) return [];
+  // Cumulative arc length for the ORIGINAL dense contour (line fitting).
+  // If not provided, fall back to the simplified points.
+  const op = origPoints || points;
+  const on = op.length;
+  const ocum = [0];
+  for (let i = 1; i <= on; i++) {
+    const a = op[i-1], b = op[i % on];
+    ocum.push(ocum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  }
+  const ototal = ocum[on];
+  // Point at signed arc offset s from vertex i (interpolated, wraps).
+  function atArc(i, s) {
+    let t = (((cum[i]+s) % total) + total) % total;
+    for (let j = 0; j < n; j++) {
+      if (t >= cum[j] && t <= cum[j+1]) {
+        const sl = cum[j+1]-cum[j], u = sl > 0 ? (t-cum[j])/sl : 0;
+        const a = points[j], b = points[(j+1) % n];
+        return [a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1])];
+      }
+    }
+    return [...points[i % n]];
+  }
+  // Collect original-contour points within arc distance W of (ox,oy),
+  // walking the dense contour (for accurate line fits). Skips the first
+  // 2px to get past the corner ambiguity (the simplified apex can be ~1px
+  // off the true corner, landing the nearest vertex on the wrong edge).
+  function origRunPts(ox, oy, dir) {
+    // Find nearest original vertex to (ox,oy).
+    let best = 0, bestD2 = Infinity;
+    for (let j = 0; j < on; j++) {
+      const dx = op[j][0]-ox, dy = op[j][1]-oy;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < bestD2) { bestD2 = d2; best = j; }
+    }
+    const pts = [];
+    let acc = 0;
+    let j = best;
+    for (let k = 0; k < on && acc < W; k++) {
+      const nj = (j + dir + on) % on;
+      const step = Math.hypot(op[nj][0]-op[j][0], op[nj][1]-op[j][1]);
+      acc += step;
+      j = nj;
+      if (acc > 2.0) pts.push(op[j]); // skip corner region
+    }
+    return pts;
+  }
+  // Turn angle at each vertex.
+  const turn = new Float64Array(n), cr = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = points[i], a = atArc(i, -W), b = atArc(i, W);
+    const ux = v[0]-a[0], uy = v[1]-a[1], vx = b[0]-v[0], vy = b[1]-v[1];
+    const ul = Math.hypot(ux, uy), vl = Math.hypot(vx, vy);
+    if (ul < 1e-9 || vl < 1e-9) continue;
+    const dot = Math.max(-1, Math.min(1, (ux*vx+uy*vy)/(ul*vl)));
+    turn[i] = Math.acos(dot);
+    cr[i] = (ux*vy-uy*vx)/(ul*vl);
+  }
+  // Candidates + NMS (local max within ±W arc).
+  const cand = [];
+  for (let i = 0; i < n; i++) {
+    if (turn[i] < thresh) continue;
+    let isMax = true;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      let d = Math.abs(cum[j]-cum[i]);
+      d = Math.min(d, total-d);
+      if (d <= W && turn[j] > turn[i]) { isMax = false; break; }
+    }
+    if (isMax) cand.push(i);
+  }
+  // Total-least-squares LINE fit (point + direction) of a point set.
+  function fitLine(pts) {
+    if (pts.length < 2) return null;
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; }
+    cx /= pts.length; cy /= pts.length;
+    let Sxx = 0, Syy = 0, Sxy = 0;
+    for (const p of pts) {
+      const dx = p[0]-cx, dy = p[1]-cy;
+      Sxx += dx*dx; Syy += dy*dy; Sxy += dx*dy;
+    }
+    const th = 0.5*Math.atan2(2*Sxy, Sxx-Syy);
+    return { px: cx, py: cy, dx: Math.cos(th), dy: Math.sin(th) };
+  }
+  // Intersection of two lines (each {px,py,dx,dy}).
+  function lineIntersect(l1, l2) {
+    const denom = l1.dx*l2.dy - l1.dy*l2.dx;
+    if (Math.abs(denom) < 1e-9) return null;
+    const s = ((l2.px-l1.px)*l2.dy - (l2.py-l1.py)*l2.dx) / denom;
+    return [l1.px + s*l1.dx, l1.py + s*l1.dy];
+  }
+  // Collect up to W arc of points along the run, one direction from vertex i.
+  // Includes the corner vertex itself; interpolates if an edge exceeds W.
+  function runPts(i, dir) {
+    const pts = [[...points[i]]];
+    let acc = 0, j = i;
+    while (acc < W) {
+      const aj = ((j % n)+n) % n, bj = (((j+dir) % n)+n) % n;
+      const a = points[aj], b = points[bj];
+      const sl = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if (sl < 1e-9) { j += dir; continue; }
+      const remaining = W - acc;
+      if (sl <= remaining) {
+        pts.push([...b]);
+        acc += sl; j += dir;
+      } else {
+        const t = remaining / sl;
+        pts.push([a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]);
+        break;
+      }
+      const vj = ((j % n)+n) % n;
+      if (cand.includes(vj) && vj !== i) break;
+      if (pts.length > n+2) break;
+    }
+    return pts;
+  }
+  const corners = [];
+  for (const i of cand) {
+    const v = points[i];
+    // Fit LINES to the ORIGINAL dense contour runs (not the DP-simplified
+    // vertices, which can be ~1px off the true edge and would misplace the wedge).
+    const lIn = fitLine(origRunPts(v[0], v[1], -1)), lOut = fitLine(origRunPts(v[0], v[1], +1));
+    // Apex = intersection of the two fitted edge lines.
+    let apex = [...v], tIn = null, tOut = null;
+    const a = atArc(i, -W), b = atArc(i, W);
+    let cIn = [v[0]-a[0], v[1]-a[1]], cOut = [b[0]-v[0], b[1]-v[1]];
+    const norm = (u) => { const l = Math.hypot(u[0], u[1]) || 1; return [u[0]/l, u[1]/l]; };
+    cIn = norm(cIn); cOut = norm(cOut);
+    if (lIn && lOut) {
+      const p = lineIntersect(lIn, lOut);
+      if (p) apex = p;
+      // Orient fitted directions along travel: tIn into apex, tOut out of apex.
+      let dIn = [lIn.dx, lIn.dy], dOut = [lOut.dx, lOut.dy];
+      if (dIn[0]*cIn[0] + dIn[1]*cIn[1] < 0) dIn = [-dIn[0], -dIn[1]];
+      if (dOut[0]*cOut[0] + dOut[1]*cOut[1] < 0) dOut = [-dOut[0], -dOut[1]];
+      tIn = dIn; tOut = dOut;
+    } else {
+      tIn = cIn; tOut = cOut; // fallback to chord tangents
+    }
+    const convex = (cr[i] > 0) === (areaSign > 0);
+    // Convex to the loop = convex to the shape for outer contours, but
+    // concave to the shape for holes (shape is outside the loop).
+    const convexShape = isOuter ? convex : !convex;
+    corners.push({ x: apex[0], y: apex[1], tIn, tOut,
+                   convex: convexShape, turnAngle: turn[i], _vi: i });
+  }
+  // Order along contour.
+  corners.sort((p, q) => p._vi - q._vi);
+  return corners;
+}
+
+// §2 orchestrator: trace -> orient -> simplify -> corners.
+function buildFrontEnd(mask, w, h, f, dpTol = 1.0, angleDeg = 30) {
+  const contours = [];
+  for (const c of traceContoursFE(mask, w, h, f)) {
+    const simp = simplifyClosed(c.points, dpTol);
+    if (simp.length < 3) continue;
+    const area = signedArea(simp);
+    if (Math.abs(area) < 1e-9) continue;
+    contours.push({
+      points: simp,
+      area,
+      isOuter: c.isOuter,
+      corners: findCornersFE(simp, area, f, angleDeg, c.isOuter, c.points),
+    });
+  }
+  return contours;
+}
+
+// ---------- two-field output (§3: wedge masks + 2x distance transform) ----------
+// Per NOTES.md section 3.2 (Green 2007 §4.3). For each corner, build two wedge
+// triangles from the fitted tangents; add them (convex, wedges outside) or cut
+// them (concave, wedges inside). The SDF of each modified mask then measures
+// perpendicular distance to the continued edge lines. Merge: R=fieldA, G=fieldB,
+// except near concave apexes where R=G=max(fieldA,fieldB) (union of half-planes).
+
+// Scanline triangle fill on a binary mask (pixel centers, half-plane test).
+function rasterizeTriangle(mask, w, h, ax, ay, bx, by, cx, cy, value) {
+  const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+  const maxX = Math.min(w-1, Math.ceil(Math.max(ax, bx, cx)));
+  const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+  const maxY = Math.min(h-1, Math.ceil(Math.max(ay, by, cy)));
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const px = x+0.5, py = y+0.5;
+      const w0 = (bx-ax)*(py-ay) - (by-ay)*(px-ax);
+      const w1 = (cx-bx)*(py-by) - (cy-by)*(px-bx);
+      const w2 = (ax-cx)*(py-cy) - (ay-cy)*(px-cx);
+      if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) {
+        mask[y*w+x] = value;
+      }
+    }
+  }
+}
+
+// Triangle fill clipped to the corner's territory (§3.3): a pixel is only
+// filled if its nearest boundary pixel of the BASE mask (argmin of the
+// distance transform) lies on this corner's two edge runs (owner map).
+// Prevents a wedge from crossing a neighbouring stroke and filling a gap.
+function rasterizeTriangleClipped(mask, w, h, ax, ay, bx, by, cx, cy, value, clip) {
+  const { base, tIn, tOut, owner, cornerIdx } = clip;
+  const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+  const maxX = Math.min(w-1, Math.ceil(Math.max(ax, bx, cx)));
+  const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+  const maxY = Math.min(h-1, Math.ceil(Math.max(ay, by, cy)));
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const px = x+0.5, py = y+0.5;
+      const w0 = (bx-ax)*(py-ay) - (by-ay)*(px-ax);
+      const w1 = (cx-bx)*(py-by) - (cy-by)*(px-bx);
+      const w2 = (ax-cx)*(py-cy) - (ay-cy)*(px-cx);
+      if (!((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)))
+        continue;
+      const p = y*w+x;
+      // Nearest boundary pixel of the base mask: nearest outside pixel for
+      // inside p, nearest inside pixel for outside p (always a boundary px).
+      const t = base[p] ? tOut : tIn;
+      if (owner[t.ay[p]*w + t.ax[p]] !== cornerIdx) continue;
+      mask[p] = value;
+    }
+  }
+}
+
+// Stamp each corner's territory: pixels within R of the two incident edge
+// rays (incoming: apex - t*tIn; outgoing: apex + t*tOut). owner[p] = corner
+// index or -1. First stamp wins; tight zigzags are genuinely ambiguous.
+function stampCornerOwners(owner, w, h, corners) {
+  const R = 2.0, R2 = R*R;
+  corners.forEach((k, ki) => {
+    const rays = [[-k.tIn[0], -k.tIn[1]], [k.tOut[0], k.tOut[1]]];
+    const rayLen = Math.max(k.Lx, k.Ly) + 4;
+    for (const [dx, dy] of rays) {
+      const steps = Math.ceil(rayLen);
+      for (let s = 0; s <= steps; s++) {
+        const px = k.cx + dx*s, py = k.cy + dy*s;
+        const x0 = Math.max(0, Math.floor(px-R)), x1 = Math.min(w-1, Math.ceil(px+R));
+        const y0 = Math.max(0, Math.floor(py-R)), y1 = Math.min(h-1, Math.ceil(py+R));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const ddx = (x+0.5)-px, ddy = (y+0.5)-py;
+          if (ddx*ddx + ddy*ddy <= R2) {
+            const i = y*w+x;
+            if (owner[i] === -1) owner[i] = ki;
+          }
+        }
       }
     }
   });
-  
-  // For each pixel, find nearest segment per channel (only check nearby segments)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      const px = x + 0.5, py = y + 0.5; // pixel center
-      const inside = mask[i] === 1;
-      const s = S.sign * (inside ? 1 : -1);
-      
-      let minR = Infinity, minG = Infinity, minB = Infinity;
-      
-      const gx = Math.min(gridW - 1, Math.floor(px / cellSize));
-      const gy = Math.min(gridH - 1, Math.floor(py / cellSize));
-      const cellSegs = grid[gy * gridW + gx];
-      
-      for (const segIdx of cellSegs) {
-        const seg = segments[segIdx];
-        const d = pointToSegment(px, py, seg);
-        // Early out: if d > maxDist, it can't be the minimum we care about
-        // (but we still need it for correctness if all are far — clamp later)
-        if (seg.color & 1) { // RED bit
-          if (d < minR) minR = d;
-        }
-        if (seg.color & 2) { // GREEN bit
-          if (d < minG) minG = d;
-        }
-        if (seg.color & 4) { // BLUE bit
-          if (d < minB) minB = d;
-        }
-      }
-      
-      // If a channel has no segments (shouldn't happen with proper coloring),
-      // fall back to the minimum of the others. Clamp to maxDist.
-      let m = Math.min(minR, minG, minB);
-      if (!isFinite(m)) m = maxDist;
-      if (!isFinite(minR)) minR = m;
-      if (!isFinite(minG)) minG = m;
-      if (!isFinite(minB)) minB = m;
-      minR = Math.min(minR, maxDist);
-      minG = Math.min(minG, maxDist);
-      minB = Math.min(minB, maxDist);
-      
-      chR[i] = s * minR;
-      chG[i] = s * minG;
-      chB[i] = s * minB;
-    }
-  }
-  
-  return [chR, chG, chB];
 }
 
+function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, capRes = true, clipWedges = true) {
+  const fe = buildFrontEnd(pmask, pw, ph, f);
+  // Collect corners with wedge length L = clamp(spreadW/sin(turn), 2*spreadW, 8*spreadW),
+  // capped at 0.4× the distance to the nearest other corner to prevent
+  // wedge overlap (which would corrupt the SDF with double-cuts).
+  const allCorners = [];
+  for (const c of fe) for (const k of c.corners) {
+    const L0 = Math.max(2*spreadW, Math.min(8*spreadW,
+      spreadW / Math.sin(Math.max(k.turnAngle, 1e-3))));
+    allCorners.push({ x: k.x, y: k.y, tIn: k.tIn, tOut: k.tOut,
+                      convex: k.convex, L: L0 });
+  }
+  // Cap L by nearest-corner distance.
+  for (let i = 0; i < allCorners.length; i++) {
+    let minD2 = Infinity;
+    for (let j = 0; j < allCorners.length; j++) {
+      if (i === j) continue;
+      const dx = allCorners[i].x - allCorners[j].x;
+      const dy = allCorners[i].y - allCorners[j].y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < minD2) minD2 = d2;
+    }
+    if (isFinite(minD2)) {
+      allCorners[i].L = Math.min(allCorners[i].L, 0.4*Math.sqrt(minD2));
+    }
+  }
+  // §5.6 working-resolution cap: trace/find corners at full input res (vector
+  // geometry is exact), but rasterize the wedge masks and run the two distance
+  // transforms at min(input, 4*output). Corner positions and wedge lengths are
+  // scaled by (sx, sy); tangents are unit directions, unaffected. capRes=false
+  // keeps the old full-resolution path for A/B comparison.
+  let ww2 = pw, wh2 = ph, sx = 1, sy = 1, base = pmask, spread2 = spreadW;
+  if (capRes) {
+    ww2 = Math.min(pw, 4*ow); wh2 = Math.min(ph, 4*oh);
+    sx = ww2/pw; sy = wh2/ph;
+    base = (ww2 === pw && wh2 === ph) ? pmask : downscaleMask(pmask, pw, ph, ww2, wh2);
+    spread2 = spreadW*sx;
+  }
+  for (const k of allCorners) {
+    k.cx = k.x*sx; k.cy = k.y*sy; k.Lx = k.L*sx; k.Ly = k.L*sy;
+  }
+  const map2 = v => Math.max(0, Math.min(1, 0.5 + v/(2*spread2)));
+  // §3.3: clip wedges to the corner's territory. Argmin of the base-mask
+  // distance transform gives each pixel's nearest boundary pixel; the owner
+  // map marks which corner's edge runs each boundary pixel belongs to.
+  const n2 = ww2*wh2, INF2 = 1e20;
+  const fIn = new Float64Array(n2), fOut = new Float64Array(n2);
+  for (let i = 0; i < n2; i++) { fIn[i] = base[i] ? 0 : INF2; fOut[i] = base[i] ? INF2 : 0; }
+  const argIn = clipWedges ? distanceTransformArgmin(fIn, ww2, wh2) : null;
+  const argOut = clipWedges ? distanceTransformArgmin(fOut, ww2, wh2) : null;
+  const owner = new Int32Array(n2).fill(-1);
+  if (clipWedges) stampCornerOwners(owner, ww2, wh2, allCorners);
+  // Two masks: add wedges (convex) or cut them (concave).
+  const maskA = new Uint8Array(base), maskB = new Uint8Array(base);
+  allCorners.forEach((k, ki) => {
+    const v = k.convex ? 1 : 0;
+    const clip = clipWedges ? { base, tIn: argIn, tOut: argOut, owner, cornerIdx: ki } : null;
+    const rast = clipWedges ? rasterizeTriangleClipped : rasterizeTriangle;
+    const cargs = clipWedges ? [v, clip] : [v];
+    rast(maskA, ww2, wh2,
+      k.cx, k.cy,
+      k.cx + k.Lx*k.tIn[0], k.cy + k.Ly*k.tIn[1],
+      k.cx + k.Lx*k.tOut[0], k.cy + k.Ly*k.tOut[1], ...cargs);
+    rast(maskB, ww2, wh2,
+      k.cx, k.cy,
+      k.cx - k.Lx*k.tIn[0], k.cy - k.Ly*k.tIn[1],
+      k.cx - k.Lx*k.tOut[0], k.cy - k.Ly*k.tOut[1], ...cargs);
+  });
+  // Two signed fields (capped working px).
+  const fieldA = computeSDF(maskA, ww2, wh2);
+  const fieldB = computeSDF(maskB, ww2, wh2);
+  // Merge at working res: default R=fieldA, G=fieldB; near a concave apex
+  // (within L+spreadW, and the concave is the nearest apex) use max instead.
+  const Rw = new Float32Array(fieldA), Gw = new Float32Array(fieldB);
+  const concave = allCorners.filter(k => !k.convex);
+  for (const kc of concave) {
+    const Rc = Math.max(kc.Lx, kc.Ly) + spread2, Rc2 = Rc*Rc;
+    const x0 = Math.max(0, Math.floor(kc.cx - Rc)), x1 = Math.min(ww2-1, Math.ceil(kc.cx + Rc));
+    const y0 = Math.max(0, Math.floor(kc.cy - Rc)), y1 = Math.min(wh2-1, Math.ceil(kc.cy + Rc));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = (x+0.5)-kc.cx, dy = (y+0.5)-kc.cy;
+      if (dx*dx + dy*dy > Rc2) continue;
+      // Nearer apex wins: only max if a concave is the nearest apex.
+      let bestD2 = Infinity, bestConcave = false;
+      for (const ka of allCorners) {
+        const ax = (x+0.5)-ka.cx, ay = (y+0.5)-ka.cy;
+        const d2 = ax*ax + ay*ay;
+        if (d2 < bestD2) { bestD2 = d2; bestConcave = !ka.convex; }
+      }
+      if (bestConcave) {
+        const i = y*ww2+x;
+        const m = Math.max(fieldA[i], fieldB[i]);
+        Rw[i] = m; Gw[i] = m;
+      }
+    }
+  }
+  // Downsample per channel (box filter on mapped values, like the 1-ch path).
+  const o1 = new Float32Array(ow*oh), o2 = new Float32Array(ow*oh);
+  for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
+    const bx0 = Math.floor(x*ww2/ow), bx1 = Math.min(ww2, Math.floor((x+1)*ww2/ow)+1);
+    const by0 = Math.floor(y*wh2/oh), by1 = Math.min(wh2, Math.floor((y+1)*wh2/oh)+1);
+    let aR = 0, aG = 0, c = 0;
+    for (let by = by0; by < by1; by++) for (let bx = bx0; bx < bx1; bx++) {
+      const i = by*ww2+bx;
+      aR += map2(Rw[i]); aG += map2(Gw[i]); c++;
+    }
+    o1[y*ow+x] = aR/c; o2[y*ow+x] = aG/c;
+  }
+  return { o1, o2, numCorners: allCorners.length };
+}
+
+// 2-channel convex corners — Green 2007 (Valve), section 4.3 "Sharp corners".
+// At each CONVEX corner, R = signed distance to edge-1's supporting LINE,
+// G = signed distance to edge-2's supporting LINE (positive inside shape).
+// Reconstruction is min(R,G): logical AND = intersection of the two
+// half-planes = the convex wedge. Each channel is LINEAR in the corner zone,
+// so bilinear interpolation reconstructs the corner exactly; 1-channel stores
+// min(d1,d2), whose kink interpolates to a rounded corner.
+// Concave corners are left as 1-channel (rounded) for now — they need
+// max(R,G) (union of half-planes), a per-corner mode the MSDF median of three
+// selects automatically (median(d1,d1,d2)=min, median(d1,d2,d2)=max).
+// o1/o2 are output-res mapped fields (o1 = base 1-ch, R overwritten in corner
+// zones); ch1 is the working-res signed SDF in working px (for the guard).
+
+// ---------- three-field MSDF output (§4: based on msdfgen 1.13) ----------
+// Edge colors are the secondary colors; adjacent splines share exactly one channel.
+// (Named MSDF_* to avoid clashing with the legacy 3-ch path's CYAN/MAGENTA/YELLOW.)
+const MSDF_C = 6, MSDF_M = 5, MSDF_Y = 3, MSDF_W = 7;
+
+function msdfSymmetricalTrichotomy(position, n) {
+  return Math.floor(3 + 2.875*position/(n-1) - 1.4375 + 0.5) - 3;
+}
+function msdfSeedExtract2(seed) { return [Number(seed & 1n), seed >> 1n]; }
+function msdfSeedExtract3(seed) { return [Number(seed % 3n), seed / 3n]; }
+function msdfSwitchColor(color, seed, banned) {
+  if (banned) {
+    const combined = color & banned;
+    if (combined === 1 || combined === 2 || combined === 4)
+      return [combined ^ MSDF_W, seed];
+  }
+  const ex = msdfSeedExtract2(seed);
+  const shifted = color << (1 + ex[0]);
+  return [((shifted | (shifted >> 3)) & MSDF_W), ex[1]];
+}
+// Color one contour's n edges given the corner edge-indices (edge starting at
+// each corner vertex). Port of edgeColoringSimple fed with explicit corners.
+function msdfColorContour(n, cornerIdx, seed) {
+  const colors = new Array(n).fill(0);
+  const corners = [...cornerIdx].sort((a,b) => a-b);
+  let ex = msdfSeedExtract3(seed);
+  let color = [MSDF_C, MSDF_M, MSDF_Y][ex[0]]; seed = ex[1];
+  if (corners.length === 0) {
+    const sw = msdfSwitchColor(color, seed, 0); color = sw[0]; seed = sw[1];
+    colors.fill(color);
+  } else if (corners.length === 1) {
+    const cols = [0, MSDF_W, 0];
+    let sw = msdfSwitchColor(color, seed, 0); cols[0] = sw[0]; seed = sw[1];
+    sw = msdfSwitchColor(cols[0], seed, 0); cols[2] = sw[0]; seed = sw[1];
+    const corner = corners[0];
+    // n>=3 here (msdfBuildShape splits shorter contours into thirds first).
+    for (let i = 0; i < n; i++)
+      colors[(corner+i) % n] = cols[1 + msdfSymmetricalTrichotomy(i, n)];
+  } else {
+    const cc = corners.length, start = corners[0];
+    let sw = msdfSwitchColor(color, seed, 0); color = sw[0]; seed = sw[1];
+    const initialColor = color;
+    let spline = 0;
+    for (let i = 0; i < n; i++) {
+      const idx = (start + i) % n;
+      if (spline + 1 < cc && corners[spline+1] === idx) {
+        spline++;
+        sw = msdfSwitchColor(color, seed, spline === cc-1 ? initialColor : 0);
+        color = sw[0]; seed = sw[1];
+      }
+      colors[idx] = color;
+    }
+  }
+  return { colors, seed };
+}
+// Build the MSDF edge list from the front end. Each contour's n simplified
+// points become n LinearSegments with colors; prev/next linked per contour.
+// Corner vertices are snapped to the fitted apexes so edges meet exactly at
+// the explicit corners (required for the perpendicular-distance logic).
+// Upstream Shape::normalize + edgeColoringSimple teardrop for contours with
+// fewer than three edges: each edge is split into thirds; a 2-edge contour is
+// re-rooted to start at the corner vertex. Returns {pts, cornerIdx} with the
+// corner remapped to vertex 0. Feeding the result through the n>=3 teardrop
+// path (symmetricalTrichotomy) then yields exactly upstream's colors:
+// [c0,c0,c1,c1,c2,c2] for 2 edges, [c0,c1,c2] for 1.
+function msdfSplitThirds(pts, cornerIdx) {
+  const n = pts.length;
+  const lerp = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+  if (n === 1) {
+    // Degenerate closed loop (p0->p0); three coincident sub-edges.
+    const p = pts[0];
+    return { pts: [[...p], [...p], [...p]], cornerIdx: [] };
+  }
+  // n === 2: edges are p0->p1, p1->p0. Order starting at the corner vertex.
+  const corner = cornerIdx.length ? cornerIdx[0] : 0;
+  const o = corner === 1 ? [pts[1], pts[0]] : [pts[0], pts[1]];
+  const out = [];
+  for (const [a, b] of [[o[0], o[1]], [o[1], o[0]]])
+    out.push([...a], lerp(a, b, 1/3), lerp(a, b, 2/3));
+  return { pts: out, cornerIdx: cornerIdx.length ? [0] : [] };
+}
+
+function msdfBuildShape(fe, seed) {
+  const edges = [];
+  let sd = BigInt(seed || 0);
+  for (const c of fe) {
+    let pts = c.points.map(p => [p[0], p[1]]); // copy
+    let n = pts.length;
+    if (n < 2) continue;
+    // Snap corner vertices to the fitted apexes.
+    for (const k of c.corners) {
+      const vi = ((k._vi % n) + n) % n;
+      pts[vi] = [k.x, k.y];
+    }
+    let cornerIdx = c.corners.map(k => ((k._vi % n) + n) % n);
+    // Contours with fewer than three edges are split into thirds first
+    // (NOTES.md §4.1). The front end guarantees n>=3 (buildFrontEnd drops
+    // shorter), so this is defensive.
+    if (n < 3 && (n === 1 || cornerIdx.length === 1)) {
+      const sp = msdfSplitThirds(pts, cornerIdx);
+      pts = sp.pts; cornerIdx = sp.cornerIdx; n = pts.length;
+    }
+    const res = msdfColorContour(n, cornerIdx, sd); sd = res.seed;
+    const base = edges.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i+1) % n];
+      const abx = b[0]-a[0], aby = b[1]-a[1];
+      const abl = Math.sqrt(abx*abx + aby*aby) || 1e-12;
+      edges.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1],
+                   dx: abx/abl, dy: aby/abl, abl, ab2: abx*abx+aby*aby,
+                   color: res.colors[i], prev: null, next: null });
+    }
+    for (let i = 0; i < n; i++) {
+      edges[base+i].prev = edges[base + (i-1+n) % n];
+      edges[base+i].next = edges[base + (i+1) % n];
+    }
+  }
+  return edges;
+}
+
+// SignedDistance: {d, dot}. Port of LinearSegment::signedDistance.
+// Per-edge precomputed: dx,dy unit direction; abl length; ab2 squared length.
+function msdfSegDist(px, py, e) {
+  const aqx = px - e.ax, aqy = py - e.ay;
+  const param = (aqx*e.dx + aqy*e.dy) / e.abl;
+  // eq = p[param > .5] - origin
+  const ex = (param > 0.5 ? e.bx : e.ax) - px;
+  const ey = (param > 0.5 ? e.by : e.ay) - py;
+  const endDist = Math.sqrt(ex*ex + ey*ey);
+  if (param > 0 && param < 1) {
+    const ortho = e.dy*aqx - e.dx*aqy; // dot(ab.getOrthonormal(false), aq)
+    if (Math.abs(ortho) < endDist) return { d: ortho, dot: 0, param };
+  }
+  const cross = aqx*e.dy - aqy*e.dx; // sign matches cross(aq, ab)
+  const sgn = cross > 0 ? 1 : cross < 0 ? -1 : 1;
+  const eql = endDist || 1e-12;
+  const dt = Math.abs((e.dx*ex + e.dy*ey) / eql);
+  return { d: sgn * endDist, dot: dt, param };
+}
+// SignedDistance::operator< : |d| first, smaller dot wins ties.
+function msdfSDLess(a, b) {
+  const aa = Math.abs(a.d), bb = Math.abs(b.d);
+  if (aa !== bb) return aa < bb;
+  return a.dot < b.dot;
+}
+// getOrthonormal(false): (-y, x)/len. crossProduct(ep, edgeDir) with normalized dir.
+function msdfPerpDist(pd, epx, epy, dx, dy) {
+  const ts = epx*dx + epy*dy;
+  if (ts > 0) {
+    const perp = epx*dy - epy*dx;
+    if (Math.abs(perp) < Math.abs(pd)) return { ok: true, d: perp };
+  }
+  return { ok: false, d: pd };
+}
+// One channel's PerpendicularDistanceSelectorBase state.
+function msdfNewChan() {
+  return { minD: -1e300, minDot: 0, negPerp: -1e300, posPerp: 1e300, near: null, nearParam: 0 };
+}
+function msdfChanClear(ch) {
+  ch.minD = -1e300; ch.minDot = 0; ch.negPerp = -1e300; ch.posPerp = 1e300;
+  ch.near = null; ch.nearParam = 0;
+}
+function msdfChanReset(ch, delta) {
+  // nonZeroSign(n) = 2*(n > 0)-1: note 0 maps to -1, not 0 (upstream arithmetics.hpp).
+  ch.minD += (ch.minD > 0 ? 1 : -1) * delta;
+  const a = Math.abs(ch.minD);
+  ch.negPerp = -a; ch.posPerp = a; ch.near = null; ch.nearParam = 0;
+}
+// ---------- §5.4 EdgeCache (port of upstream EdgeSegment::EdgeCache) ----------
+// Exact pruning: an edge is skipped only if it cannot beat the current minimum,
+// given the query moved at most delta since the edge was last evaluated. Output
+// is bit-identical to the no-cache path. One cache per edge, shared across the
+// three channel selectors (as in upstream MultiDistanceSelector).
+function msdfNewEdgeCache() {
+  return { px: 0, py: 0, absD: 0, add: 0, bdd: 0, aPerp: 0, bPerp: 0, init: false };
+}
+// Port of PerpendicularDistanceSelectorBase::isEdgeRelevant.
+function msdfIsEdgeRelevant(cache, ch, px, py) {
+  if (!cache.init) return true;
+  const dx = px - cache.px, dy = py - cache.py;
+  const delta = 1.001 * Math.sqrt(dx*dx + dy*dy); // DISTANCE_DELTA_FACTOR
+  if (cache.absD - delta <= Math.abs(ch.minD)) return true;
+  if (Math.abs(cache.add) < delta) return true;
+  if (Math.abs(cache.bdd) < delta) return true;
+  if (cache.add > 0 &&
+      (cache.aPerp < 0 ? cache.aPerp + delta >= ch.negPerp
+                       : cache.aPerp - delta <= ch.posPerp)) return true;
+  if (cache.bdd > 0 &&
+      (cache.bPerp < 0 ? cache.bPerp + delta >= ch.negPerp
+                       : cache.bPerp - delta <= ch.posPerp)) return true;
+  return false;
+}
+// Port of MultiDistanceSelector::addEdge: single distance computation shared
+// across channels, per-channel relevance test, shared cache refresh.
+function msdfMultiAddEdge(chR, chG, chB, cache, e, px, py) {
+  const c = e.color;
+  const relR = (c & 1) && msdfIsEdgeRelevant(cache, chR, px, py);
+  const relG = (c & 2) && msdfIsEdgeRelevant(cache, chG, px, py);
+  const relB = (c & 4) && msdfIsEdgeRelevant(cache, chB, px, py);
+  if (!relR && !relG && !relB) return false;
+  const sd = msdfSegDist(px, py, e);
+  if (c & 1 && msdfSDLess(sd, { d: chR.minD, dot: chR.minDot })) {
+    chR.minD = sd.d; chR.minDot = sd.dot; chR.near = e; chR.nearParam = sd.param;
+  }
+  if (c & 2 && msdfSDLess(sd, { d: chG.minD, dot: chG.minDot })) {
+    chG.minD = sd.d; chG.minDot = sd.dot; chG.near = e; chG.nearParam = sd.param;
+  }
+  if (c & 4 && msdfSDLess(sd, { d: chB.minD, dot: chB.minDot })) {
+    chB.minD = sd.d; chB.minDot = sd.dot; chB.near = e; chB.nearParam = sd.param;
+  }
+  cache.px = px; cache.py = py; cache.absD = Math.abs(sd.d); cache.init = true;
+  const apx = px - e.ax, apy = py - e.ay;
+  const bpx = px - e.bx, bpy = py - e.by;
+  const adx = e.dx, ady = e.dy;
+  let sx = e.prev.dx+adx, sy = e.prev.dy+ady;
+  let sl = Math.sqrt(sx*sx + sy*sy); if (sl > 0) { sx/=sl; sy/=sl; } else { sx=0; sy=0; }
+  const add = apx*sx + apy*sy;
+  let tx = adx+e.next.dx, ty = ady+e.next.dy;
+  let tl = Math.sqrt(tx*tx + ty*ty); if (tl > 0) { tx/=tl; ty/=tl; } else { tx=0; ty=0; }
+  const bdd = -(bpx*tx + bpy*ty);
+  if (add > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, apx, apy, -adx, -ady);
+    if (r.ok) {
+      pd = -r.d;
+      if (c & 1) { if (pd <= 0 && pd > chR.negPerp) chR.negPerp = pd; if (pd >= 0 && pd < chR.posPerp) chR.posPerp = pd; }
+      if (c & 2) { if (pd <= 0 && pd > chG.negPerp) chG.negPerp = pd; if (pd >= 0 && pd < chG.posPerp) chG.posPerp = pd; }
+      if (c & 4) { if (pd <= 0 && pd > chB.negPerp) chB.negPerp = pd; if (pd >= 0 && pd < chB.posPerp) chB.posPerp = pd; }
+    }
+    cache.aPerp = pd;
+  }
+  if (bdd > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, bpx, bpy, adx, ady);
+    if (r.ok) {
+      pd = r.d;
+      if (c & 1) { if (pd <= 0 && pd > chR.negPerp) chR.negPerp = pd; if (pd >= 0 && pd < chR.posPerp) chR.posPerp = pd; }
+      if (c & 2) { if (pd <= 0 && pd > chG.negPerp) chG.negPerp = pd; if (pd >= 0 && pd < chG.posPerp) chG.posPerp = pd; }
+      if (c & 4) { if (pd <= 0 && pd > chB.negPerp) chB.negPerp = pd; if (pd >= 0 && pd < chB.posPerp) chB.posPerp = pd; }
+    }
+    cache.bPerp = pd;
+  }
+  cache.add = add; cache.bdd = bdd;
+  return true;
+}
+// Port of PerpendicularDistanceSelector::addEdge (per channel).
+function msdfChanAddEdge(ch, e, px, py) {
+  const sd = msdfSegDist(px, py, e);
+  if (msdfSDLess(sd, { d: ch.minD, dot: ch.minDot })) {
+    ch.minD = sd.d; ch.minDot = sd.dot; ch.near = e; ch.nearParam = sd.param;
+  }
+  const apx = px - e.ax, apy = py - e.ay;
+  const bpx = px - e.bx, bpy = py - e.by;
+  const adx = e.dx, ady = e.dy; // unit dir (== bDir for linear)
+  const pdx = e.prev.dx, pdy = e.prev.dy;
+  const ndx = e.next.dx, ndy = e.next.dy;
+  // (prevDir + aDir).normalize(true) — normalize(true) returns zero vector if zero
+  let sx = pdx+adx, sy = pdy+ady;
+  let sl = Math.sqrt(sx*sx + sy*sy); if (sl > 0) { sx/=sl; sy/=sl; } else { sx=0; sy=0; }
+  const add = apx*sx + apy*sy;
+  let tx = adx+ndx, ty = ady+ndy;
+  let tl = Math.sqrt(tx*tx + ty*ty); if (tl > 0) { tx/=tl; ty/=tl; } else { tx=0; ty=0; }
+  const bdd = -(bpx*tx + bpy*ty);
+  if (add > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, apx, apy, -adx, -ady);
+    if (r.ok) {
+      pd = -r.d;
+      if (pd <= 0 && pd > ch.negPerp) ch.negPerp = pd;
+      if (pd >= 0 && pd < ch.posPerp) ch.posPerp = pd;
+    }
+  }
+  if (bdd > 0) {
+    let pd = sd.d;
+    const r = msdfPerpDist(pd, bpx, bpy, adx, ady);
+    if (r.ok) {
+      pd = r.d;
+      if (pd <= 0 && pd > ch.negPerp) ch.negPerp = pd;
+      if (pd >= 0 && pd < ch.posPerp) ch.posPerp = pd;
+    }
+  }
+}
+// Port of EdgeSegment::distanceToPerpendicularDistance (base version, used by
+// LinearSegment): only converts when the query is beyond the endpoint along the
+// edge direction (ts test) and the perpendicular distance is no larger.
+function msdfDistToPerp(e, d, param, px, py) {
+  if (param < 0) {
+    const aqx = px-e.ax, aqy = py-e.ay;
+    if (aqx*e.dx + aqy*e.dy < 0) {
+      const pd = aqx*e.dy - aqy*e.dx; // cross(aq, dir)
+      if (Math.abs(pd) <= Math.abs(d)) return pd;
+    }
+  } else if (param > 1) {
+    const bqx = px-e.bx, bqy = py-e.by;
+    if (bqx*e.dx + bqy*e.dy > 0) {
+      const pd = bqx*e.dy - bqy*e.dx; // cross(bq, dir)
+      if (Math.abs(pd) <= Math.abs(d)) return pd;
+    }
+  }
+  return d;
+}
+// Port of PerpendicularDistanceSelectorBase::computeDistance.
+function msdfChanDist(ch, px, py) {
+  let md = ch.minD < 0 ? ch.negPerp : ch.posPerp;
+  if (ch.near) {
+    const pd = msdfDistToPerp(ch.near, ch.minD, ch.nearParam, px, py);
+    if (Math.abs(pd) < Math.abs(md)) md = pd;
+  }
+  return md;
+}
+// Evaluate one output texel: query point in working px, returns {r,g,b} signed px.
+// Channel states are caller-allocated and cleared per texel (§5.8).
+function msdfEvalTexel(edges, px, py, chR, chG, chB) {
+  msdfChanClear(chR); msdfChanClear(chG); msdfChanClear(chB);
+  for (const e of edges) {
+    const c = e.color;
+    if (c & 1) msdfChanAddEdge(chR, e, px, py);
+    if (c & 2) msdfChanAddEdge(chG, e, px, py);
+    if (c & 4) msdfChanAddEdge(chB, e, px, py);
+  }
+  return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py), b: msdfChanDist(chB, px, py) };
+}
+// Cached texel evaluation (§5.4). `last` tracks the previous evaluated query
+// point {px,py,init}; minima are inflated by 1.001× the move distance (upstream
+// reset), then edges that cannot beat them are skipped via isEdgeRelevant.
+// Bit-identical to msdfEvalTexel. Returns {r,g,b,skipped} where skipped counts
+// pruned edges.
+function msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last) {
+  let delta = 0;
+  if (last.init) {
+    const dx = px - last.px, dy = py - last.py;
+    delta = 1.001 * Math.sqrt(dx*dx + dy*dy);
+  }
+  msdfChanReset(chR, delta); msdfChanReset(chG, delta); msdfChanReset(chB, delta);
+  last.px = px; last.py = py; last.init = true;
+  let skipped = 0;
+  for (let i = 0; i < edges.length; i++) {
+    if (!msdfMultiAddEdge(chR, chG, chB, caches[i], edges[i], px, py)) skipped++;
+  }
+  return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py),
+           b: msdfChanDist(chB, px, py), skipped };
+}
+// Build the 3-field MSDF at output resolution. Returns {o1,o2,o3} mapped [0,1].
+// Sign: front-end contours are outer=CW / holes=CCW in y-down, so msdf raw d
+// is negative inside; negate then apply S.sign to match the 1-ch convention.
+// ch1: raw 1-channel SDF at working res (user convention, working px) for the
+// §5.3 band test. Yields every 64 rows; returns null if superseded (§5.7).
+// ch1 is the §5.6 capped-res 1-channel SDF (cw×ch, distances in capped-px);
+// wScale converts full working px to capped-px.
+async function buildThreeField(pmask, pw, ph, f, spreadW, ow, oh, seed, ch1, cw, ch, wScale, token) {
+  const fe = buildFrontEnd(pmask, pw, ph, f);
+  const edges = msdfBuildShape(fe, seed);
+  edges._pw = pw; edges._ph = ph;
+  const caches = edges.map(() => msdfNewEdgeCache()); // §5.4 EdgeCache
+  const o1 = new Float32Array(ow*oh), o2 = new Float32Array(ow*oh), o3 = new Float32Array(ow*oh);
+  const sgn = -S.sign; // raw is neg-inside; S.sign flips to user convention
+  const band = spreadW + f;
+  const bandC = band / wScale; // band threshold in capped-px (§5.6)
+  const invW = 1 / wScale; // full working px -> capped-px
+  const chR = msdfNewChan(), chG = msdfNewChan(), chB = msdfNewChan();
+  const last = { px: 0, py: 0, init: false };
+  let skipped = 0, pruned = 0, evaled = 0;
+  for (let y = 0; y < oh; y++) {
+    // Serpentine row order (§5.4): the query moves one texel per step, so the
+    // EdgeCache prunes maximally. Output index i is still y*ow+x.
+    const xs = (y & 1) ? ow-1 : 0, xe = (y & 1) ? -1 : ow, xd = (y & 1) ? -1 : 1;
+    for (let x = xs; x !== xe; x += xd) {
+      const px = (x+0.5)*pw/ow, py = (y+0.5)*ph/oh;
+      const i = y*ow+x;
+      // §5.3 band test on the capped-res ch1: texels whose 1-channel distance
+      // exceeds spread_w + f decode to 0/1 regardless of channel content.
+      const pxi = Math.min(cw-1, Math.max(0, Math.round(px*invW-0.5)));
+      const pyi = Math.min(ch-1, Math.max(0, Math.round(py*invW-0.5)));
+      const sd = ch1[pyi*cw+pxi];
+      if (sd >= bandC) { o1[i]=o2[i]=o3[i]=1; skipped++; continue; }
+      if (sd <= -bandC) { o1[i]=o2[i]=o3[i]=0; skipped++; continue; }
+      const v = msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last);
+      pruned += v.skipped; evaled++;
+      o1[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.r/(2*spreadW)));
+      o2[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.g/(2*spreadW)));
+      o3[i] = Math.max(0, Math.min(1, 0.5 + sgn*v.b/(2*spreadW)));
+    }
+    if ((y & 63) === 63) {
+      await new Promise(r=>setTimeout(r,0));
+      if (token !== S.genToken) return null;
+    }
+  }
+  // Error correction (§4.4): pxRange in output texels = 2*S.spread.
+  const fixed = msdfErrorCorrect(o1, o2, o3, ow, oh, edges, 2*S.spread);
+  console.log(`[3-field] EC fixed ${fixed}, band-skipped ${skipped}/${ow*oh}, edge-pruned ${pruned}/${evaled*edges.length} (${(100*pruned/Math.max(1,evaled*edges.length)).toFixed(1)}%)`);
+  return { o1, o2, o3, numEdges: edges.length };
+}
+
+// ---------- three-field MSDF error correction (§4.4) ----------
+function msdfMedian3(a, b, c) { return Math.max(Math.min(a,b), Math.min(Math.max(a,b), c)); }
+function msdfMix(a, b, t) { return a + (b-a)*t; }
+
+function msdfErrorCorrect(o1, o2, o3, ow, oh, edges, pxRangeOut) {
+  // Port of upstream MSDFErrorCorrection (msdfgen 1.13), EDGE_PRIORITY mode,
+  // shape-free: protectCorners + protectEdges + findErrors with the base
+  // artifact classifier (no shape-distance re-check). Upstream constants:
+  // ARTIFACT_T_EPSILON=.01, PROTECTION_RADIUS_TOLERANCE=1.001,
+  // defaultMinDeviationRatio=1.11111111111111111.
+  const n = ow*oh;
+  const stencil = new Uint8Array(n); // bit 1 = ERROR, bit 2 = PROTECTED (upstream Flags)
+  const ERROR = 1, PROTECTED = 2;
+  const ARTIFACT_T_EPSILON = 0.01;
+  const PROTECTION_RADIUS_TOLERANCE = 1.001;
+  const minDeviationRatio = 1.11111111111111111;
+  // Spans: expected median delta per texel = minDeviationRatio * (SDF units
+  // per output texel). pxRangeOut is in output texels, so 1 texel step maps
+  // to 1/pxRangeOut; diagonal steps scale by sqrt(2).
+  const hSpan = minDeviationRatio / pxRangeOut;
+  const vSpan = minDeviationRatio / pxRangeOut;
+  const dSpan = minDeviationRatio * Math.SQRT2 / pxRangeOut;
+
+  // BaseArtifactClassifier: span + protectedFlag, rangeTest + evaluate.
+  function baseClassifier(span, protectedFlag) {
+    return {
+      rangeTest(at, bt, xt, am, bm, xm) {
+        if ((am > 0.5 && bm > 0.5 && xm <= 0.5) || (am < 0.5 && bm < 0.5 && xm >= 0.5) ||
+            (!protectedFlag && msdfMedian3(am, bm, xm) !== xm)) {
+          const axSpan = (xt-at)*span, bxSpan = (bt-xt)*span;
+          if (!(xm >= am-axSpan && xm <= am+axSpan && xm >= bm-bxSpan && xm <= bm+bxSpan))
+            return 3; // CLASSIFIER_FLAG_CANDIDATE|CLASSIFIER_FLAG_ARTIFACT
+          return 1; // CLASSIFIER_FLAG_CANDIDATE
+        }
+        return 0;
+      },
+      evaluate(t, m, flags) { return (flags & 2) !== 0; }
+    };
+  }
+  // interpolatedMedian, linear and quadratic (bilinear) forms.
+  function interpMedian(a, b, t) {
+    return msdfMedian3(msdfMix(a[0],b[0],t), msdfMix(a[1],b[1],t), msdfMix(a[2],b[2],t));
+  }
+  function interpMedianQ(a, l, q, t) {
+    return msdfMedian3(t*(t*q[0]+l[0])+a[0], t*(t*q[1]+l[1])+a[1], t*(t*q[2]+l[2])+a[2]);
+  }
+  // Port of upstream solveQuadratic. Returns solution array ([] = none).
+  function solveQuadratic(a, b, c) {
+    if (a === 0 || Math.abs(b) > 1e12*Math.abs(a)) {
+      if (b === 0) return []; // c==0 (-1, "0==0") also yields no usable t
+      return [-c/b];
+    }
+    const dscr = b*b - 4*a*c;
+    if (dscr > 0) {
+      const s = Math.sqrt(dscr);
+      return [(-b+s)/(2*a), (-b-s)/(2*a)];
+    } else if (dscr === 0) {
+      return [-b/(2*a)];
+    }
+    return [];
+  }
+  function hasLinearArtifactInner(cls, am, bm, a, b, dA, dB) {
+    const t = dA/(dA-dB);
+    if (t > ARTIFACT_T_EPSILON && t < 1-ARTIFACT_T_EPSILON) {
+      const xm = interpMedian(a, b, t);
+      return cls.evaluate(t, xm, cls.rangeTest(0, 1, t, am, bm, xm));
+    }
+    return false;
+  }
+  function hasLinearArtifact(cls, am, a, b) {
+    const bm = msdfMedian3(b[0], b[1], b[2]);
+    return Math.abs(am-0.5) >= Math.abs(bm-0.5) && (
+      hasLinearArtifactInner(cls, am, bm, a, b, a[1]-a[0], b[1]-b[0]) ||
+      hasLinearArtifactInner(cls, am, bm, a, b, a[2]-a[1], b[2]-b[1]) ||
+      hasLinearArtifactInner(cls, am, bm, a, b, a[0]-a[2], b[0]-b[2])
+    );
+  }
+  function hasDiagonalArtifactInner(cls, am, dm, a, l, q, dA, dBC, dD, tEx0, tEx1) {
+    const ts = solveQuadratic(dD-dBC+dA, dBC-dA-dA, dA);
+    for (const t of ts) {
+      if (t > ARTIFACT_T_EPSILON && t < 1-ARTIFACT_T_EPSILON) {
+        const xm = interpMedianQ(a, l, q, t);
+        let rangeFlags = cls.rangeTest(0, 1, t, am, dm, xm);
+        if (tEx0 > 0 && tEx0 < 1) {
+          let tEnd0 = 0, tEnd1 = 1, em0 = am, em1 = dm;
+          const emx = interpMedianQ(a, l, q, tEx0);
+          if (tEx0 > t) { tEnd1 = tEx0; em1 = emx; } else { tEnd0 = tEx0; em0 = emx; }
+          rangeFlags |= cls.rangeTest(tEnd0, tEnd1, t, em0, em1, xm);
+        }
+        if (tEx1 > 0 && tEx1 < 1) {
+          let tEnd0 = 0, tEnd1 = 1, em0 = am, em1 = dm;
+          const emx = interpMedianQ(a, l, q, tEx1);
+          if (tEx1 > t) { tEnd1 = tEx1; em1 = emx; } else { tEnd0 = tEx1; em0 = emx; }
+          rangeFlags |= cls.rangeTest(tEnd0, tEnd1, t, em0, em1, xm);
+        }
+        if (cls.evaluate(t, xm, rangeFlags)) return true;
+      }
+    }
+    return false;
+  }
+  function hasDiagonalArtifact(cls, am, a, b, c, d) {
+    const dm = msdfMedian3(d[0], d[1], d[2]);
+    if (Math.abs(am-0.5) >= Math.abs(dm-0.5)) {
+      const abc = [a[0]-b[0]-c[0], a[1]-b[1]-c[1], a[2]-b[2]-c[2]];
+      const l = [-a[0]-abc[0], -a[1]-abc[1], -a[2]-abc[2]];
+      const q = [d[0]+abc[0], d[1]+abc[1], d[2]+abc[2]];
+      const tEx = [-0.5*l[0]/q[0], -0.5*l[1]/q[1], -0.5*l[2]/q[2]];
+      return (
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[1]-a[0], b[1]-b[0]+c[1]-c[0], d[1]-d[0], tEx[0], tEx[1]) ||
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[2]-a[1], b[2]-b[1]+c[2]-c[1], d[2]-d[1], tEx[1], tEx[2]) ||
+        hasDiagonalArtifactInner(cls, am, dm, a, l, q, a[0]-a[2], b[0]-b[2]+c[0]-c[2], d[0]-d[2], tEx[2], tEx[0])
+      );
+    }
+    return false;
+  }
+  // edgeBetweenTexelsChannel / edgeBetweenTexels (RED=1, GREEN=2, BLUE=4).
+  function edgeBetweenTexelsChannel(a, b, ch) {
+    const t = (a[ch]-0.5)/(a[ch]-b[ch]);
+    if (t > 0 && t < 1) {
+      const c0 = msdfMix(a[0],b[0],t), c1 = msdfMix(a[1],b[1],t), c2 = msdfMix(a[2],b[2],t);
+      const chv = ch === 0 ? c0 : ch === 1 ? c1 : c2;
+      return msdfMedian3(c0, c1, c2) === chv;
+    }
+    return false;
+  }
+  function edgeBetweenTexels(a, b) {
+    return (edgeBetweenTexelsChannel(a, b, 0) ? 1 : 0) |
+           (edgeBetweenTexelsChannel(a, b, 1) ? 2 : 0) |
+           (edgeBetweenTexelsChannel(a, b, 2) ? 4 : 0);
+  }
+  function protectExtremeChannels(idx, msd, m, mask) {
+    if (((mask&1) && msd[0] !== m) || ((mask&2) && msd[1] !== m) || ((mask&4) && msd[2] !== m))
+      stencil[idx] |= PROTECTED;
+  }
+  const get = (x, y) => { const i = y*ow+x; return [o1[i], o2[i], o3[i]]; };
+
+  // 1. protectCorners: upstream condition !(commonColor&(commonColor-1)).
+  const pw = edges._pw || 1, ph = edges._ph || 1;
+  const sx = ow / pw, sy = oh / ph;
+  for (const e of edges) {
+    const commonColor = e.prev.color & e.color;
+    if (!(commonColor & (commonColor-1))) {
+      const cx = e.ax * sx, cy = e.ay * sy;
+      const l = Math.floor(cx - 0.5), b = Math.floor(cy - 0.5);
+      const r = l+1, t = b+1;
+      if (l < ow && b < oh && r >= 0 && t >= 0) {
+        if (l >= 0 && b >= 0) stencil[b*ow+l] |= PROTECTED;
+        if (r < ow && b >= 0) stencil[b*ow+r] |= PROTECTED;
+        if (l >= 0 && t < oh) stencil[t*ow+l] |= PROTECTED;
+        if (r < ow && t < oh) stencil[t*ow+r] |= PROTECTED;
+      }
+    }
+  }
+  // 2. protectEdges: horizontal, vertical, and both diagonal texel pairs.
+  const radiusH = PROTECTION_RADIUS_TOLERANCE / pxRangeOut;
+  const radiusV = PROTECTION_RADIUS_TOLERANCE / pxRangeOut;
+  const radiusD = PROTECTION_RADIUS_TOLERANCE * Math.SQRT2 / pxRangeOut;
+  for (let y = 0; y < oh; y++) {
+    for (let x = 0; x < ow-1; x++) {
+      const left = get(x, y), right = get(x+1, y);
+      const lm = msdfMedian3(left[0], left[1], left[2]);
+      const rm = msdfMedian3(right[0], right[1], right[2]);
+      if (Math.abs(lm-0.5) + Math.abs(rm-0.5) < radiusH) {
+        const mask = edgeBetweenTexels(left, right);
+        protectExtremeChannels(y*ow+x, left, lm, mask);
+        protectExtremeChannels(y*ow+x+1, right, rm, mask);
+      }
+    }
+  }
+  for (let y = 0; y < oh-1; y++) {
+    for (let x = 0; x < ow; x++) {
+      const bottom = get(x, y), top = get(x, y+1);
+      const bm = msdfMedian3(bottom[0], bottom[1], bottom[2]);
+      const tm = msdfMedian3(top[0], top[1], top[2]);
+      if (Math.abs(bm-0.5) + Math.abs(tm-0.5) < radiusV) {
+        const mask = edgeBetweenTexels(bottom, top);
+        protectExtremeChannels(y*ow+x, bottom, bm, mask);
+        protectExtremeChannels((y+1)*ow+x, top, tm, mask);
+      }
+    }
+  }
+  for (let y = 0; y < oh-1; y++) {
+    for (let x = 0; x < ow-1; x++) {
+      const lb = get(x, y), rb = get(x+1, y), lt = get(x, y+1), rt = get(x+1, y+1);
+      const mlb = msdfMedian3(lb[0], lb[1], lb[2]);
+      const mrb = msdfMedian3(rb[0], rb[1], rb[2]);
+      const mlt = msdfMedian3(lt[0], lt[1], lt[2]);
+      const mrt = msdfMedian3(rt[0], rt[1], rt[2]);
+      if (Math.abs(mlb-0.5) + Math.abs(mrt-0.5) < radiusD) {
+        const mask = edgeBetweenTexels(lb, rt);
+        protectExtremeChannels(y*ow+x, lb, mlb, mask);
+        protectExtremeChannels((y+1)*ow+x+1, rt, mrt, mask);
+      }
+      if (Math.abs(mrb-0.5) + Math.abs(mlt-0.5) < radiusD) {
+        const mask = edgeBetweenTexels(rb, lt);
+        protectExtremeChannels(y*ow+x+1, rb, mrb, mask);
+        protectExtremeChannels((y+1)*ow+x, lt, mlt, mask);
+      }
+    }
+  }
+  // 3. findErrors: linear artifacts on 4 axial neighbors, diagonal artifacts
+  // on 4 diagonal neighbors, with the base classifier.
+  for (let y = 0; y < oh; y++) {
+    for (let x = 0; x < ow; x++) {
+      const idx = y*ow+x;
+      const c = get(x, y);
+      const cm = msdfMedian3(c[0], c[1], c[2]);
+      const protectedFlag = (stencil[idx] & PROTECTED) !== 0;
+      const hCls = baseClassifier(hSpan, protectedFlag);
+      const vCls = baseClassifier(vSpan, protectedFlag);
+      const dCls = baseClassifier(dSpan, protectedFlag);
+      let l = null, b = null, r = null, t = null;
+      const err = (
+        (x > 0 && ((l = get(x-1, y)), hasLinearArtifact(hCls, cm, c, l))) ||
+        (y > 0 && ((b = get(x, y-1)), hasLinearArtifact(vCls, cm, c, b))) ||
+        (x < ow-1 && ((r = get(x+1, y)), hasLinearArtifact(hCls, cm, c, r))) ||
+        (y < oh-1 && ((t = get(x, y+1)), hasLinearArtifact(vCls, cm, c, t))) ||
+        (x > 0 && y > 0 && hasDiagonalArtifact(dCls, cm, c, l, b, get(x-1, y-1))) ||
+        (x < ow-1 && y > 0 && hasDiagonalArtifact(dCls, cm, c, r, b, get(x+1, y-1))) ||
+        (x > 0 && y < oh-1 && hasDiagonalArtifact(dCls, cm, c, l, t, get(x-1, y+1))) ||
+        (x < ow-1 && y < oh-1 && hasDiagonalArtifact(dCls, cm, c, r, t, get(x+1, y+1)))
+      );
+      if (err) stencil[idx] |= ERROR;
+    }
+  }
+  // 4. apply: flagged texels get all three channels set to median.
+  let fixed = 0;
+  for (let i = 0; i < n; i++) {
+    if (stencil[i] & ERROR) {
+      const m = msdfMedian3(o1[i], o2[i], o3[i]);
+      o1[i] = o2[i] = o3[i] = m;
+      fixed++;
+    }
+  }
+  return fixed;
+}
 
 // ---------- pipeline ----------
 async function generate() {
   if (!S.img) return;
+  S.genToken = (S.genToken|0)+1; // supersede any in-flight generation (§5.7)
+  const myToken = S.genToken;
+  const jobId = 'job-' + myToken + '-' + Date.now();
+  S.activeJobId = jobId;
   status("Generating…");
   await new Promise(r=>setTimeout(r,20));
-  const t0 = performance.now();
-  // 1. rasterize input at working res
+  // 1. rasterize input (DOM — stays on main thread)
   const src = S.img;
-  const scale = 1; // work at input res; downsample at export
   const ww = src.width, wh = src.height;
   const cv = document.createElement("canvas"); cv.width=ww; cv.height=wh;
   const cx = cv.getContext("2d",{willReadFrequently:true});
-  cx.drawImage(src,0,0);
-  const id = cx.getImageData(0,0,ww,wh), dd = id.data;
-  // 2. mask from alpha (or luminance if no alpha)
-  let hasAlpha=false;
-  for(let i=3;i<dd.length;i+=4) if(dd[i]<250){hasAlpha=true;break;}
-  const mask = new Uint8Array(ww*wh);
-  for(let p=0;p<ww*wh;p++){
-    const v = hasAlpha ? dd[p*4+3] : (0.2126*dd[p*4]+0.7152*dd[p*4+1]+0.0722*dd[p*4+2]);
-    mask[p] = v>=S.thr?1:0;
+  cx.drawImage(src,0,0,ww,wh);
+  const id = cx.getImageData(0,0,ww,wh);
+  const rgba = new Uint8Array(id.data.buffer.slice(0)); // copy; transfer the copy
+  // 2. ensure worker (inline source, BCn/dxt pattern §5.7)
+  if (!S.worker) {
+    const srcText = document.getElementById('sdfWorkerSource').textContent;
+    const url = URL.createObjectURL(new Blob([srcText], {type:'text/javascript'}));
+    const w = new Worker(url);
+    w.onmessage = (e) => {
+      const msg = e.data;
+      if (msg.jobId !== S.activeJobId) return; // stale job — ignore
+      if (msg.type === 'progress') {
+        status(`Generating… ${Math.round(msg.done/msg.total*100)}%`);
+      } else if (msg.type === 'result') {
+        S.sdf = {ch1: msg.o1, ch2: msg.o2, ch3: msg.o3};
+        S.outW = msg.ow; S.outH = msg.oh;
+        if (msg.numEdges) console.log(`[3-field] ${msg.numEdges} edges`);
+        if (msg.numCorners) console.log(`[2-field] ${msg.numCorners} corners`);
+        drawPreview();
+        $("dl").disabled = false;
+        status(`Done in ${msg.elapsed}s — ${msg.ow}×${msg.oh}, ${S.chan}-channel.`);
+        S.activeJobId = null;
+      } else if (msg.type === 'error') {
+        status("Error: " + msg.message);
+        S.activeJobId = null;
+      }
+    };
+    w.onerror = (e) => {
+      status("Worker error: " + (e.message || "unknown"));
+      S.activeJobId = null;
+    };
+    S.worker = w;
+    // Revoke the blob URL on page unload (keep worker alive)
+    window.addEventListener('beforeunload', () => URL.revokeObjectURL(url), {once:true});
   }
-  // 3. pad (padding is in output px; convert to working px)
-  const outW = S.outSize, outH = Math.round(outW * wh / ww);
-  const padWorking = Math.round(S.pad * (ww / outW));
-  const pw=ww+padWorking*2, ph=wh+padWorking*2;
-  const pmask=new Uint8Array(pw*ph);
-  for(let y=0;y<wh;y++)for(let x=0;x<ww;x++)pmask[(y+padWorking)*pw+(x+padWorking)]=mask[y*ww+x];
-  // 4. SDF
-  let ch1, ch2=null, ch3=null;
-  if(S.chan===1){ ch1=computeSDF(pmask,pw,ph); }
-  else { [ch1,ch2,ch3]=computeMSDF(pmask,pw,ph); }
-  // 5. map to [0,1] and downsample to output size
-  // Spread is in OUTPUT pixels; convert to working (input) pixels
-  const spreadWorking = S.spread * (ww / outW);
-  const map=v=>Math.max(0,Math.min(1,0.5+v/(2*spreadWorking)));
-  const ow=S.outSize, oh=Math.max(1,Math.round(S.outSize*ph/pw));
-  const o1=new Float32Array(ow*oh); let o2=S.chan===3?new Float32Array(ow*oh):null; let o3=S.chan===3?new Float32Array(ow*oh):null;
-  for(let y=0;y<oh;y++)for(let x=0;x<ow;x++){
-    // box downsample from padded working buffer
-    const sx0=Math.floor(x*pw/ow), sx1=Math.min(pw,Math.floor((x+1)*pw/ow)+1);
-    const sy0=Math.floor(y*ph/oh), sy1=Math.min(ph,Math.floor((y+1)*ph/oh)+1);
-    let a=0,c=0,b=0,e=0;
-    for(let sy=sy0;sy<sy1;sy++)for(let sx=sx0;sx<sx1;sx++){a+=map(ch1[sy*pw+sx]);if(o2)b+=map(ch2[sy*pw+sx]);if(o3)e+=map(ch3[sy*pw+sx]);c++;}
-    o1[y*ow+x]=a/c; if(o2)o2[y*ow+x]=b/c; if(o3)o3[y*ow+x]=e/c;
-  }
-  S.sdf={ch1:o1,ch2:o2,ch3:o3}; S.outW=ow; S.outH=oh;
-  // 6. previews
-  drawPreview();
-  $("dl").disabled=false;
-  status(`Done in ${((performance.now()-t0)/1000).toFixed(1)}s — ${ow}×${oh}, ${S.chan}-channel.`);
+  // 3. cancel any in-flight job, then post the new one (transfer RGBA)
+  S.worker.postMessage({type:'cancel'});
+  S.worker.postMessage({
+    type: 'generate', jobId,
+    chan: S.chan, sign: S.sign, spread: S.spread, thr: S.thr, pad: S.pad,
+    outSize: S.outSize, ww, wh, rgba: rgba.buffer,
+  }, [rgba.buffer]);
 }
 
 function drawPreview(){
@@ -687,14 +3721,17 @@ function drawPreview(){
   const rx=rt.getContext("2d"); rx.imageSmoothingEnabled=true; rx.imageSmoothingQuality="high";
   rx.drawImage(tmp,sx0,sy0,sw,sh,0,0,dw,dh);
   const ri=rx.getImageData(0,0,dw,dh), rd=ri.data;
-  // Reconstruct scalar field AFTER sampling: median(R,G,B) for 3ch, min(R,G) for 2ch
-  // This is the actual MSDF shader step — must happen post-interpolation.
+  // Reconstruct scalar field AFTER sampling: median(R,G,B) for 3ch;
+  // 2ch convex: min(R,G) when positive-inside (AND = intersection of the two
+  // half-planes), max(R,G) when positive-outside (sign flips the Boolean).
+  // (2ch B carries the 1-channel field; it is not part of the decode.)
+  // This is the actual shader step — must happen post-interpolation.
   const sdf=new Float32Array(dw*dh);
   for(let i=0;i<dw*dh;i++){
     const r=rd[i*4]/255, g=rd[i*4+1]/255, b=rd[i*4+2]/255;
     let v;
-    if(ch3){ v=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b)); } // median
-    else if(ch2){ v=Math.min(r,g); }
+    if(S.chan===3){ v=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b)); } // median
+    else if(S.chan===2){ v=S.sign>0?Math.min(r,g):Math.max(r,g); }
     else { v=r; }
     sdf[i]=v;
   }
