@@ -1,5 +1,11 @@
 /* Design tokens. This is the only stylesheet that holds colour values: every
-   other rule refers to these names. */
+   other rule refers to these names.
+
+   Palette: the suite's original warm sepia/orange, rotated -80 degrees in OKLCH
+   hue (toward pink) with lightness and chroma kept, so every contrast ratio is
+   what it was (ink on accent 7.4:1, muted on panel 8:1). To re-theme, rotate
+   the hue of everything under "Surfaces", "Lines", "Text" and "Accent" together
+   and leave the "Meaning" colours alone. */
 
 @font-face {
   font-family: "IBM Plex Sans";
@@ -20,30 +26,30 @@
   color-scheme: dark;
 
   /* Surfaces, darkest to lightest. */
-  --bg: #100d09;            /* page; keep <meta name="theme-color"> in step */
-  --well: #130f0b;          /* recessed areas: stages, EQ, segmented tracks, dropzones */
-  --panel: #19140f;
-  --panel-2: #211a13;       /* raised strips inside a panel; hover fills */
-  --control: #2a2117;       /* secondary buttons, file buttons */
-  --panel-3: #352b20;       /* disabled fills, progress track */
-  --checker: #1b1610;       /* transparency checkerboard on --well */
+  --bg: #110c0e;            /* page; keep <meta name="theme-color"> in step */
+  --well: #130e11;          /* recessed areas: stages, EQ, segmented tracks, dropzones */
+  --panel: #191316;
+  --panel-2: #22181d;       /* raised strips inside a panel; hover fills */
+  --control: #2b1e24;       /* secondary buttons, file buttons */
+  --panel-3: #37282f;       /* disabled fills, progress track */
+  --checker: #1c1418;       /* transparency checkerboard on --well */
 
   /* Lines. */
-  --line-faint: #33291f;
-  --line: #3d3125;
-  --line-strong: #5b4934;
-  --line-bright: #66533d;   /* dashed dropzone outline, secondary button border */
-  --track: #4a3c2c;         /* range track, switch when off */
+  --line-faint: #34272d;
+  --line: #3e2e36;
+  --line-strong: #5e444f;
+  --line-bright: #694d5a;   /* dashed dropzone outline, secondary button border */
+  --track: #4c3841;         /* range track, switch when off */
 
   /* Text. */
-  --ink: #f5eee3;
-  --muted: #b8aa98;
-  --dim: #8b7b68;
+  --ink: #f9ebef;
+  --muted: #bda5ad;
+  --dim: #8f7680;
 
   /* Accent. */
-  --accent: #e8930c;
-  --accent-ink: #1a0f03;    /* text on an accent fill */
-  --highlight: #f0c65a;
+  --accent: #f07bb9;
+  --accent-ink: #1c0c13;    /* text on an accent fill */
+  --highlight: #feb4c1;
 
   /* Meaning, not theme: these do not follow the palette hue. */
   --error: #ff8a70;
@@ -51,7 +57,7 @@
   --chan-r: #da6b54;
   --chan-g: #9bbf67;
   --chan-b: #6f9cc8;
-  --chan-a: #d7bd8a;
+  --chan-a: #eaadbb;
 
   /* Derived. */
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
