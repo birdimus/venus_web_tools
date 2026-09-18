@@ -6,7 +6,7 @@ export const FORMATS = {
   3: { name: 'BC3', channels: 'RGBA', blockBytes: 16, dxgi: 77, dxgiSrgb: 78, note: 'RGB plus interpolated alpha, 16 bytes per 4×4 block.' },
   4: { name: 'BC4', channels: 'R', blockBytes: 8, dxgi: 80, note: 'Single linear channel. Ideal for masks and height data.' },
   5: { name: 'BC5', channels: 'RG', blockBytes: 16, dxgi: 83, note: 'Two linear channels. Ideal for tangent-space normal X/Y.' },
-  7: { name: 'BC7', channels: 'RGBA', blockBytes: 16, dxgi: 98, dxgiSrgb: 99, note: 'High-quality RGBA. Balanced is the recommended desktop default.' },
+  7: { name: 'BC7', channels: 'RGBA', blockBytes: 16, dxgi: 98, dxgiSrgb: 99, note: 'Highest-quality RGBA, 16 bytes per 4×4 block. Flat areas are stored losslessly.' },
 };
 
 // [w,h] of each level the size estimate counts. (buildMipLevels in mips.js

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Static site for **icosahedra.com** (see `CNAME`): browser-only image tools for game developers. There is no build step, bundler or package.json: plain HTML, CSS and ES modules, deployed by uploading the directory as-is (GitHub Pages; `.nojekyll` keeps it literal).
+Static site for **icosahedra.com** (see `CNAME`): browser-only image tools for game developers. There is no build step, bundler or package.json: plain HTML, CSS and ES modules, deployed by uploading the directory as-is (GitHub Pages; `.nojekyll` keeps it literal). The one compiled artefact is the BCn codec (`dxt/bcn*.wasm`): its source lives in the venus_engine repo, and the binaries are checked in here and rebuilt only on purpose (see `dxt/` below). Everything in this repo is served, so nothing that is not part of the site belongs in it.
 
 | Route | Files | Purpose |
 |---|---|---|
@@ -79,15 +79,18 @@ Components: `.suitebar` / `.suite-nav`; `.shell > .workbench` (rail + panes; a p
 
 ## `dxt/`
 
-- `bcn.wasm` is the BCn codec (Emscripten build; imports `__assert_fail`, `emscripten_resize_heap`; exports `bcn_init`, `bcn_encoded_size`, `bcn_encode`, `bcn_decode`, `bcn_block_bytes`, `malloc`, `free`). **Its source is not in this repo and never was.** Replacing it means rebuilding externally; the tests pin its bytes and its output.
-- `bcn-worker.js` (module worker) fetches it eagerly and runs `lib/bcn-codec.js` `encodeLevels`. One message protocol: in `{jobId, fmt, quality, levels:[{w,h,buffer}], decodeBase}`, out `progress` / `result` / `error` with the same `jobId`. `app.js` keeps pending jobs in a `Map`.
+- `bcn.wasm` is **venus-bcn**, the clean-room BC1/3/4/5/7 codec from the venus_engine repo (`~/Documents/venus_engine/core/bcn`, zero dependencies), compiled for `wasm32-unknown-unknown`: no imports; exports `memory`, `bcn_alloc`, `bcn_free`, `bcn_block_bytes`, `bcn_encoded_size`, `bcn_encode`, `bcn_decode`. The thin C-ABI crate around it is also in venus (`core/bcn_wasm`); `~/Documents/venus_engine/core/bcn_wasm/build.sh` rebuilds both wasm files straight into `dxt/` and writes `tests/bcn-provenance.txt` (hashes, venus commit, rustc). **No codec source lives in this repo, and codec work happens in venus-bcn**; its output is byte-identical between the wasm and native aarch64 builds. The tests pin both files' bytes and their output.
+- `bcn-simd.wasm` is the same code built with `+simd128` (3× faster BC4/BC5 High, same bytes; a golden check holds them equal). `bcn-worker.js` picks it when `wasmSimdSupported()` validates a SIMD probe module, because the browser floor includes Safari 16.2–16.3, which predate WebAssembly SIMD.
+- Quality is `0` Fast / `1` High for every format (venus's exhaustive Reference tier is not exposed: minutes per texture). BC1 always goes through venus's *opaque* entry, which never spends the 3-colour transparent index: a DDS from this page is read by engines that sample BC1 alpha. Single-colour BC7 blocks are lossless.
+- The codec this replaced (stb_dxt + bc7enc + bcdec under Emscripten) is kept for comparison in `~/Documents/venus_engine/reference_code/bcn-wasm-source/` (git-ignored there). Measured on the four vault textures venus-bcn's own figures use (barrel, ivy, bush, fir), venus High is +2.9 to +8.8 dB on BC1/BC3 colour, +1.4 to +12.9 dB on BC3 alpha, +2.7 to +6.5 dB on BC4/BC5, and 0 to +3.6 dB RGB with +4.8 to +7.0 dB alpha on BC7. Fast is ahead of the old codec as well, except BC7 on two-axis opaque content such as normal maps (−2.7 dB: use High, or BC5) and fir's BC7 RGB (−0.7 dB, for +4.2 dB alpha). The two decoders differ by at most 1 LSB on BC1–5 (rounding convention) and are bit-identical on BC7.
+- `bcn-worker.js` (module worker) fetches the codec eagerly and runs `lib/bcn-codec.js` `encodeLevels`. One message protocol: in `{jobId, fmt, quality, levels:[{w,h,buffer}], decodeBase}`, out `progress` / `result` / `error` with the same `jobId`. `app.js` keeps pending jobs in a `Map`. `progress` counts 4×4 blocks over the whole mip chain: `encodeBCn` hands the codec `STRIP_ROWS` (64) rows per call so a slow tier reports inside a level; blocks are independent, so strips and a single call give the same bytes (golden-checked).
 
 **Data flow:** up to four source slots A–D (`state.sources`, each an `ImageData` plus a colour space guessed from the filename) → `resizedSource` (canvas resize, memoized in `resizeCache`) → `lib/pack.js` `packChannels` evaluates each output channel's mapping (`source`, `channel` R/G/B/A/LUMA/ONE/ZERO, `invert`, black/white/gamma) → `lib/views.js` `renderView` for the preview tabs → export.
 
 - `markDirty` debounces `packNow` by 20 ms and discards any compression result (which also disables the BCn/Diff tabs). Packing and mip generation are main-thread; only BCn encode/decode runs in the worker.
 - `PRESETS` in `lib/pack.js` is the single table for badge, slot roles, mappings and the format/sRGB a preset forces; touching any mapping control reverts the select to `custom`.
-- `lib/mips.js` box-filters 2×2, in linear light when sRGB is on. The worker pads each level to a 4×4 block multiple and crops the decoded base level back.
-- `lib/dds.js` writes a 148-byte DDS header with the DX10 extension. DXGI ids live in `FORMATS`; sRGB variants exist only for BC1, BC3 and BC7. BC7 is the only format with a quality setting. `tests/check_dds.py` validates a file's header.
+- `lib/mips.js` box-filters 2×2, in linear light when sRGB is on. Levels go to the codec at their real size: it clamps reads at the right and bottom edges (the same result as padding by edge replication) and decodes only the w×h region.
+- `lib/dds.js` writes a 148-byte DDS header with the DX10 extension. DXGI ids live in `FORMATS`; sRGB variants exist only for BC1, BC3 and BC7. `tests/check_dds.py` validates a file's header; venus_engine's own `parse_dds` accepts every format × colour space × mip chain this writes.
 - The source and channel cards are static markup (4 + 4); `app.js` fills values in and toggles `.has-file` through delegated listeners. Do not reintroduce `innerHTML` templating.
 
 ## `sdf/`

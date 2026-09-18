@@ -10,7 +10,7 @@ import * as codec from '../../dxt/lib/bcn-codec.js';
 
 export const api = {
   ...util, ...formats, ...pack, ...mips, ...dds, ...views, ...codec,
-  wasmBytes: () => readFile('dxt/bcn.wasm', 'binary'),
+  wasmBytes: (simd = false) => readFile(simd ? 'dxt/bcn-simd.wasm' : 'dxt/bcn.wasm', 'binary'),
   psnrLabel: (original, decoded, w, h, fmt) => views.formatPSNR(views.computePSNR(original, decoded, w, h, fmt)),
   formatTable() {
     const t = {};

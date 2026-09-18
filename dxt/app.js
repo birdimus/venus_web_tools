@@ -180,7 +180,6 @@ function updateUI() {
 
 function updateFormatUI() {
   const fmt = currentFormat(), info = FORMATS[fmt];
-  el.qualitySelect.disabled = fmt !== 7; // BC7 is the only format with a quality setting
   const supportsSrgb = !!info.dxgiSrgb; el.srgbCheck.disabled = !supportsSrgb; if (!supportsSrgb) el.srgbCheck.checked = false;
   el.formatNote.textContent = info.note + (supportsSrgb ? ' Use the sRGB tag only for color textures.' : ' Stored as linear UNORM.');
   const wasCompressedView = COMPRESSED_VIEWS.includes(state.view);

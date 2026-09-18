@@ -1,9 +1,10 @@
 // BCn encoder worker. The codec starts loading as soon as the worker does, so
 // the fetch overlaps with the user picking images.
-import { createBCn, encodeLevels } from './lib/bcn-codec.js';
+import { createBCn, encodeLevels, wasmSimdSupported } from './lib/bcn-codec.js';
 
-const codecPromise = fetch(new URL('./bcn.wasm', import.meta.url))
-  .then(r => { if (!r.ok) throw new Error(`bcn.wasm: HTTP ${r.status}`); return r.arrayBuffer(); })
+const wasmFile = wasmSimdSupported() ? 'bcn-simd.wasm' : 'bcn.wasm';
+const codecPromise = fetch(new URL(`./${wasmFile}`, import.meta.url))
+  .then(r => { if (!r.ok) throw new Error(`${wasmFile}: HTTP ${r.status}`); return r.arrayBuffer(); })
   .then(buf => createBCn(new Uint8Array(buf)));
 codecPromise.catch(() => {}); // surfaces per job, as an error message
 
