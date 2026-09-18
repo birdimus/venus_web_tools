@@ -1,10 +1,17 @@
-// Flat view of sdf/lib.
-import * as edt from '../../sdf/lib/edt.js';
-import * as contours from '../../sdf/lib/contours.js';
-import * as twoField from '../../sdf/lib/two-field.js';
-import * as msdf from '../../sdf/lib/msdf.js';
-import * as msdfEc from '../../sdf/lib/msdf-ec.js';
-import * as pipeline from '../../sdf/lib/pipeline.js';
+// Flat view of sdf/lib: the preview helpers, and the wasm job loaded from the
+// file like the worker does.
 import * as preview from '../../sdf/lib/preview.js';
+import { createSdf, runSdfJob } from '../../sdf/lib/sdf-job.js';
 
-export const api = { ...edt, ...contours, ...twoField, ...msdf, ...msdfEc, ...pipeline, ...preview };
+let mod = null;
+async function module() {
+  return mod || (mod = await createSdf(readFile('sdf/sdf.wasm', 'binary')));
+}
+
+export const api = {
+  ...preview,
+  wasmBytes: () => readFile('sdf/sdf.wasm', 'binary'),
+  async runSdfJob(msg, opts = {}) {
+    return runSdfJob(await module(), msg, { yieldFn: () => Promise.resolve(), ...opts });
+  },
+};

@@ -746,3 +746,44 @@ Resolved from 8.2 and 8.3 by that move:
   `msdfEvalTexel` / `msdfChanAddEdge` / `msdfChanClear` as the reference evaluator (the test
   suite asserts the EdgeCache path is bit-identical to it), and `rasterizeTriangle` for
   `clipWedges: false`.
+
+### 8.8 The generator moves to Rust / WebAssembly (2026-09-18)
+
+`sdf/lib/{edt,contours,two-field,msdf,msdf-ec,pipeline}.js` are now venus_engine
+`core/sdf` (`edt.rs`, `contours.rs`, `two_field.rs`, `msdf_color.rs`, `msdf_dist.rs`,
+`msdf_ec.rs`, the job in `lib.rs`), shipped as `sdf/sdf.wasm` through `core/sdf_wasm` and
+driven by `sdf/lib/sdf-job.js` inside the worker. The port is faithful: the same
+algorithms, evaluation order and f64 arithmetic (sections 2 to 5 and 8.5 to 8.6 describe
+the Rust as they described the JS; the code cites them by number). Before the goldens were
+re-captured, every output of the golden job matrix and of the shape at 512² and 1024² was
+compared against the JS under jsc: bit-identical in all three modes, `stats` included, so
+the libm `acos` / `atan2` / `hypot` in the front end agree with `Math.*` on these inputs.
+Only the `progress` strings moved in `tests/golden.json`; the per-function checks
+(`edt.*`, `contours.*`, `twoField.*`, `msdf.*`) are unit tests in the crate now, including
+"the EdgeCache evaluator equals the plain one bit for bit".
+
+What changed in behaviour: the job is a state machine (`Job::step`) and the three-field
+texel loop runs 32 output rows per step, so progress moves through it and a cancel lands
+within a step (8.3's "the three-field row loop posts nothing" is closed). The msdfgen
+license travels with the binary (`sdf/LICENSE-msdfgen.txt`, and in the crate).
+
+Measured under jsc, the JS this replaced against the wasm (spread 16, `thr` 128; "simple"
+is a disc with a square hole and a diagonal bar, "L grid" is 144 L shapes, 864 edges,
+720 corners):
+
+| Input | Mode, output | JS | wasm |
+|---|---|---|---|
+| simple 2048² | 1-ch, 256 | 77 ms | 55 ms |
+| simple 2048² | 2-ch, 256 | 264 ms | 189 ms |
+| simple 2048² | 3-ch, 256 | 345 ms | 139 ms |
+| simple 2048² | 3-ch, 1024 | 1.8 s | 0.59 s |
+| L grid 2048² | 2-ch, 256 | 298 ms | 209 ms |
+| L grid 2048² | 3-ch, 256 | 1.47 s | 0.47 s |
+| L grid 2048² | 3-ch, 1024 | 18.0 s | 5.2 s |
+
+A `+simd128` build was measured too and shipped nothing: under 2 % on every row, as
+expected for scalar, branchy f64 code. The three-field loop is still O(texels × edges)
+(8.2 #6); the exact edge grid of 5.5 is the next step, on top of these numbers.
+Inherited and kept for parity, each a separate change with its own golden update: the
+`spread_working = spread · ww / out_w` mismatch under padding (8.3), `dp_tol` 1.0 versus
+the 1.5 that measured better (8.4), and the box-window offset in the 1-/2-channel downsample.

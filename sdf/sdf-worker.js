@@ -1,5 +1,14 @@
 // One cancel flag per job, so a late `cancel` never hits a newer job (NOTES.md §5.7).
-import { runSdfJob } from './lib/pipeline.js';
+// The generator is sdf.wasm (venus_engine core/sdf), fetched once here. One
+// file: a +simd128 build measured no gain on this scalar code.
+import { createSdf, runSdfJob } from './lib/sdf-job.js';
+import { yieldToEvents } from '../shared/wasm.js';
+
+const wasmFile = 'sdf.wasm';
+const sdfPromise = fetch(new URL(`./${wasmFile}`, import.meta.url))
+  .then(r => { if (!r.ok) throw new Error(`${wasmFile}: HTTP ${r.status}`); return r.arrayBuffer(); })
+  .then(buf => createSdf(new Uint8Array(buf)));
+sdfPromise.catch(() => {}); // surfaces per job, as an error message
 
 let current = null;
 
@@ -12,9 +21,11 @@ self.onmessage = async (e) => {
   const { jobId } = msg;
   const t0 = Date.now();
   try {
-    const res = await runSdfJob(msg, {
+    const sdf = await sdfPromise;
+    const res = await runSdfJob(sdf, msg, {
       isCancelled: () => job.cancelled,
       onProgress: (done, total) => postMessage({ jobId, type: 'progress', done, total }),
+      yieldFn: yieldToEvents,
     });
     if (!res || job.cancelled) return;
     const elapsed = ((Date.now() - t0) / 1000).toFixed(1);

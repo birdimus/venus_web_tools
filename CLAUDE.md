@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Static site for **icosahedra.com** (see `CNAME`): browser-only image tools for game developers. There is no build step, bundler or package.json: plain HTML, CSS and ES modules, deployed by uploading the directory as-is (GitHub Pages; `.nojekyll` keeps it literal). The compiled artefacts are the wasm modules (`dxt/bcn*.wasm`, `normals/heightfield*.wasm`): their Rust source lives in the venus_engine repo (`core/bcn`, `core/heightfield` and the `core/*_wasm` shims), and the binaries are checked in here with a `tests/<name>-provenance.txt` each and rebuilt only on purpose (`core/<name>_wasm/build.sh` there, which wraps `scripts/build_wasm.sh`). Everything in this repo is served, so nothing that is not part of the site belongs in it.
+Static site for **icosahedra.com** (see `CNAME`): browser-only image tools for game developers. There is no build step, bundler or package.json: plain HTML, CSS and ES modules, deployed by uploading the directory as-is (GitHub Pages; `.nojekyll` keeps it literal). The compiled artefacts are the wasm modules (`dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf*.wasm`): their Rust source lives in the venus_engine repo (`core/bcn`, `core/heightfield`, `core/sdf` and the `core/*_wasm` shims), and the binaries are checked in here with a `tests/<name>-provenance.txt` each and rebuilt only on purpose (`core/<name>_wasm/build.sh` there, which wraps `scripts/build_wasm.sh`). Everything in this repo is served, so nothing that is not part of the site belongs in it.
 
 | Route | Files | Purpose |
 |---|---|---|
 | `/` | `index.html`, `landing.css` | Landing page, no JS |
 | `/normals/` | `normals/` | Normal Map Generator: height/depth image → normal, height and AO maps (the pipeline is `heightfield*.wasm` in a module worker), with optional on-device AI depth |
 | `/dxt/` | `dxt/` | BCn Texture Exporter: channel packing → BC1/3/4/5/7 → DDS |
-| `/sdf/` | `sdf/` | SDF Generator: shape image → 1-channel SDF, 2-channel convex-corner field, or 3-channel MSDF |
+| `/sdf/` | `sdf/` | SDF Generator: shape image → 1-channel SDF, 2-channel convex-corner field, or 3-channel MSDF (the generator is `sdf*.wasm` in a module worker) |
 | `/credits/` | `credits/` | Credits and licenses: third-party notices, the msdfgen MIT text, model, paper and font attributions |
 | | `shared/` | Design tokens, base and component CSS, fonts, `ui.js`, `wasm.js` (SIMD probe, file pick, event-loop yield), canonical header and footer snippets |
 | | `ad/` | The sponsored slot, currently disabled (see below): `ad.css`, `ad.html` (canonical snippet), `moccamaster.webp` |
@@ -55,7 +55,7 @@ The goldens were first captured from the original single-file pages, so a pass m
   `for b in header:shared/header.html:normals/index.html,dxt/index.html,sdf/index.html,credits/index.html footer:shared/footer.html:normals/index.html,dxt/index.html,sdf/index.html,index.html; do IFS=: read n c p <<<"$b"; for f in $(tr , " " <<<"$p") $c; do sed -n "/<!-- shared:$n -->/,/<!-- \/shared:$n -->/p" $f | sed 's/ aria-current="page"//' | shasum; done | sort -u | wc -l; done`
   (add `ad:ad/ad.html:normals/index.html,dxt/index.html,sdf/index.html` while the ad is enabled).
 - **Privacy promise: image data never leaves the tab, and nothing is requested from other hosts.** Every request is a same-origin asset, including the AI depth runtime and model under `normals/vendor/` and `normals/models/` (fetched lazily on first use). Fonts are self-hosted (`shared/fonts/`, OFL). Do not add third-party requests.
-- **Third-party notices live on `/credits/`.** `sdf/lib/msdf.js` and `msdf-ec.js` are a port of msdfgen (MIT): keep their one-line header and `sdf/lib/LICENSE-msdfgen.txt`. Anything new that is ported, downloaded at runtime or bundled (code, model, font) gets an entry on the credits page with its license; papers whose algorithms are implemented go there too.
+- **Third-party notices live on `/credits/`.** The three-channel SDF is a port of msdfgen (MIT), compiled into `sdf/sdf*.wasm` from venus_engine `core/sdf/src/msdf_*.rs`: keep the one-line header on those files, `core/sdf/LICENSE-msdfgen.txt` there and `sdf/LICENSE-msdfgen.txt` here beside the binary. Anything new that is ported, downloaded at runtime or bundled (code, model, font) gets an entry on the credits page with its license; papers whose algorithms are implemented go there too.
 - Browser floor: Chrome/Edge 111, Safari 16.2, Firefox 121 (`:has()`, `color-mix()`, module workers).
 
 ## Design system (`shared/`)
@@ -99,7 +99,7 @@ Components: `.suitebar` / `.suite-nav`; `.suitefoot` (in `base.css`, because the
 
 ## `sdf/`
 
-`sdf/NOTES.md` is the design document for the algorithms (the code comments cite its sections) and records what was measured and why. `app.js` rasterizes the input, posts it to `sdf-worker.js` (module worker, one cancel flag per job) and draws the field and a CPU emulation of an SDF shader (`lib/preview.js`). `lib/pipeline.js` `runSdfJob` is the whole job: mask → pad → capped-resolution EDT (`edt.js`) → 1-channel downsample, or `two-field.js` (Green 2007 wedges), or `msdf.js` + `msdf-ec.js` (a port of msdfgen 1.13 with error correction) on the contours from `contours.js`. `msdfEvalTexel` is kept as the reference the EdgeCache evaluator is tested against.
+`sdf/NOTES.md` is the design document for the algorithms (the Rust comments cite its sections) and records what was measured and why. `app.js` rasterizes the input, posts it to `sdf-worker.js` (module worker, one cancel flag per job) and draws the field and a CPU emulation of an SDF shader (`lib/preview.js`, the only processing left in JS). The generator is **`sdf.wasm` / `sdf-simd.wasm`** (venus_engine `core/sdf`, a faithful port of the former `lib/{edt,contours,two-field,msdf,msdf-ec,pipeline}.js`: every output bit-identical to the JS on the golden job matrix and on 512²/1024² shapes, stats included) driven by `lib/sdf-job.js`: `createSdf(bytes)` → `newJob(msg)` with `step(rows)` / `result()` / `free()`, and `runSdfJob(sdf, msg, {isCancelled, onProgress, yieldFn})`, the loop the worker runs. A job is mask → pad → capped-resolution EDT → 1-channel downsample, or the two-field (Green 2007 wedges), or the three-field (msdfgen port + error correction); the three-field texel loop runs 32 output rows per step, so progress now moves through it and a cancel lands within a step. The plain `eval_texel` stays in the crate as the reference the EdgeCache evaluator is tested against. Rebuild: `core/sdf_wasm/build.sh` in venus writes both files and `tests/sdf-provenance.txt`; then `jsc -m tests/run.js -- sdf` (expect only `sdf.*` / `job.*.meta` to move) and `--update`. `jsc -m tests/bench.js -- sdf` prints the timings.
 
 ## Ad slot
 

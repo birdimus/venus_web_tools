@@ -47,5 +47,44 @@ async function benchNormals() {
   }
 }
 
+function makeRGBA(w, h, kind) {
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255; // opaque -> luminance path
+  const set = (x, y) => { const i = (y * w + x) * 4; rgba[i] = rgba[i + 1] = rgba[i + 2] = 255; };
+  if (kind === 'simple') {
+    const cx = w / 2, cy = h / 2, r = w * 0.3;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = x - cx, dy = y - cy;
+      if ((dx * dx + dy * dy < r * r && !(Math.abs(dx) < r * 0.3 && Math.abs(dy) < r * 0.3)) || (Math.abs(dx - dy) < w * 0.02 && Math.abs(dx) < r)) set(x, y);
+    }
+  } else {
+    const cell = w / 12; // 144 L shapes: 864 edges
+    for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) {
+      const x0 = Math.floor(gx * cell + cell * 0.15), y0 = Math.floor(gy * cell + cell * 0.15), s = Math.floor(cell * 0.7), t = Math.floor(cell * 0.25);
+      for (let y = y0; y < y0 + s; y++) for (let x = x0; x < x0 + t; x++) set(x, y);
+      for (let y = y0 + s - t; y < y0 + s; y++) for (let x = x0; x < x0 + s; x++) set(x, y);
+    }
+  }
+  return rgba;
+}
+
+async function benchSdf() {
+  const { createSdf, runSdfJob } = await import('../sdf/lib/sdf-job.js');
+  const cases = [['simple', 1024, 1, 256], ['simple', 1024, 2, 256], ['simple', 1024, 3, 256], ['simple', 2048, 1, 256], ['simple', 2048, 2, 256], ['simple', 2048, 3, 256], ['simple', 2048, 3, 1024], ['manyL', 2048, 2, 256], ['manyL', 2048, 3, 256], ['manyL', 2048, 3, 1024]];
+  {
+    const file = 'sdf/sdf.wasm';
+    const sdf = await createSdf(readFile(file, 'binary'));
+    for (const [kind, size, chan, outSize] of cases) {
+      if (!sizes.includes(size)) continue;
+      const rgba = makeRGBA(size, size, kind);
+      const msg = { chan, sign: 1, spread: 16, thr: 128, pad: 0, outSize, ww: size, wh: size, rgba: rgba.buffer };
+      const t0 = now();
+      const res = await runSdfJob(sdf, msg, { yieldFn: () => Promise.resolve() });
+      print(`${file} ${kind} ${size}² chan${chan} out${outSize}: ${now() - t0}ms edges=${res.numEdges} corners=${res.numCorners} stats=${JSON.stringify(res.stats)}`);
+    }
+  }
+}
+
 if (page === 'normals') await benchNormals();
+else if (page === 'sdf') await benchSdf();
 else throw new Error(`unknown page ${page}`);
