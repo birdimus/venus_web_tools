@@ -1,7 +1,6 @@
-import { decodePNG16, encodeRGB16PNG, encodeGray16PNG } from './lib/png.js';
-import { createFrequencyCache, powerGain } from './lib/eq.js';
-import { heightToUint16, depthTensorToHeight } from './lib/height.js';
-import { controlParams, generateMaps } from './lib/pipeline.js';
+import { decodePNG16, encodeRGB16PNG, encodeGray16PNG, heightToUint16 } from './lib/png.js';
+import { powerGain, adaptiveEQRadii } from './lib/eq.js';
+import { controlParams } from './lib/heightfield.js';
 import { createEQWidget } from './eq-widget.js';
 import { createPreview } from './preview-gl.js';
 import { createDepthEstimator } from './ai-depth.js';
@@ -11,9 +10,11 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
 // `token` is bumped by every control change; a generate() run that sees a
-// different token than the one it started with abandons its work.
+// different token than the one it started with abandons its work. The image
+// itself lives in the worker's wasm session; depthFloat is kept here only for
+// the 16-bit height export.
 const state = {
-  width: 0, height: 0, luma: null, depthFloat: null, normalFloat: null, textureBitmap: null,
+  width: 0, height: 0, depthFloat: null, textureBitmap: null,
   convention: 'gl', token: 0, ready: false,
   lightX: .44, lightY: .44, normalName: 'normal-map', depthName: 'height-16bit', aoName: 'ao-cavity',
 };
@@ -39,7 +40,44 @@ function setStatus(text, busy = false, error = false) {
   statusEl.classList.toggle('is-error', error);
 }
 
-const frequencyCache = createFrequencyCache();
+// ---------- pipeline worker ----------
+// One worker holds the wasm session (source + EQ blur cache). Messages are
+// answered by jobId; progress and band energy arrive before the result.
+let worker = null, workerPixels = 0, nextJobId = 0;
+const pendingJobs = new Map(); // jobId -> { resolve, reject, onProgress, onBandEnergy }
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker(new URL('./heightfield-worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => {
+    const msg = e.data, job = pendingJobs.get(msg.jobId);
+    if (!job) return;
+    if (msg.type === 'progress') { if (job.onProgress) job.onProgress(msg.done, msg.total); return; }
+    if (msg.type === 'bandEnergy') { if (job.onBandEnergy) job.onBandEnergy(msg.energy); return; }
+    pendingJobs.delete(msg.jobId);
+    if (msg.type === 'error') job.reject(new Error(msg.message)); else job.resolve(msg);
+  };
+  worker.onerror = (e) => {
+    // A browser without module workers (or a failed wasm fetch) lands here.
+    const err = new Error(e.message || 'the processing worker could not start; a current browser is required');
+    for (const job of pendingJobs.values()) job.reject(err);
+    pendingJobs.clear();
+  };
+  return worker;
+}
+function request(msg, transfer = [], callbacks = {}) {
+  const jobId = msg.jobId || `job-${++nextJobId}`;
+  return new Promise((resolve, reject) => {
+    pendingJobs.set(jobId, { resolve, reject, ...callbacks });
+    getWorker().postMessage({ ...msg, jobId }, transfer);
+  });
+}
+// wasm memory never shrinks: after a much smaller image, start a fresh worker.
+function prepareWorkerFor(w, h) {
+  const pixels = w * h;
+  if (worker && pixels * 4 < workerPixels) { worker.terminate(); worker = null; pendingJobs.clear(); workerPixels = 0; }
+  workerPixels = Math.max(workerPixels, pixels);
+}
+
 const eq = createEQWidget($('#frequencyEQ'), {
   getSize: () => ({ w: state.width, h: state.height }),
   onChange: () => scheduleGenerate(),
@@ -126,11 +164,15 @@ async function loadDepth(file) {
       readCanvas.width = readCanvas.height = 1;
       $('#depthFile').textContent = file.name;
     }
-    state.width = w; state.height = h; state.luma = luma; state.depthFloat = depthFloat; state.normalFloat = null; state.ready = false;
+    state.width = w; state.height = h; state.depthFloat = depthFloat; state.ready = false;
+    state.token++;
     downloadDepthBtn.disabled = !state.depthFloat; downloadAOBtn.disabled = true;
     setOutputNames(file.name, 'height-map');
     depthDrop.classList.add('has-file');
     thumbFromFile(file, $('#depthThumb'));
+    prepareWorkerFor(w, h);
+    const source = depthFloat ? depthFloat.slice() : luma; // the worker takes its own copy
+    await request({ type: 'source', w, h, kind: depthFloat ? 'f32' : 'u8', buffer: source.buffer }, [source.buffer]);
     await showLoadedHeight(w, h);
   } catch (err) {
     setStatus(err.message || 'IMAGE READ FAILED', false, true);
@@ -147,7 +189,7 @@ async function loadTexture(file) {
     thumbFromFile(file, $('#textureThumb'));
     setOutputNames(file.name, 'image');
     generateDepthBtn.disabled = false;
-    aiStatus.textContent = depthEstimator.loaded ? `MODEL READY · ${depthEstimator.backend.toUpperCase()}` : 'READY TO GENERATE';
+    aiStatus.textContent = depthEstimator.loaded ? `MODEL READY · ${depthEstimator.label}` : 'READY TO GENERATE';
     updateTexturePreview();
   } catch (err) {
     setStatus(err.message || 'TEXTURE READ FAILED', false, true);
@@ -185,14 +227,17 @@ async function generateAIDepth() {
     const { data, ow, oh } = await depthEstimator.estimate(state.textureBitmap);
     const w = state.textureBitmap.width || state.textureBitmap.naturalWidth;
     const h = state.textureBitmap.height || state.textureBitmap.naturalHeight;
-    const { depthFloat, luma } = await depthTensorToHeight(data, ow, oh, w, h);
-    state.width = w; state.height = h; state.depthFloat = depthFloat; state.luma = luma; state.normalFloat = null;
+    state.token++;
+    prepareWorkerFor(w, h);
+    const tensor = new Float32Array(data); // the worker takes its own copy
+    const { depthFloat, luma } = await request({ type: 'source', w, h, kind: 'tensor', buffer: tensor.buffer, ow, oh }, [tensor.buffer]);
+    state.width = w; state.height = h; state.depthFloat = depthFloat;
     downloadDepthBtn.disabled = !state.depthFloat;
     depthDrop.classList.add('has-file');
     $('#depthFile').textContent = 'AI depth · 16-bit';
     setGeneratedDepthThumb(luma, w, h);
     await showLoadedHeight(w, h);
-    aiStatus.textContent = `DEPTH READY · 16-BIT · ${depthEstimator.backend.toUpperCase()}`;
+    aiStatus.textContent = `DEPTH READY · 16-BIT · ${depthEstimator.label}`;
   } catch (err) {
     console.error(err);
     aiStatus.textContent = 'AI DEPTH FAILED';
@@ -208,7 +253,7 @@ let lastGenerateStartedAt = -Infinity;
 let pendingGenerateTimer = 0;
 
 function scheduleGenerate() {
-  if (!state.luma) return;
+  if (!state.width) return;
   // Invalidate in-flight work now, even while the replacement waits for the throttle window.
   state.token++;
   if (pendingGenerateTimer) return;
@@ -219,17 +264,17 @@ function scheduleGenerate() {
   }, delay);
 }
 
-function readParams() {
-  return controlParams({
+function readControls() {
+  return {
     blackPoint: +blackPoint.value, whitePoint: +whitePoint.value, gamma: +gamma.value,
     sharpen: +sharpen.value, smooth: +smooth.value, invert: invert.checked,
     power: +power.value, eqGains: eq.gains, convention: state.convention,
     dithering: dithering.checked, aoIntensity: +aoIntensity.value,
-  });
+  };
 }
 
 async function generate() {
-  if (!state.luma) return;
+  if (!state.width) return;
   if (pendingGenerateTimer) {
     clearTimeout(pendingGenerateTimer);
     pendingGenerateTimer = 0;
@@ -242,21 +287,31 @@ async function generate() {
   downloadBtn.disabled = true; downloadDepthBtn.disabled = !state.depthFloat; downloadAOBtn.disabled = true;
   await new Promise(r => requestAnimationFrame(r));
   if (isCancelled()) return;
-  const maps = await generateMaps(state.depthFloat || state.luma, state.luma, w, h, readParams(), frequencyCache, isCancelled,
-    { onBandEnergy: (energy) => eq.setBandEnergy(energy) });
-  if (!maps) return;
+  const params = controlParams(readControls(), adaptiveEQRadii(w, h), preview.available ? preview.previewSize(w, h) : null);
+  getWorker().postMessage({ type: 'cancel' });
+  let maps;
+  try {
+    maps = await request({ type: 'generate', jobId: `gen-${myToken}`, params }, [], {
+      onProgress: (done, total) => { if (!isCancelled()) setStatus(`GENERATING ${Math.round(done / total * 100)}%`, true); },
+      onBandEnergy: (energy) => { if (!isCancelled()) eq.setBandEnergy(energy); },
+    });
+  } catch (err) {
+    if (isCancelled()) return;
+    console.error(err); setStatus(err.message || 'GENERATE FAILED', false, true);
+    return;
+  }
+  if (isCancelled()) return;
 
-  state.normalFloat = maps.normalFloat;
   normalCanvas.width = heightCanvas.width = aoCanvas.width = w;
   normalCanvas.height = heightCanvas.height = aoCanvas.height = h;
   normalCanvas.getContext('2d').putImageData(new ImageData(maps.normalRGBA, w, h), 0, 0);
   heightCanvas.getContext('2d').putImageData(new ImageData(maps.heightRGBA, w, h), 0, 0);
   aoCanvas.getContext('2d').putImageData(new ImageData(maps.aoRGBA, w, h), 0, 0);
-  preview.setNormals(state.normalFloat, w, h, normalCanvas);
+  preview.setNormals(maps.halfNormals, maps.pw, maps.ph, normalCanvas);
   updateTexturePreview();
   state.ready = true;
   setStatus('READY');
-  downloadBtn.disabled = false; downloadDepthBtn.disabled = false; downloadAOBtn.disabled = false;
+  downloadBtn.disabled = false; downloadDepthBtn.disabled = !state.depthFloat; downloadAOBtn.disabled = false;
   $('#exportNote').textContent = `${w} × ${h} · ${state.convention === 'gl' ? 'OpenGL +Y' : 'DirectX −Y'} · full-resolution Sobel`;
 }
 
@@ -265,10 +320,10 @@ downloadBtn.addEventListener('click', async () => {
   if (!state.ready) return;
   const baseName = `${state.normalName}-${state.convention}`;
   if (normalDepth.value === '16') {
-    if (!state.normalFloat) return;
     downloadBtn.disabled = true; setStatus('ENCODING 16-BIT NORMAL', true);
     try {
-      const parts = await encodeRGB16PNG(state.width, state.height, state.normalFloat);
+      const { normalFloat } = await request({ type: 'export' });
+      const parts = await encodeRGB16PNG(state.width, state.height, normalFloat);
       downloadBlob(new Blob(parts, { type: 'image/png' }), `${baseName}-16bit.png`); setStatus('READY');
     } catch (err) {
       console.error(err); setStatus('16-BIT NORMAL EXPORT FAILED', false, true);

@@ -1,4 +1,4 @@
-// Golden scenarios for normals/lib.
+// Golden scenarios for normals/lib and heightfield.wasm.
 import { heightField, randomBytes, lcg, png16 } from '../lib/harness.js';
 
 const BASE = {
@@ -9,6 +9,7 @@ const TUNED = {
   blackPoint: 12, whitePoint: 88, gamma: 1.45, sharpen: 0.6, smooth: 1.25, invert: true,
   power: 40, eqGains: [6.5, 2, 0, 12, 1.25], convention: 'dx', dithering: false, aoIntensity: 1.75,
 };
+const OUTPUTS = ['weighted', 'normalFloat', 'normalRGBA', 'heightRGBA', 'aoRGBA', 'halfNormals', 'bandEnergy'];
 
 function floatField(w, h, seed) {
   // 0-255 float source with sub-integer detail, as a 16-bit PNG or AI depth gives.
@@ -21,14 +22,10 @@ export async function run(api) {
   const out = {};
   const w = 160, h = 144, luma = heightField(w, h, 11), depthFloat = floatField(w, h, 12);
 
-  // filters
-  const f = floatField(40, 32, 3);
-  { const tmp = new Float32Array(f.length), o = new Float32Array(f.length); api.boxBlurFloatInto(f, 40, 32, 1, tmp, o); out['filters.box.r1'] = o; }
-  { const tmp = new Float32Array(f.length), o = new Float32Array(f.length); api.boxBlurFloatInto(f, 40, 32, 8, tmp, o); out['filters.box.r8'] = o; }
-  out['filters.kernel'] = [0, 0.4, 1, 2.5].map(s => Array.from(api.gaussianKernel1D(s)));
-  out['filters.gaussian.s0.7'] = api.gaussianLowpass(f, 40, 32, 0.7);
-  out['filters.gaussian.s6'] = api.gaussianLowpass(f, 40, 32, 6);
-  out['filters.asFloat'] = [api.asFloat(f) === f, Array.from(api.asFloat(new Uint8Array([0, 7, 255])))];
+  // the module bytes: both builds are pinned, and they must produce the same output
+  const wasm = api.wasmBytes(false), wasmSimd = api.wasmBytes(true);
+  out['hf.wasm'] = wasm; out['hf.wasm.simd'] = wasmSimd;
+  out['hf.probe'] = [typeof api.wasmSimdSupported(), api.wasmFileFor('x')];
 
   // EQ helpers
   out['eq.gainToPosition'] = [-1, 0, 0.5, 1, 2, 10, 100, 1000].map(api.gainToEQPosition);
@@ -38,25 +35,7 @@ export async function run(api) {
   out['eq.radii'] = [[0, 0], [16, 16], [56, 40], [160, 144], [1024, 768], [4096, 4096]].map(([a, b]) => api.adaptiveEQRadii(a, b));
   out['eq.bandModel'] = [[160, 144], [2048, 1024]].map(([a, b]) => api.bandModel(a, b));
 
-  // height pipeline
-  out['height.identity.luma'] = await api.heightPipeline({ luma, depthFloat: null, w, h, controls: BASE });
-  out['height.tuned.luma'] = await api.heightPipeline({ luma, depthFloat: null, w, h, controls: TUNED });
-  out['height.tuned.float'] = await api.heightPipeline({ luma, depthFloat, w, h, controls: TUNED });
-  out['height.sharpenOnly'] = await api.heightPipeline({ luma, depthFloat, w, h, controls: { ...BASE, sharpen: 1.5 } });
-
-  // display / export helpers
-  const wide = new Float32Array(depthFloat.length); for (let i = 0; i < wide.length; i++) wide[i] = depthFloat[i] * 3 - 120;
-  out['height.display.inRange'] = api.displayHeight(depthFloat);
-  out['height.display.rescaled'] = api.displayHeight(wide);
-  out['height.toUint16'] = api.heightToUint16(wide);
-  out['height.ao.1'] = api.buildCavityAO(depthFloat, w, h, 1);
-  out['height.ao.2.4'] = api.buildCavityAO(wide, w, h, 2.4);
-  out['normals.dither'] = [0, 1, 2, 3, 4, 5, 6, 7].map(y => [0, 1, 2, 3, 9].map(x => [api.dither(x, y, true), api.dither(x, y, false)]));
-  out['normals.quantizeByte'] = [-1, 0, 0.001, 0.4999, 0.5, 0.998, 1, 2].map(v => [api.quantizeByte(v), api.quantizeByte(v, 0.46875), api.quantizeByte(v, -0.46875)]);
-  out['normals.grayscale.dither'] = api.grayscale(depthFloat, w, h, true);
-  out['normals.grayscale.plain'] = api.grayscale(depthFloat, w, h, false);
-
-  // the whole generate() pipeline; 144 rows crosses the 128-row yield in the Sobel loop
+  // the whole generate() pipeline; 144 rows spans several row strips of the Sobel stage
   const runs = [
     ['base.luma', { luma, depthFloat: null, controls: BASE }],
     ['base.float', { luma, depthFloat, controls: BASE }],
@@ -67,27 +46,52 @@ export async function run(api) {
     ['equal.nonref', { luma, depthFloat, controls: { ...BASE, eqGains: [5, 5, 5, 5, 5], power: 62 } }],
   ];
   for (const [name, opts] of runs) {
-    api.resetCache();
-    const r = await api.generate({ ...opts, w, h });
-    for (const k of ['weighted', 'normalFloat', 'normalRGBA', 'heightRGBA', 'aoRGBA']) out[`generate.${name}.${k}`] = r[k];
-    out[`generate.${name}.bandEnergy`] = r.bandEnergy;
+    const session = await api.session({ ...opts, w, h });
+    const r = await api.generate(session, { controls: opts.controls });
+    for (const k of OUTPUTS) out[`generate.${name}.${k}`] = r[k];
+    out[`generate.${name}.stages`] = r.stages;
+    session.free();
   }
   // warm cache: same source and pre-EQ controls, new gains/power/convention -> blurs are reused
-  api.resetCache();
-  await api.generate({ luma, depthFloat, w, h, controls: TUNED });
-  const warm = await api.generate({ luma, depthFloat, w, h, controls: { ...TUNED, eqGains: [1, 3, 9, 0.5, 2], power: 22, convention: 'gl' } });
-  for (const k of ['weighted', 'normalFloat', 'normalRGBA', 'heightRGBA', 'aoRGBA']) out[`generate.warm.${k}`] = warm[k];
-  // ...and a changed pre-EQ control must not reuse them
-  const cold = await api.generate({ luma, depthFloat, w, h, controls: { ...TUNED, smooth: 0.5 } });
-  out['generate.afterInvalidate.normalFloat'] = cold.normalFloat;
+  {
+    const session = await api.session({ luma, depthFloat, w, h });
+    await api.generate(session, { controls: TUNED });
+    const warm = await api.generate(session, { controls: { ...TUNED, eqGains: [1, 3, 9, 0.5, 2], power: 22, convention: 'gl' } });
+    for (const k of OUTPUTS) out[`generate.warm.${k}`] = warm[k];
+    out['generate.warm.stages'] = warm.stages;
+    // ...and a changed pre-EQ control must not reuse them
+    const cold = await api.generate(session, { controls: { ...TUNED, smooth: 0.5 } });
+    out['generate.afterInvalidate.normalFloat'] = cold.normalFloat;
+    out['generate.afterInvalidate.stages'] = cold.stages;
+    // a run abandoned after the EQ stage yields nothing, and the next run starts cold
+    out['generate.cancelled'] = await api.generate(session, { controls: BASE, cancelAfterStage: 8 });
+    out['generate.afterCancel.stages'] = (await api.generate(session, { controls: BASE })).stages;
+    // no preview requested: no halves
+    out['generate.noPreview.halfNormals'] = (await api.generate(session, { controls: BASE, preview: null })).halfNormals;
+    session.free();
+  }
+  // the simd build produces the same bytes
+  {
+    const session = await api.session({ luma, depthFloat, w, h, simd: true });
+    const r = await api.generate(session, { controls: TUNED });
+    const ref = await api.generate(await api.session({ luma, depthFloat, w, h }), { controls: TUNED });
+    out['hf.simdBuildMatches'] = OUTPUTS.every(k => {
+      const a = r[k], b = ref[k];
+      if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+      return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+    });
+    session.free();
+  }
 
   // PNG writer (stored-block zlib path: no CompressionStream under jsc)
   out['png.crc32'] = [api.crc32(new Uint8Array([73, 69, 78, 68])), api.crc32(new Uint8Array(0)), api.crc32(randomBytes(1000, 4))];
   out['png.zlibStore.small'] = api.zlibStore(randomBytes(300, 5));
   out['png.zlibStore.multiBlock'] = api.zlibStore(randomBytes(140000, 6));
-  const normals = (await api.generate({ luma, depthFloat, w, h, controls: BASE })).normalFloat;
+  const normals = (await api.generate(await api.session({ luma, depthFloat, w, h }), { controls: BASE })).normalFloat;
   const rgb16 = await api.encodeRGB16PNG(w, h, normals);
   out['png.encodeRGB16'] = rgb16;
+  const wide = new Float32Array(depthFloat.length); for (let i = 0; i < wide.length; i++) wide[i] = depthFloat[i] * 3 - 120;
+  out['height.toUint16'] = api.heightToUint16(wide);
   const u16 = api.heightToUint16(depthFloat);
   const gray16 = await api.encodeGray16PNG(w, h, u16, false);
   out['png.encodeGray16'] = gray16;
@@ -112,16 +116,15 @@ export async function run(api) {
     await api.decodePNG16(png16(4, 4, 0, new Uint8Array(3))),                   // truncated data
   ].map(v => v === null);
 
-  // half floats for the WebGL preview
-  out['half.bits'] = [0, -0, 1, -1, 0.5, 1 / 3, 65504, 65520, 1e-5, 6e-5, 1e-8, Infinity, -Infinity, NaN, 0.99999, 2049, 1.00006103515625].map(api.float32ToFloat16Bits);
-  out['half.packNormals'] = api.packHalf(normals, w, h, 64, 48);
-
   // AI depth tensor -> height (min/max normalize + bilinear upsample), incl. non-finite values
   const t = new Float32Array(37 * 29), nx = lcg(31); for (let i = 0; i < t.length; i++) t[i] = Math.sin(i * 0.37) * 4 + nx() / 64;
   t[5] = NaN; t[100] = Infinity;
-  const ai = await api.depthTensorToHeight(t, 37, 29, 150, 140);
+  const ai = await api.tensorSession({ tensor: t, ow: 37, oh: 29, w: 150, h: 140 });
   out['ai.depthFloat'] = ai.depthFloat; out['ai.luma'] = ai.luma;
-  const one = await api.depthTensorToHeight(new Float32Array([3, 3, 3, 3]), 2, 2, 1, 1);
+  out['ai.generate.normalRGBA'] = (await api.generate(ai.session, { controls: BASE })).normalRGBA;
+  ai.session.free();
+  const one = await api.tensorSession({ tensor: new Float32Array([3, 3, 3, 3]), ow: 2, oh: 2, w: 1, h: 1 });
   out['ai.flat1x1'] = [Array.from(one.depthFloat), Array.from(one.luma)];
+  one.session.free();
   return out;
 }

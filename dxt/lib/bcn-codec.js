@@ -3,17 +3,16 @@
 // Surfaces are tightly packed RGBA8 of any size: the codec clamps reads at the
 // right and bottom edges, and decoding writes only the w x h region.
 
+import { wasmSimdSupported } from '../../shared/wasm.js';
+
 // Rows per encoder call. Strips exist only for progress reporting: blocks are
 // independent, so the output is byte-identical to one call.
 export const STRIP_ROWS = 64;
 
 export const QUALITY_FAST = 0, QUALITY_HIGH = 1;
 
-// True where bcn-simd.wasm can run (Chrome 91, Firefox 89, Safari 16.4): the
-// probe is a module whose one function body is i8x16.splat + i8x16.popcnt.
-export function wasmSimdSupported() {
-  return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-}
+// The SIMD probe lives in shared/wasm.js (the other modules use it too).
+export { wasmSimdSupported };
 
 function blocksOf(w, h) { return Math.ceil(w / 4) * Math.ceil(h / 4); }
 

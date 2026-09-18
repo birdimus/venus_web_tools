@@ -1,0 +1,4 @@
+normals/heightfield.wasm  sha256 0cda754c1890b3e306563a19e70d8d19b16a349883d4650ae4d88ac0df83b25c  52676 bytes
+normals/heightfield-simd.wasm  sha256 3dabcee42bb35d34905dcc1a495038bf3ea10589f27bf862c66862e8929db7a2  55388 bytes
+venus_engine 714a5afc+uncommitted (core/heightfield + core/heightfield_wasm; rebuild with core/heightfield_wasm/build.sh)
+rustc 1.97.1 (8bab26f4f 2026-07-14)

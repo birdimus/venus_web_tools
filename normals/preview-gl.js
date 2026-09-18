@@ -1,6 +1,5 @@
 // GGX lit preview. WebGL2 preferred, WebGL1 fallback: the GLSL is a template so both share it.
 // Normals upload as RGBA16F half floats when the context supports it, else from the 8-bit canvas.
-import { packHalfFloatNormals } from './lib/half.js';
 
 const MAX_PREVIEW_SIZE = 2048;
 const NEUTRAL_ALBEDO = [145, 148, 144, 255];
@@ -110,9 +109,9 @@ export function createPreview(canvas) {
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
-  function uploadFloatNormals(normalFloat, w, h, pw, ph) {
-    if (!halfFloatNormalsAvailable || !normalFloat) return false;
-    const packed = packHalfFloatNormals(normalFloat, w, h, pw, ph);
+  // packed: pw x ph RGBA halves, bottom row first (from the pipeline worker).
+  function uploadHalfNormals(packed, pw, ph) {
+    if (!halfFloatNormalsAvailable || !packed) return false;
     gl.activeTexture(gl.TEXTURE0 + NORMAL_UNIT); gl.bindTexture(gl.TEXTURE_2D, texNormal); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     while (gl.getError() !== gl.NO_ERROR) {}
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, pw, ph, 0, gl.RGBA, gl.HALF_FLOAT, packed);
@@ -121,11 +120,11 @@ export function createPreview(canvas) {
     return uploaded;
   }
 
-  // normalFloat: xyz per pixel at w x h. fallbackCanvas: the 8-bit normal map,
-  // used when half-float textures are unavailable.
-  function setNormals(normalFloat, w, h, fallbackCanvas) {
-    const [pw, ph] = previewSize(w, h);
-    normalTextureIsFloat = uploadFloatNormals(normalFloat, w, h, pw, ph);
+  // halfNormals: pw x ph RGBA16F normals, or null. fallbackCanvas: the 8-bit
+  // normal map, used when half-float textures are unavailable.
+  function setNormals(halfNormals, pw, ph, fallbackCanvas) {
+    if (!pw || !ph) [pw, ph] = previewSize(fallbackCanvas.width, fallbackCanvas.height);
+    normalTextureIsFloat = uploadHalfNormals(halfNormals, pw, ph);
     if (!normalTextureIsFloat) {
       const n = document.createElement('canvas'); n.width = pw; n.height = ph;
       n.getContext('2d').drawImage(fallbackCanvas, 0, 0, pw, ph);
@@ -158,5 +157,5 @@ export function createPreview(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
-  return { available: true, setNormals, setAlbedo, render };
+  return { available: true, setNormals, setAlbedo, render, previewSize };
 }
