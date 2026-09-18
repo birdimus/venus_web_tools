@@ -787,3 +787,44 @@ expected for scalar, branchy f64 code. The three-field loop is still O(texels ×
 Inherited and kept for parity, each a separate change with its own golden update: the
 `spread_working = spread · ww / out_w` mismatch under padding (8.3), `dp_tol` 1.0 versus
 the 1.5 that measured better (8.4), and the box-window offset in the 1-/2-channel downsample.
+
+### 8.9 The edge grid of 5.5, built exact (2026-09-18)
+
+8.2 #6 is closed. Each output texel now tests only the candidate list of its grid cell
+(`core/sdf/src/msdf_grid.rs`); the cell is `max(spread_w + f, longest side / 64)` working
+px. The lists are built once per job so that the result is bit-identical to the exhaustive
+evaluator, which needed two bounds, because msdfgen's selector is not local: an edge far
+past a corner still contributes its perpendicular distance wherever the endpoint wedge test
+(`add > 0` / `bdd > 0`) passes.
+
+- **True distances.** Per colour, `dc` = the smallest distance from the cell centre to an
+  edge of that colour. A texel in the cell has its nearest such edge within `dc + diag/2`,
+  and any edge farther than `dc + diag` from the centre is strictly farther from the texel
+  than that, so keeping edges within `dc + diag` keeps the exact nearest and no tie can
+  come from outside.
+- **Pseudo-distances.** With turn angle `a` at an endpoint, a point `t` past it along the
+  edge line and `s` off it passes the wedge test only when `|s| > t cot(a/2)`, and its
+  contribution only matters while `|s| < band` (`spread_w + f`): a patch `band tan(a/2)`
+  long and `band` wide on both sides. Every edge whose patch overlaps the cell is kept. An
+  excluded edge's contribution is at least `band`, which never beats a kept value below
+  `band`, and where the exhaustive minimum is that large both clamp to the same 0 or 1.
+
+Candidates are visited in ascending edge index, so `sd_less` ties resolve as the exhaustive
+loop's did; the EdgeCache and the serpentine order are no longer used by the job (the cached
+evaluator stays in the crate as msdfgen's own pruning, tested bit-identical to the plain one).
+`cells_equal_exhaustive_bit_exact` compares every texel, after the [0, 1] mapping, on the
+fixture shape, a rectangle, an L grid and a 150-degree star; the golden job matrix did not
+move a single output digest. `stats.pruned` now counts the edges the lists left out.
+
+Measured under jsc (same cases as 8.8):
+
+| Input | Mode, output | JS | 8.8 wasm | wasm + cell lists |
+|---|---|---|---|---|
+| simple 2048² | 3-ch, 256 | 345 ms | 139 ms | 87 ms |
+| simple 2048² | 3-ch, 1024 | 1.8 s | 0.59 s | 0.37 s |
+| L grid 2048² | 3-ch, 256 | 1.47 s | 0.47 s | 0.11 s |
+| L grid 2048² | 3-ch, 1024 | 18.0 s | 5.2 s | 0.45 s |
+
+1-ch and 2-ch are unchanged (55 and 189 ms). On the L-grid fixture a texel visits 10.6 of
+96 edges. What remains of the three-field time at 1024 output is error correction, the
+front end and the EDT, in that order.
