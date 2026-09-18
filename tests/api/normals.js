@@ -1,8 +1,8 @@
 // Flat view of normals/lib, plus wrappers for the scenarios. The pipeline is
 // heightfield.wasm, loaded from the file like the worker does.
 import * as eq from '../../normals/lib/eq.js';
-import * as png from '../../normals/lib/png.js';
-import { createHeightfield, controlParams } from '../../normals/lib/heightfield.js';
+import * as png from '../../shared/png.js';
+import { createHeightfield, controlParams, heightToUint16 } from '../../normals/lib/heightfield.js';
 import { wasmSimdSupported, wasmFileFor } from '../../shared/wasm.js';
 import { inflateStored, concatBytes } from '../lib/harness.js';
 
@@ -15,7 +15,7 @@ async function module(simd) {
 
 export const api = {
   ...eq, wasmSimdSupported, wasmFileFor,
-  crc32: png.crc32, zlibStore: png.zlibStore, heightToUint16: png.heightToUint16,
+  crc32: png.crc32, zlibStore: png.zlibStore, heightToUint16,
   bandModel: (w, h) => eq.frequencyBandModel(w, h),
   wasmBytes: (simd = false) => readFile(simd ? 'normals/heightfield-simd.wasm' : 'normals/heightfield.wasm', 'binary'),
   // A session on the given source; the same one is reused across generate() calls (cache).

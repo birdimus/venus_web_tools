@@ -1,6 +1,6 @@
-import { decodePNG16, encodeRGB16PNG, encodeGray16PNG, heightToUint16 } from './lib/png.js';
+import { decodePNG16, encodeRGB16PNG, encodeGray16PNG } from '../shared/png.js';
 import { powerGain, adaptiveEQRadii } from './lib/eq.js';
-import { controlParams } from './lib/heightfield.js';
+import { controlParams, heightToUint16 } from './lib/heightfield.js';
 import { createEQWidget } from './eq-widget.js';
 import { createPreview } from './preview-gl.js';
 import { createDepthEstimator } from './ai-depth.js';

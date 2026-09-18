@@ -1,5 +1,7 @@
-// 16-bit PNG reader and writer, by hand: browsers decode PNGs through an 8-bit canvas.
-// The encoders return the file as a list of byte chunks for new Blob(parts, {type: 'image/png'}).
+// PNG reader and writers, by hand: browsers decode PNGs through an 8-bit canvas, and
+// canvas.toBlob premultiplies alpha. 16-bit for the Normal Map Generator, 8-bit for the
+// Font Atlas Generator. DOM-free (runs under jsc); the encoders return the file as a
+// list of byte chunks for new Blob(parts, {type: 'image/png'}).
 
 const PNG_SIGNATURE = new Uint8Array([137,80,78,71,13,10,26,10]);
 
@@ -167,13 +169,20 @@ export async function encodeGray16PNG(w, h, values, doInvert) {
   return [PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', compressed), pngChunk('IEND', new Uint8Array())];
 }
 
-// Direct 0-255 -> 0-65535 (inverse of decodePNG16's /257) for the 16-bit height
-// export. Not a min/max normalization: that would break the round trip for
-// heights outside 0-255.
-export function heightToUint16(values) {
-  const out = new Uint16Array(values.length);
-  for (let i = 0; i < values.length; i++) {
-    out[i] = Math.max(0, Math.min(65535, Math.round(values[i] * 257)));
+
+// 8-bit PNG (grey, RGB or RGBA with straight alpha) from interleaved row-major bytes.
+export async function encodePNG8(w, h, channels, bytes) {
+  const colorType = channels === 1 ? 0 : channels === 3 ? 2 : channels === 4 ? 6 : -1;
+  if (colorType < 0 || bytes.length !== w * h * channels) throw new Error('encodePNG8: bad channel count or length');
+  const rowBytes = w * channels, stride = 1 + rowBytes, raw = new Uint8Array(stride * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * stride] = 0;
+    raw.set(bytes.subarray(y * rowBytes, (y + 1) * rowBytes), y * stride + 1);
+    if ((y & 255) === 255) await new Promise(r => setTimeout(r, 0));
   }
-  return out;
+  const compressed = await deflate(raw);
+  const ihdr = new Uint8Array(13);
+  writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
+  ihdr[8] = 8; ihdr[9] = colorType; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return [PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', compressed), pngChunk('IEND', new Uint8Array())];
 }

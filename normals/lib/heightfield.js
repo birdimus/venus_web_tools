@@ -143,3 +143,14 @@ export async function createHeightfield(wasmBytes) {
 
   return { createSession };
 }
+
+// Direct 0-255 -> 0-65535 (inverse of decodePNG16's /257) for the 16-bit height
+// export. Not a min/max normalization: that would break the round trip for
+// heights outside 0-255.
+export function heightToUint16(values) {
+  const out = new Uint16Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    out[i] = Math.max(0, Math.min(65535, Math.round(values[i] * 257)));
+  }
+  return out;
+}
