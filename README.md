@@ -10,7 +10,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 
 ## Layout
 - `shared/` — design tokens, base and component CSS, self-hosted fonts, `ui.js`
-- `ad/` — the sponsored slot (CSS, canonical markup, photo)
+- `ad/` — the sponsored slot (CSS, canonical markup, photo); not linked from any page at the moment
 - `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
 - `tests/` — golden-output tests for the `lib/` modules
 

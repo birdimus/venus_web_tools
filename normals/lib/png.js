@@ -1,7 +1,5 @@
-// 16-bit PNG reader and writer. Browsers decode PNGs through an 8-bit canvas,
-// so both directions are done by hand to keep full precision. The encoders
-// return the file as a list of byte chunks: wrap them in
-// new Blob(parts, {type: 'image/png'}).
+// 16-bit PNG reader and writer, by hand: browsers decode PNGs through an 8-bit canvas.
+// The encoders return the file as a list of byte chunks for new Blob(parts, {type: 'image/png'}).
 
 const PNG_SIGNATURE = new Uint8Array([137,80,78,71,13,10,26,10]);
 
@@ -16,9 +14,8 @@ export async function inflateZlib(compressed) {
   } catch (_) { return null; }
 }
 
-// True 16-bit PNG decode: bypasses the browser's 8-bit canvas pipeline.
-// `buf` is the file as a Uint8Array. Returns {w,h,luma:Float32Array(0-255),luma8}
-// or null (not a 16-bit PNG / unsupported).
+// buf: the file as a Uint8Array. Returns {w,h,luma:Float32Array(0-255),luma8},
+// or null when it is not a 16-bit PNG or unsupported.
 export async function decodePNG16(buf, inflate = inflateZlib) {
   if (buf.length < 33 || buf[0] !== 137 || buf[1] !== 80 || buf[2] !== 78 || buf[3] !== 71 ||
       buf[4] !== 13 || buf[5] !== 10 || buf[6] !== 26 || buf[7] !== 10) return null;

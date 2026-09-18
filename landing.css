@@ -1,6 +1,3 @@
-/* Landing page. Shares the tokens, fonts and base with the tools but keeps its
-   own layout: a serif title over three tool cards on a faint grid. */
-
 body {
   --grid: color-mix(in srgb, var(--accent) 6.5%, transparent);
   background:

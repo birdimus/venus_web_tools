@@ -2,15 +2,12 @@ import { computeSDF, distanceTransformArgmin, downscaleMask } from './edt.js';
 import { buildFrontEnd } from './contours.js';
 
 // ---------- two-field output (§3: wedge masks + 2x distance transform) ----------
-// Per NOTES.md section 3.2 (Green 2007 §4.3). For each convex corner, build two
-// wedge triangles from the fitted tangents and add one to each mask. The SDF of
-// each mask then measures perpendicular distance to one continued edge line, and
-// min(R,G) after sampling is the AND of the two half-planes: a sharp corner.
-// Concave corners get no wedges, so both channels hold the plain field there and
-// the corner renders as in 1-channel output. A concave corner needs max, not
-// min; writing max(fieldA,fieldB) into both channels was tried and moved the
-// rendered corner by 1.4% (NOTES.md 8.6), because one interpolated field rounds
-// the corner whatever it stores.
+// NOTES.md §3.2 (Green 2007 §4.3): each convex corner adds one wedge triangle
+// from its fitted tangents to each mask, so each field measures distance to one
+// continued edge line and min(R,G) after sampling is the AND of two half-planes.
+// Concave corners get no wedge (they would need max); storing max(A,B) in both
+// channels was measured worse (NOTES.md §8.6), since one interpolated field
+// rounds the corner whatever it holds.
 
 // Scanline triangle fill on a binary mask (pixel centers, half-plane test).
 export function rasterizeTriangle(mask, w, h, ax, ay, bx, by, cx, cy, value) {
@@ -31,10 +28,9 @@ export function rasterizeTriangle(mask, w, h, ax, ay, bx, by, cx, cy, value) {
   }
 }
 
-// Triangle fill clipped to the corner's territory (§3.3): a pixel is only
-// filled if its nearest boundary pixel of the BASE mask (argmin of the
-// distance transform) lies on this corner's two edge runs (owner map).
-// Prevents a wedge from crossing a neighbouring stroke and filling a gap.
+// Triangle fill clipped to the corner's territory (§3.3): a pixel is filled only
+// if its nearest base-mask boundary pixel (argmin of the distance transform) is
+// owned by this corner, so a wedge cannot cross a neighbouring stroke.
 export function rasterizeTriangleClipped(mask, w, h, ax, ay, bx, by, cx, cy, value, clip) {
   const { base, tIn, tOut, owner, cornerIdx } = clip;
   const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
@@ -98,7 +94,6 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
     allCorners.push({ x: k.x, y: k.y, tIn: k.tIn, tOut: k.tOut,
                       convex: k.convex, L: L0 });
   }
-  // Cap L by nearest-corner distance.
   for (let i = 0; i < allCorners.length; i++) {
     let minD2 = Infinity;
     for (let j = 0; j < allCorners.length; j++) {
@@ -112,11 +107,9 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
       allCorners[i].L = Math.min(allCorners[i].L, 0.4*Math.sqrt(minD2));
     }
   }
-  // §5.6 working-resolution cap: trace/find corners at full input res (vector
-  // geometry is exact), but rasterize the wedge masks and run the two distance
-  // transforms at min(input, 4*output). Corner positions and wedge lengths are
-  // scaled by (sx, sy); tangents are unit directions, unaffected. capRes=false
-  // keeps the old full-resolution path for A/B comparison.
+  // §5.6 working-resolution cap: corners are found at full input res (exact
+  // vector geometry); wedge masks and distance transforms run at min(input,
+  // 4*output). Positions and lengths scale by (sx, sy); unit tangents do not.
   let ww2 = pw, wh2 = ph, sx = 1, sy = 1, base = pmask, spread2 = spreadW;
   if (capRes) {
     ww2 = Math.min(pw, 4*ow); wh2 = Math.min(ph, 4*oh);
@@ -128,9 +121,8 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
     k.cx = k.x*sx; k.cy = k.y*sy; k.Lx = k.L*sx; k.Ly = k.L*sy;
   }
   const map2 = v => Math.max(0, Math.min(1, 0.5 + v/(2*spread2)));
-  // §3.3: clip wedges to the corner's territory. Argmin of the base-mask
-  // distance transform gives each pixel's nearest boundary pixel; the owner
-  // map marks which corner's edge runs each boundary pixel belongs to.
+  // §3.3: argmin of the base-mask distance transform gives each pixel's nearest
+  // boundary pixel; the owner map says which corner's edge runs it belongs to.
   const n2 = ww2*wh2, INF2 = 1e20;
   const fIn = new Float64Array(n2), fOut = new Float64Array(n2);
   for (let i = 0; i < n2; i++) { fIn[i] = base[i] ? 0 : INF2; fOut[i] = base[i] ? INF2 : 0; }
@@ -138,7 +130,6 @@ export function buildTwoField(pmask, pw, ph, f, spreadW, ow, oh, { sign, capRes 
   const argOut = clipWedges ? distanceTransformArgmin(fOut, ww2, wh2) : null;
   const owner = new Int32Array(n2).fill(-1);
   if (clipWedges) stampCornerOwners(owner, ww2, wh2, allCorners);
-  // Two masks: add the wedges of every convex corner.
   const maskA = new Uint8Array(base), maskB = new Uint8Array(base);
   let numConvex = 0;
   allCorners.forEach((k, ki) => {

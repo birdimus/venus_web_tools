@@ -1,7 +1,5 @@
-// Lit material preview: one fullscreen GGX shader over the generated normal
-// map. WebGL2 preferred, WebGL1 fallback; the GLSL is a template so both
-// versions share it. Normals upload as RGBA16F half floats when the context
-// supports it, otherwise from the 8-bit normal canvas.
+// GGX lit preview. WebGL2 preferred, WebGL1 fallback: the GLSL is a template so both share it.
+// Normals upload as RGBA16F half floats when the context supports it, else from the 8-bit canvas.
 import { packHalfFloatNormals } from './lib/half.js';
 
 const MAX_PREVIEW_SIZE = 2048;

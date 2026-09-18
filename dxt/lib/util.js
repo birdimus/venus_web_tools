@@ -8,8 +8,6 @@ export function formatBytes(n) {
   return `${v.toFixed(i ? (v < 10 ? 1 : 0) : 0)} ${units[i]}`;
 }
 
-// File-name stem safe for a download: extension dropped, runs of anything
-// outside [a-z0-9_-] collapsed to a dash.
 export function sanitizeName(name) {
   return (name || 'packed-texture').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'packed-texture';
 }

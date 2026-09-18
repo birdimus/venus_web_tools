@@ -1,6 +1,4 @@
-// SDF generation worker (NOTES.md §5.7). Receives rasterized RGBA + settings,
-// posts progress at phase boundaries and transfers the Float32 channels back.
-// Each job owns its cancel flag, so a late `cancel` can never hit a newer job.
+// One cancel flag per job, so a late `cancel` never hits a newer job (NOTES.md §5.7).
 import { runSdfJob } from './lib/pipeline.js';
 
 let current = null;

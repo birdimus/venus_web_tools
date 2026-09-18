@@ -1,16 +1,10 @@
-// BCn encode/decode over the WebAssembly codec: dxt/bcn.wasm and its SIMD twin
-// dxt/bcn-simd.wasm are venus-bcn (venus_engine core/bcn, built by
-// core/bcn_wasm/build.sh; see tests/bcn-provenance.txt) and produce the same
-// bytes. No fetch here: the caller supplies the module bytes, so this also
-// runs under jsc (tests/).
-//
-// Surfaces are tightly packed RGBA8 of any size. The codec clamps reads at the
-// right and bottom edges, so partial blocks see their last row and column
-// repeated, and decoding writes only the w x h region.
+// bcn.wasm and bcn-simd.wasm are the same codec and produce the same bytes.
+// No fetch here: the caller supplies the module bytes.
+// Surfaces are tightly packed RGBA8 of any size: the codec clamps reads at the
+// right and bottom edges, and decoding writes only the w x h region.
 
-// Rows handed to the encoder per call. Blocks are independent, so a surface
-// encoded in strips of whole blocks is byte-identical to one call; the strips
-// exist so a slow tier can report progress inside a level.
+// Rows per encoder call. Strips exist only for progress reporting: blocks are
+// independent, so the output is byte-identical to one call.
 export const STRIP_ROWS = 64;
 
 export const QUALITY_FAST = 0, QUALITY_HIGH = 1;
@@ -77,9 +71,8 @@ export async function createBCn(wasmBytes) {
   return { encodeBCn, decodeBCn, blockBytes: E.bcn_block_bytes };
 }
 
-// levels: [{w, h, buffer}] RGBA, largest first. Returns the encoded levels and,
-// when decodeBase is set, level 0 decoded again for the BCn/Diff views and PSNR.
-// onProgress(done, total) counts 4x4 blocks across the whole chain.
+// levels: [{w, h, buffer}] RGBA, largest first. decodeBase also returns level 0
+// decoded. onProgress(done, total) counts 4x4 blocks across the whole chain.
 export function encodeLevels(codec, { fmt, quality, levels, decodeBase }, onProgress) {
   const total = levels.reduce((n, l) => n + blocksOf(l.w, l.h), 0);
   const encoded = [];

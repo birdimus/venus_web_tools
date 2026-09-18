@@ -1,6 +1,3 @@
-// Height -> tangent-space normals (Sobel), plus the ordered dither used when
-// quantizing to 8 bits.
-
 const BAYER4 = [
   0, 8, 2, 10,
   12, 4, 14, 6,
@@ -34,10 +31,9 @@ export async function sobelNormals(src, w, h, { ySign, dither, bands }, isCancel
   const d = new Uint8ClampedArray(w * h * 4);
   const normalFloat = new Float32Array(w * h * 3);
   const at = (x, y) => src[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)];
-  // Individual Sobel per EQ band: blend gradients before normalize.
-  // Mathematically equivalent to Sobel(sum) by linearity, but differences
-  // are taken on unamplified band values, avoiding catastrophic cancellation
-  // when a band has large gain (e.g. 41.4x on near-zero residuals).
+  // Per-band Sobel, blended before normalizing: equal to Sobel(sum) by linearity, but the
+  // differences are taken on unamplified band values, which avoids catastrophic
+  // cancellation when a band has a large gain (e.g. 41.4x on near-zero residuals).
   const useBandSobel = !!(bands && bands.imgs && bands.imgs.length === 5);
   const bandAt = useBandSobel ? bands.imgs.map(band =>
     (x, y) => band[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + (x < 0 ? 0 : x >= w ? w - 1 : x)]

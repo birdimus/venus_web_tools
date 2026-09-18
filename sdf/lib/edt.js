@@ -1,5 +1,4 @@
 // Euclidean distance transforms and the 1-channel SDF built on them.
-// DOM-free: runs in the worker and under jsc (tests/).
 
 // ---------- 1D squared distance transform (Felzenszwalb & Huttenlocher) ----------
 export function dt1d(f, n, d, v, z, a) {
@@ -26,13 +25,11 @@ export function distanceTransform(src, w, h) {
   const tmp = new Float64Array(w*h);
   const col = new Float64Array(h), dcol = new Float64Array(h);
   const v = new Int32Array(Math.max(w,h)), z = new Float64Array(Math.max(w,h)+1);
-  // columns
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) col[y] = src[y*w+x];
     dt1d(col, h, dcol, v, z);
     for (let y = 0; y < h; y++) tmp[y*w+x] = dcol[y];
   }
-  // rows
   const out = new Float64Array(w*h);
   const row = new Float64Array(w), drow = new Float64Array(w);
   for (let y = 0; y < h; y++) {

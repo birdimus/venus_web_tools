@@ -1,5 +1,4 @@
-// BCn encoder worker. The codec starts loading as soon as the worker does, so
-// the fetch overlaps with the user picking images.
+// The codec is fetched eagerly so the download overlaps with the user picking images.
 import { createBCn, encodeLevels, wasmSimdSupported } from './lib/bcn-codec.js';
 
 const wasmFile = wasmSimdSupported() ? 'bcn-simd.wasm' : 'bcn.wasm';

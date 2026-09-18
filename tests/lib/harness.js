@@ -1,5 +1,4 @@
-// Shared helpers for the jsc golden tests. No DOM, no Node: runs under
-// `jsc -m` (see tests/README.md). jsc has print()/read()/writeFile() but no console.
+// Helpers for the jsc golden tests. jsc has print()/read()/writeFile() but no console.
 
 export function fnv1a(bytes) {
   let h = 0x811c9dc5;
@@ -22,7 +21,6 @@ function utf8(str) {
   return out;
 }
 
-// Stable one-line fingerprint of a scenario result value.
 export function digest(value) {
   if (value === null || value === undefined) return String(value);
   if (ArrayBuffer.isView(value)) {
@@ -50,8 +48,7 @@ export function randomBytes(n, seed) {
   return out;
 }
 
-// Smooth-ish deterministic height field in 0..255 (sum of a few sines + noise)
-// so blur/Sobel/EQ stages see real gradients, not white noise.
+// Smooth deterministic height field (sines + noise) so blur/Sobel/EQ stages see real gradients.
 export function heightField(w, h, seed) {
   const next = lcg(seed), out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -64,8 +61,7 @@ export function heightField(w, h, seed) {
   return out;
 }
 
-// Binary test shape for the SDF front end: a notched square (convex and
-// concave corners), a disc (no corners), a ring (hole), and two pixels
+// Notched square (convex and concave corners), disc, ring (hole), and two pixels
 // touching diagonally (the saddle case in contour tracing).
 export function shapeMask(w, h) {
   const m = new Uint8Array(w * h);
@@ -91,8 +87,7 @@ export function shapeMask(w, h) {
   return m;
 }
 
-// RGBA image of shapeMask: `alpha` puts the shape in the alpha channel,
-// otherwise it is opaque white-on-black (exercises the luminance path).
+// alpha: shape in the alpha channel; otherwise opaque white-on-black (the luminance path).
 export function shapeRGBA(w, h, alpha) {
   const m = shapeMask(w, h), out = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
@@ -103,8 +98,7 @@ export function shapeRGBA(w, h, alpha) {
   return out;
 }
 
-// Inflate for zlib streams made only of stored blocks (what the PNG writer
-// emits when CompressionStream is missing, as it is under jsc).
+// Inflate for stored-block zlib streams: what the PNG writer emits without CompressionStream, as under jsc.
 export function inflateStored(zlib) {
   let p = 2;
   const chunks = [];

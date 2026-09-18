@@ -1,6 +1,4 @@
-/* Shared components for the tool pages. Values come from tokens.css; page
-   stylesheets add only what is unique to one tool.
-   State classes: .is-* / .has-* (set from JS). Breakpoints: 1180 / 940 / 700 / 420. */
+/* State classes are .is-* / .has-*, set from JS. Breakpoints: 1180 / 940 / 700 / 420. */
 
 /* ---------- suite header ---------- */
 .suitebar {

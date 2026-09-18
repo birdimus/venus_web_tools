@@ -1,5 +1,3 @@
-// Height-field stages: levels/sharpen/smooth/invert, display and 16-bit
-// conversions, cavity AO, and the AI depth tensor -> height resample.
 // Heights are Float32Array in 0-255 units (they may leave that range after the EQ).
 import { boxBlurFloatInto, gaussianLowpass } from './filters.js';
 
@@ -56,9 +54,8 @@ export function displayHeight(values) {
 }
 
 export function heightToUint16(values) {
-  // Direct 0-255 -> 0-65535 mapping (inverse of decodePNG16's /257).
-  // Do NOT use heightDisplayTransform here: it normalizes to min/max,
-  // which breaks roundtrip for processed heights outside 0-255.
+  // Direct 0-255 -> 0-65535 (inverse of decodePNG16's /257). Not heightDisplayTransform:
+  // that normalizes to min/max and breaks the round trip for heights outside 0-255.
   const out = new Uint16Array(values.length);
   for (let i = 0; i < values.length; i++) {
     out[i] = Math.max(0, Math.min(65535, Math.round(values[i] * 257)));

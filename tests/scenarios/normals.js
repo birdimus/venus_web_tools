@@ -1,5 +1,4 @@
-// Golden scenarios for normals/lib. `api` is the flat set of lib exports plus
-// the wrappers defined in tests/api/normals.js.
+// Golden scenarios for normals/lib.
 import { heightField, randomBytes, lcg, png16 } from '../lib/harness.js';
 
 const BASE = {

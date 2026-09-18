@@ -1,5 +1,4 @@
-// Golden scenarios for dxt/lib. `api` is the flat set of lib exports plus the
-// helpers defined in tests/api/dxt.js (wasmBytes, psnrLabel, presetTable).
+// Golden scenarios for dxt/lib.
 import { randomBytes, heightField, lcg } from '../lib/harness.js';
 
 // Two RGBA "textures": one smooth (compresses like real data), one noisy.
@@ -100,8 +99,8 @@ export async function run(api) {
     return seen.join() === '80,160,190' && a.length === b.length && a.every((v, i) => v === b[i]);
   });
 
-  // BC1 from this page is read by engines that sample its alpha: even on content
-  // that invites the 3-colour transparent index, every texel must decode opaque.
+  // Engines sample BC1 alpha, so every texel must decode opaque even on content
+  // that invites the 3-colour transparent index.
   const dark = new Uint8Array(32 * 32 * 4), nextDark = lcg(4242);
   for (let i = 0; i < 32 * 32; i++) {
     const black = nextDark() < 96;

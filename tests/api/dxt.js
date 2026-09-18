@@ -1,5 +1,4 @@
-// Flat view of dxt/lib for tests/scenarios/dxt.js, plus the few helpers the
-// scenarios need that are not lib exports.
+// Flat view of dxt/lib, plus helpers the scenarios need.
 import * as util from '../../dxt/lib/util.js';
 import * as formats from '../../dxt/lib/formats.js';
 import * as pack from '../../dxt/lib/pack.js';

@@ -1,6 +1,3 @@
-/* BCn Texture Exporter: what is unique to this tool. Everything else is
-   /shared/components.css. */
-
 .workbench {
   --wb-cols: 264px minmax(420px, 1fr) minmax(320px, .7fr);
   --wb-cols-lg: 248px minmax(380px, 1fr) minmax(300px, .7fr);

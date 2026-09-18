@@ -1,11 +1,9 @@
-// Pixel math for the preview tabs and the PSNR readout.
 import { clamp } from './util.js';
 
 const CHANNEL_VIEWS = { r: 0, g: 1, b: 2, a: 3 };
 export const DIFF_GAIN = 6;   // absolute error is amplified before the heat ramp
 
-// RGBA to show for `view`, or null when the view needs a decoded image that
-// does not exist (the caller falls back to 'packed').
+// null when the view needs a decoded image that does not exist (the caller falls back to 'packed').
 export function renderView(view, data, decoded, w, h) {
   if (view === 'packed') return new Uint8ClampedArray(data);
   if (view in CHANNEL_VIEWS) {

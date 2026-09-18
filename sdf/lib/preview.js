@@ -1,6 +1,3 @@
-// Pixel math for the field view, the PNG export and the test render. The
-// canvas work (sizing, zoomed drawImage) stays in app.js.
-
 // Pack mapped [0,1] channels into RGBA bytes. A missing channel either
 // replicates channel 1 (preview: a 1-channel field reads as grey) or takes a
 // constant byte (export: unused channels are 255).
@@ -16,18 +13,17 @@ export function fieldsToRGBA(ch1, ch2, ch3, n, missing) {
   return out;
 }
 
-// What an SDF shader does, on the CPU, in place on `rd` (RGBA bytes holding the
-// bilinearly resampled channels, dw x dh). Reconstruct the scalar field AFTER
-// sampling: median(R,G,B) for 3ch; 2ch convex: min(R,G) when positive-inside
-// (AND = intersection of the two half-planes), max(R,G) when positive-outside
-// (sign flips the Boolean; 2ch B carries the 1-channel field and is not part
-// of the decode). Then fwidth-based smoothstep antialiasing into alpha.
+// An SDF shader on the CPU, in place on `rd` (RGBA bytes of the bilinearly
+// resampled channels, dw x dh). The field is reconstructed AFTER sampling:
+// median(R,G,B) for 3ch; for 2ch min(R,G) when positive-inside (AND of the two
+// half-planes), max(R,G) when positive-outside; 2ch B is not part of the decode.
+// Then fwidth-based smoothstep antialiasing into alpha.
 export function shadeCoverage(rd, dw, dh, { chan, sign, ink = [235, 235, 235] }) {
   const sdf=new Float32Array(dw*dh);
   for(let i=0;i<dw*dh;i++){
     const r=rd[i*4]/255, g=rd[i*4+1]/255, b=rd[i*4+2]/255;
     let v;
-    if(chan===3){ v=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b)); } // median
+    if(chan===3){ v=Math.max(Math.min(r,g),Math.min(Math.max(r,g),b)); }
     else if(chan===2){ v=sign>0?Math.min(r,g):Math.max(r,g); }
     else { v=r; }
     sdf[i]=v;

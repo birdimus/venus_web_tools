@@ -1,7 +1,4 @@
-/* The sponsored slot under the suite header: a 728x90 leaderboard that becomes
-   a 320x50 mobile banner. Markup: /ad/ad.html. Rules: the disclosure line
-   stays with the slot, no price is ever shown, and the photo is served from
-   this directory so there is no third-party image request. */
+/* Sponsored slot: a 728x90 leaderboard, 320x50 on phones. Markup: /ad/ad.html. */
 
 /* shared/components.css hides .ad-wrap until this stylesheet loads. */
 .ad-wrap {

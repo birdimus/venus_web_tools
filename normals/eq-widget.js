@@ -1,7 +1,3 @@
-// The five-band EQ control: a canvas with draggable band handles over an RMS
-// spectrum. Presentation only; the band maths is in lib/eq.js.
-// Drag a handle or use the arrow keys; double-tap or Enter resets a band to
-// the reference gain.
 import { readTokens } from '../shared/ui.js';
 import { EQ_BAND_NAMES, EQ_REFERENCE_GAIN, gainToEQPosition, eqPositionToGain, formatGain, frequencyBandModel } from './lib/eq.js';
 
@@ -10,8 +6,7 @@ const HIT_RADIUS = 22;        // px around a handle that grabs it
 const DOUBLE_TAP_MS = 340;
 const KEY_STEP = .015;        // arrow-key step along the log gain axis
 
-// Canvas 2D cannot use CSS variables, so the palette is read from the design
-// tokens once. `alpha` entries are drawn through globalAlpha.
+// Canvas 2D cannot read CSS variables, so the tokens are read once. `alpha` entries go through globalAlpha.
 function readPalette() {
   const t = readTokens('--well', '--line-faint', '--line-strong', '--dim', '--muted', '--ink', '--accent', '--highlight', '--font-mono');
   return {

@@ -1,5 +1,3 @@
-// Channel packing: every output channel is one input channel (or a constant)
-// pushed through levels, gamma and an optional invert.
 import { clamp } from './util.js';
 
 export const CHANNELS = ['R', 'G', 'B', 'A'];
@@ -9,9 +7,7 @@ const CHANNEL_INDEX = { R: 0, G: 1, B: 2, A: 3 };
 
 const map = (source, channel) => ({ source, channel, invert: false });
 
-// One entry per preset: badge text, what each source slot holds, the channel
-// mappings it applies (null = leave as they are), and the export settings it
-// forces. `srgb: 'from-source-a'` follows slot A's colour space.
+// mappings: null leaves the current ones. srgb: 'from-source-a' follows slot A's colour space.
 export const PRESETS = {
   'custom': {
     badge: ['RGBA', 'custom'], roles: ['Source A', 'Source B', 'Source C', 'Source D'],

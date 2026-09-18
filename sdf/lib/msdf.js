@@ -20,8 +20,7 @@ export function msdfSwitchColor(color, seed, banned) {
   const shifted = color << (1 + ex[0]);
   return [((shifted | (shifted >> 3)) & MSDF_W), ex[1]];
 }
-// Color one contour's n edges given the corner edge-indices (edge starting at
-// each corner vertex). Port of edgeColoringSimple fed with explicit corners.
+// Port of edgeColoringSimple, fed the explicit corner edge-indices.
 export function msdfColorContour(n, cornerIdx, seed) {
   const colors = new Array(n).fill(0);
   const corners = [...cornerIdx].sort((a,b) => a-b);
@@ -55,16 +54,10 @@ export function msdfColorContour(n, cornerIdx, seed) {
   }
   return { colors, seed };
 }
-// Build the MSDF edge list from the front end. Each contour's n simplified
-// points become n LinearSegments with colors; prev/next linked per contour.
-// Corner vertices are snapped to the fitted apexes so edges meet exactly at
-// the explicit corners (required for the perpendicular-distance logic).
 // Upstream Shape::normalize + edgeColoringSimple teardrop for contours with
-// fewer than three edges: each edge is split into thirds; a 2-edge contour is
-// re-rooted to start at the corner vertex. Returns {pts, cornerIdx} with the
-// corner remapped to vertex 0. Feeding the result through the n>=3 teardrop
-// path (symmetricalTrichotomy) then yields exactly upstream's colors:
-// [c0,c0,c1,c1,c2,c2] for 2 edges, [c0,c1,c2] for 1.
+// fewer than three edges: each edge is split into thirds and a 2-edge contour
+// re-rooted at its corner (remapped to vertex 0), so symmetricalTrichotomy then
+// yields upstream's colors: [c0,c0,c1,c1,c2,c2] for 2 edges, [c0,c1,c2] for 1.
 export function msdfSplitThirds(pts, cornerIdx) {
   const n = pts.length;
   const lerp = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
@@ -86,18 +79,18 @@ export function msdfBuildShape(fe, seed) {
   const edges = [];
   let sd = BigInt(seed || 0);
   for (const c of fe) {
-    let pts = c.points.map(p => [p[0], p[1]]); // copy
+    let pts = c.points.map(p => [p[0], p[1]]);
     let n = pts.length;
     if (n < 2) continue;
-    // Snap corner vertices to the fitted apexes.
+    // Corners sit on the fitted apexes: the perpendicular-distance logic needs
+    // edges to meet exactly there.
     for (const k of c.corners) {
       const vi = ((k._vi % n) + n) % n;
       pts[vi] = [k.x, k.y];
     }
     let cornerIdx = c.corners.map(k => ((k._vi % n) + n) % n);
-    // Skip degenerate edges (upstream import-font.cpp adds an edge only when its
-    // endpoint differs from the current position). A corner flag moves to the
-    // vertex that is kept.
+    // Skip degenerate edges (upstream import-font.cpp adds an edge only when the
+    // endpoint moves); a corner flag moves to the vertex that is kept.
     {
       const isCorner = new Uint8Array(n);
       for (const i of cornerIdx) isCorner[i] = 1;
@@ -121,9 +114,7 @@ export function msdfBuildShape(fe, seed) {
         if (n < 2) continue;
       }
     }
-    // Contours with fewer than three edges are split into thirds first
-    // (NOTES.md §4.1). The front end guarantees n>=3 (buildFrontEnd drops
-    // shorter), so this is defensive.
+    // Contours with fewer than three edges are split into thirds (NOTES.md §4.1).
     if (n < 3 && (n === 1 || cornerIdx.length === 1)) {
       const sp = msdfSplitThirds(pts, cornerIdx);
       pts = sp.pts; cornerIdx = sp.cornerIdx; n = pts.length;
@@ -348,11 +339,9 @@ export function msdfEvalTexel(edges, px, py, chR, chG, chB) {
   }
   return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py), b: msdfChanDist(chB, px, py) };
 }
-// Cached texel evaluation (§5.4). `last` tracks the previous evaluated query
-// point {px,py,init}; minima are inflated by 1.001× the move distance (upstream
-// reset), then edges that cannot beat them are skipped via isEdgeRelevant.
-// Bit-identical to msdfEvalTexel. Returns {r,g,b,skipped} where skipped counts
-// pruned edges.
+// Cached evaluation (§5.4), bit-identical to msdfEvalTexel: minima are inflated
+// by 1.001x the move from `last` (upstream reset) and edges that cannot beat
+// them are skipped. `skipped` counts pruned edges.
 export function msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last) {
   let delta = 0;
   if (last.init) {
@@ -368,13 +357,11 @@ export function msdfEvalTexelCached(edges, caches, px, py, chR, chG, chB, last) 
   return { r: msdfChanDist(chR, px, py), g: msdfChanDist(chG, px, py),
            b: msdfChanDist(chB, px, py), skipped };
 }
-// Build the 3-field MSDF at output resolution. Returns {o1,o2,o3} mapped [0,1].
-// Sign: front-end contours are outer=CW / holes=CCW in y-down, so msdf raw d
-// is negative inside; negate then apply `sign` to match the 1-ch convention.
-// ch1: raw 1-channel SDF at working res (user convention, working px) for the
-// §5.3 band test. Yields every 64 rows; returns null if superseded (§5.7).
-// ch1 is the §5.6 capped-res 1-channel SDF (cw×ch, distances in capped-px);
-// wScale converts full working px to capped-px.
+// 3-field MSDF at output resolution -> {o1,o2,o3} mapped to [0,1]. Front-end
+// contours are outer=CW / holes=CCW in y-down, so raw msdf distance is negative
+// inside: negate, then apply `sign` for the 1-channel convention. ch1 is the
+// §5.6 capped-res 1-channel SDF (cw x ch, capped px) for the §5.3 band test;
+// wScale converts working px to capped px. Yields every 64 rows; null if cancelled.
 export async function buildThreeField(pmask, pw, ph, f, spreadW, ow, oh, { seed = 0, ch1, cw, ch, wScale, sign, pxRange, isCancelled }) {
   const fe = buildFrontEnd(pmask, pw, ph, f);
   const edges = msdfBuildShape(fe, seed);
@@ -415,7 +402,7 @@ export async function buildThreeField(pmask, pw, ph, f, spreadW, ow, oh, { seed 
   }
   // Error correction (§4.4): pxRange in output texels (2 x spread).
   const fixed = msdfErrorCorrect(o1, o2, o3, ow, oh, edges, pxRange);
-  // stats: texels fixed by error correction, texels skipped by the band test,
-  // edge evaluations pruned by the EdgeCache out of evaled*numEdges.
+  // stats: texels fixed by error correction, skipped by the band test, and edge
+  // evaluations pruned by the EdgeCache out of evaled*numEdges.
   return { o1, o2, o3, numEdges: edges.length, stats: { fixed, skipped, pruned, evaled } };
 }

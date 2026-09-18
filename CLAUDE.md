@@ -13,7 +13,7 @@ Static site for **icosahedra.com** (see `CNAME`): browser-only image tools for g
 | `/dxt/` | `dxt/` | BCn Texture Exporter: channel packing → BC1/3/4/5/7 → DDS |
 | `/sdf/` | `sdf/` | SDF Generator: shape image → 1-channel SDF, 2-channel convex-corner field, or 3-channel MSDF |
 | | `shared/` | Design tokens, base and component CSS, fonts, `ui.js`, canonical header snippet |
-| | `ad/` | The sponsored slot: `ad.css`, `ad.html` (canonical snippet), `moccamaster.webp` |
+| | `ad/` | The sponsored slot, currently disabled (see below): `ad.css`, `ad.html` (canonical snippet), `moccamaster.webp` |
 | | `tests/` | jsc golden-output tests for the `*/lib/` modules |
 
 The pages brand themselves "NYX Graphics"; `README.md` calls the project "Icosahedra Tool Suite". Both names are in use.
@@ -49,15 +49,15 @@ The goldens were first captured from the original single-file pages, so a pass m
   The palette is the original warm sepia rotated −80° in OKLCH hue; `--error`, `--ok` and `--chan-*` are deliberately not part of the rotation.
 - **No inline `<style>`, `style=""` or `on*=""`.** Page CSS is `<page>/<page>.css` and holds only what is unique to that tool; anything two pages need goes in `shared/components.css`. JS sets state through `is-*` / `has-*` classes, `hidden`, `disabled`, `data-*` and `aria-*`, and looks elements up by id or `data-*`, not by styling class.
 - **Prefer HTML/CSS to presentation JS.** Tabs and segmented controls are radio inputs (`.tabs`, `.seg`) styled with `:checked`; a listener exists only where the choice feeds logic. Slider readouts are `<output for>` filled by the one delegated listener in `initRanges()` (format with `data-decimals` / `data-prefix` / `data-suffix`, or pass a formatter for non-linear sliders; call `syncRange(input)` after setting a value from script). Progress is `<progress>`. The `--range-fill` sync must stay in JS because WebKit has no native filled-track part.
-- **Header and ad are duplicated markup, shared CSS.** There is no include mechanism. The blocks between `<!-- shared:header -->` / `<!-- shared:ad -->` comments must match `shared/header.html` and `ad/ad.html` exactly, except for `aria-current="page"`. After editing one, copy it to all three tool pages and check (must print `1` twice):
-  `for b in header:shared/header.html ad:ad/ad.html; do n=${b%%:*}; for f in normals/index.html dxt/index.html sdf/index.html ${b#*:}; do sed -n "/<!-- shared:$n -->/,/<!-- \/shared:$n -->/p" $f | sed 's/ aria-current="page"//' | shasum; done | sort -u | wc -l; done`
-  The landing page has neither: its cards are the navigation.
+- **Header (and ad, when enabled) are duplicated markup, shared CSS.** There is no include mechanism. The block between `<!-- shared:header -->` comments must match `shared/header.html` exactly, except for `aria-current="page"`; the same holds for `<!-- shared:ad -->` and `ad/ad.html` whenever the ad is on. After editing one, copy it to all three tool pages and check (must print `1` per block):
+  `for b in header:shared/header.html; do n=${b%%:*}; for f in normals/index.html dxt/index.html sdf/index.html ${b#*:}; do sed -n "/<!-- shared:$n -->/,/<!-- \/shared:$n -->/p" $f | sed 's/ aria-current="page"//' | shasum; done | sort -u | wc -l; done`
+  (add `ad:ad/ad.html` to the list while the ad is enabled). The landing page has neither: its cards are the navigation.
 - **Privacy promise: image data never leaves the tab.** The only network requests are same-origin assets, plus `@huggingface/transformers` from jsDelivr and the model download from Hugging Face when AI depth is used. Fonts are self-hosted (`shared/fonts/`, OFL). Do not add others.
 - Browser floor: Chrome/Edge 111, Safari 16.2, Firefox 121 (`:has()`, `color-mix()`, module workers).
 
 ## Design system (`shared/`)
 
-`tokens.css` (palette, type scale, density and control-size tokens, `@font-face`) → `base.css` (reset, element defaults, `.note`, `.mono-label`, `.visually-hidden`, `.is-busy` / `.is-error`) → `components.css` → `/ad/ad.css` → page CSS, linked in that order. The Normal Map Generator's compact look is the reference; its spacing became the density tokens, and there is no density toggle.
+`tokens.css` (palette, type scale, density and control-size tokens, `@font-face`) → `base.css` (reset, element defaults, `.note`, `.mono-label`, `.visually-hidden`, `.is-busy` / `.is-error`) → `components.css` → (`/ad/ad.css`, only while the ad is enabled) → page CSS, linked in that order. The Normal Map Generator's compact look is the reference; its spacing became the density tokens, and there is no density toggle.
 
 Components: `.suitebar` / `.suite-nav`; `.shell > .workbench` (rail + panes; a page sets `--wb-cols`, `--wb-cols-lg`, `--wb-cols-md`); `.toolrail` of `.rail-section`s with `.section-heading`; `.panel.pane` with `.pane-head` / `.pane-body` / `.pane-foot`; `.control-group`, `.control-grid`; slider row `.control > .control-head + input[type=range]`; `label.toggle-row > .toggle-copy + .switch`; `.seg`, `.tabs`; `.select-row`, `.field`, `.field-grid`; `.btn` + `-primary | -secondary | -ghost`, `-sm | -xs`, `-block`, `.btn-grid`; `label.drop` with `.drop-art` / `.drop-copy`; `.stage` (checkerboard viewport, `.is-ready` hides its `.empty`); `.statusbar`, `.status-line`, `progress.progress`. Breakpoints: 1180 / 940 / 700 / 420, and 760 inside `ad.css`. `components.css` hides `.ad-wrap` and `ad.css` re-shows it, so a blocked ad stylesheet hides the slot rather than leaving an unstyled image.
 
@@ -99,4 +99,6 @@ Components: `.suitebar` / `.suite-nav`; `.shell > .workbench` (rail + panes; a p
 
 ## Ad slot
 
-All three tool pages carry an Amazon Associates card for the Technivorm Moccamaster (`https://amzn.to/4rgH0i2`, `rel="sponsored"`) directly under the header. Rules: the disclosure line stays with the slot, never show a price, and the photo is the author's own, served from `/ad/` so there is no third-party image request. The earlier README says the link is tracked outside this repo in `~/workspace/affiliate-audit/links.csv` under the slug `moccamaster`.
+**Currently disabled** (September 2026): no tool page links `/ad/ad.css` or carries the `<!-- shared:ad -->` block. The slot's files stay in `ad/` so it can come back. To re-enable, add `<link rel="stylesheet" href="/ad/ad.css" />` after the `components.css` link and paste `ad/ad.html` directly under the header block on all three tool pages, then run the sync check above with `ad:ad/ad.html` included.
+
+When enabled, it is an Amazon Associates card for the Technivorm Moccamaster (`https://amzn.to/4rgH0i2`, `rel="sponsored"`) directly under the header. Rules: the disclosure line stays with the slot, never show a price, and the photo is the author's own, served from `/ad/` so there is no third-party image request. The earlier README says the link is tracked outside this repo in `~/workspace/affiliate-audit/links.csv` under the slug `moccamaster`.

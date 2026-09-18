@@ -62,8 +62,7 @@ export function separableGaussianInto(src, w, h, sigma, tmp, out) {
 }
 
 export function gaussianLowpass(src, w, h, sigma) {
-  // Full-res direct separable Gaussian — no multirate approximation.
-  // Slow for large sigma; validate correctness first, optimize later.
+  // Direct separable Gaussian at full resolution; no multirate approximation.
   const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
   separableGaussianInto(src, w, h, sigma, tmp, out);
   return out;

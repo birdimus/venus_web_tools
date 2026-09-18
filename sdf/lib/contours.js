@@ -1,19 +1,10 @@
-// ---------- front end (§2: bitmap -> oriented polylines with real corners) ----------
-// Per NOTES.md section 2. Shared by the two-field (§3) and three-field (§4)
-// constructions. This is the only genuinely hard part: a corner is exactly
-// the information a raster distance field throws away.
-//
-// Output of buildFrontEnd(mask, w, h, f):
-//   [{ points: [[x,y],...]  // simplified, closed (not duplicated), consistently oriented
-//    , area: number         // signed area (working px^2)
-//    , isOuter: bool        // true = outer contour, false = hole
-//    , corners: [{x, y, tIn:[dx,dy], tOut:[dx,dy], convex:bool, turnAngle}] }]
-// f = working px per output texel (inputWidth / outSize).
+// ---------- front end (NOTES.md §2: bitmap -> oriented polylines with corners) ----------
+// buildFrontEnd(mask, w, h, f) -> [{ points: [[x,y],...] closed, not duplicated;
+//   area: signed, working px^2; isOuter; corners: [{x, y, tIn, tOut, convex, turnAngle}] }]
+// f = working px per output texel.
 
 
-// Signed polygon area (shoelace), working pixel coords (x right, y down).
-// Sign gives loop orientation: >0 = screen-clockwise = loop interior on the
-// right of travel; <0 = loop interior on the left of travel.
+// Shoelace area in y-down coords: >0 = loop interior on the right of travel.
 export function signedArea(pts) {
   let a = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -23,16 +14,12 @@ export function signedArea(pts) {
   return a/2;
 }
 
-// §2.1: trace with directed edges, potrace turn policy, drop sub-texel contours.
-// Every boundary edge is directed so the inside pixel is on its right (y-down):
-// top edge E, right edge S, bottom edge W, left edge N. A vertex then has one
-// outgoing edge, or two at a saddle (two inside pixels touching diagonally),
-// where the choices are a right and a left turn and never straight on: going
-// straight swaps the inside to the other side of the path (potrace decompose.c
-// findpath, "ambiguous turn" -> right or left turn). Policy: always turn right,
-// i.e. stay on the same inside pixel, so diagonal neighbours trace as separate
-// contours (potrace's `white` policy: connect the background). Orientation
-// follows from the construction: outer contours have area > 0, holes area < 0.
+// §2.1: boundary edges are directed with the inside pixel on their right (y-down).
+// At a saddle (two inside pixels touching diagonally) the choice is a right or a
+// left turn, never straight on, which would swap the inside to the other side
+// (potrace decompose.c findpath). Always turning right keeps diagonal neighbours
+// as separate contours (potrace's `white` policy). Outer contours come out with
+// area > 0, holes < 0.
 export function traceContoursFE(mask, w, h, f) {
   const vw = w+1, vh = h+1;
   // out[v]: bit d set = a boundary edge leaves vertex v in direction d.
@@ -53,8 +40,7 @@ export function traceContoursFE(mask, w, h, f) {
     let pending = out[v0] & ~used[v0];
     while (pending) {
       const d0 = (pending & 1) ? 0 : (pending & 2) ? 1 : (pending & 4) ? 2 : 3;
-      // The policy maps every edge to exactly one successor, so following it
-      // from (v0,d0) returns to (v0,d0) and visits one whole contour.
+      // Every edge has exactly one successor, so the walk returns to (v0,d0).
       const contour = [];
       let v = v0, d = d0;
       do {
@@ -125,23 +111,16 @@ export function simplifyClosed(points, tol) {
   return s1.slice(0, -1).concat(s2.slice(0, -1));
 }
 
-// §2.3: corner detection on the dense traced contour. IPAN99 (Chetverikov &
-// Szabó 1999): a point is a candidate if a triangle (p-, p, p+) can be inscribed
-// with both arms in [dMin, dMax] and opening angle <= alphaMax. The arms grow
-// from dMin outwards and the search stops at the first violated condition; the
-// sharpest admissible triangle is the point's sharpness. Candidates then
-// compete within dMin, the paper's alternative neighbourhood for close corners.
-// Paper defaults dMin = 7 px, dMax = dMin + 2, alphaMax = 150 deg (turn >= 30).
-// dMin is raised to one texel so sub-texel wiggles are not corners.
-// Three departures from the paper, all for corners closer than 2*dMin (stem
-// ends) on a crack-following contour:
-// - each point is averaged with its two neighbours first: the paper assumes an
-//   8-connected chain, and pixel-corner steps zigzag by an extra half pixel;
-// - an arm is admissible only if the contour under it bows less than FE_BOW px
-//   from the chord, so a triangle cannot wrap round a neighbouring corner;
-// - suppression is greedy (sharpest first, against accepted corners only), so
-//   a discarded point between two corners cannot take one of them with it.
-// Corners closer than dMin working px are not resolved; both stay rounded.
+// §2.3: IPAN99 corner detection (Chetverikov & Szabó 1999): a point is a
+// candidate if a triangle (p-, p, p+) with both arms in [dMin, dMax] has opening
+// angle <= alphaMax; the sharpest admissible triangle is its sharpness, and
+// candidates then compete within dMin. Paper defaults dMin = 7, dMax = dMin + 2,
+// alphaMax = 150 deg; dMin is raised to one texel. Departures from the paper,
+// for corners closer than 2*dMin on a crack-following contour:
+// - points are averaged with their two neighbours (pixel-corner steps zigzag);
+// - an arm is admissible only if the contour under it bows < FE_BOW from the
+//   chord, so a triangle cannot wrap round a neighbouring corner;
+// - suppression is greedy, sharpest first, against accepted corners only.
 // Returns dense-contour indices, ascending.
 const FE_SKIP = 2;  // dense steps on each side of a corner that belong to the corner
 const FE_BOW = 1.5; // staircase amplitude is 0.71 px
@@ -219,13 +198,11 @@ export function findCornersIPAN(dense, f, angleDeg = 30) {
   return corners.sort((a, b) => a-b);
 }
 
-// Edge lines and apex for each detected corner. Each side is a total-least-
-// squares line through the dense contour points of that side, starting FE_SKIP
-// steps from the corner and ending FE_SKIP steps before the neighbouring corner
-// or after W steps. The apex is the intersection of the two lines (potrace
-// trace.c adjust_vertices: "calculate the intersection of the two optimal line
-// segments"). W covers three texels and at least 16 px: on a staircase at an
-// arbitrary slope a shorter fit misplaced a 35-degree apex by up to 1.4 px.
+// Edge lines and apex per corner: a total-least-squares line through the dense
+// points on each side, from FE_SKIP steps after the corner to FE_SKIP steps
+// before the neighbouring corner or W steps; the apex is their intersection
+// (potrace trace.c adjust_vertices). W spans three texels and at least 16 px:
+// shorter fits misplace the apex on staircases at arbitrary slopes.
 export function fitCornersFE(pts, cornerIdx, f) {
   const n = pts.length, m = cornerIdx.length;
   const W = Math.max(16, Math.round(3*f));
@@ -241,9 +218,8 @@ export function fitCornersFE(pts, cornerIdx, f) {
     const th = 0.5*Math.atan2(2*Sxy, Sxx-Syy);
     return { px: cx, py: cy, dx: Math.cos(th), dy: Math.sin(th) };
   }
-  // Line for one side of corner ci. dir +1 = outgoing, -1 = incoming; gap =
-  // dense steps to the neighbouring corner on that side. The direction is
-  // oriented along travel.
+  // Line for one side of corner ci: dir +1 outgoing, -1 incoming; gap = dense
+  // steps to the neighbouring corner on that side. Oriented along travel.
   function sideLine(ci, dir, gap) {
     const last = Math.min(W, gap - FE_SKIP - 1, (n-1) >> 1);
     const run = [];

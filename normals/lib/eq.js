@@ -1,6 +1,5 @@
-// Five-band detail EQ: the height field is split into differences of
-// successive Gaussian blurs (the fifth band is the residual) and recombined
-// with per-band gains.
+// Five-band EQ: differences of successive Gaussian blurs (the fifth band is the
+// residual), recombined with per-band gains.
 import { gaussianLowpass, asFloat } from './filters.js';
 
 export const EQ_LOG_MAX = Math.log(101);
@@ -29,8 +28,8 @@ export function powerGain(sliderValue) {
 
 export function adaptiveEQRadii(w, h) {
   if (!w || !h) return [4, 8, 16, 32];
-  // Four integer radii spanning 4 px to one eighth of the short image edge (wider bands).
-  // A four-cutoff layout needs at least 4,5,6,7; tiny images use that minimum.
+  // Four integer radii from 4 px to one eighth of the short edge; the smallest
+  // layout with four distinct cutoffs is 4,5,6,7.
   const last = Math.max(7, Math.round(Math.min(w, h) / 8));
   const radii = [4];
   for (let i = 1; i < 3; i++) {
@@ -58,9 +57,8 @@ export function frequencyBandModel(w, h) {
   return { radii, centers, labels };
 }
 
-// The blurs are the expensive part and depend only on the source and the
-// pre-EQ controls, so they are memoized: EQ and power drags reuse them, any
-// other slider recomputes them.
+// The blurs depend only on the source and the pre-EQ controls, so they are
+// memoized: EQ and power drags reuse them.
 export function createFrequencyCache() { return { key: null, base: null, blurs: null }; }
 
 // sourceId: identity of the loaded source (compared with ===). p: pre-EQ params.
@@ -77,7 +75,6 @@ function cacheMatches(cache, key) {
     cached.gamma === key.gamma && cached.sharpen === key.sharpen && cached.smooth === key.smooth &&
     cached.invert === key.invert;
 }
-// The cached pre-EQ height for `key`, or null.
 export function cachedFrequencyBase(cache, key) { return cacheMatches(cache, key) ? cache.base : null; }
 
 // src: pre-EQ height. Returns { weighted, bandEnergy, bandImgs } or null once
@@ -122,8 +119,6 @@ export async function buildFrequencyHeight(src, w, h, { gains, power, radii, key
   }
   if (isCancelled()) return null;
   const bandEnergy = energy.map(sum => Math.sqrt(sum / Math.max(1, src.length)));
-  // Per-band images for individual-Sobel normal computation.
-  // bandImgs[b][i] is the height contribution of band b.
   let bandImgs = null;
   if (!equalGain) {
     bandImgs = [];

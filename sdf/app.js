@@ -1,10 +1,7 @@
-// SDF Generator page: state, worker dispatch, previews and wiring.
-// The algorithms live in ./lib (DOM-free) and run in ./sdf-worker.js.
 import { fieldsToRGBA, shadeCoverage } from './lib/preview.js';
 import { setupDrop, initRanges, syncRange, tokenRGB } from '../shared/ui.js';
 
 // ---------- state ----------
-// The settings (chan, sign, outSize, spread, pad, thr, zoom) are read from their controls in the wiring below.
 const S = { img:null, chan:1, outSize:64, spread:16, pad:0, thr:128, sign:1, sdf:null, outW:0, outH:0, zoom:1.0, genToken:0, worker:null, activeJobId:null };
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; };
@@ -55,7 +52,6 @@ async function generate() {
   cx.drawImage(src,0,0,ww,wh);
   const id = cx.getImageData(0,0,ww,wh);
   const rgba = new Uint8Array(id.data.buffer.slice(0)); // copy; transfer the copy
-  // cancel any in-flight job, then post the new one (transfer RGBA)
   const worker = ensureWorker();
   worker.postMessage({type:'cancel'});
   worker.postMessage({
@@ -67,9 +63,8 @@ async function generate() {
 
 function drawPreview(){
   const {ch1,ch2,ch3}=S.sdf, ow=S.outW, oh=S.outH;
-  // SDF source at output resolution — keep channels separate!
-  // MSDF must sample R,G,B independently (bilinear) THEN take median.
-  // Collapsing to median before upscaling = just 1-channel rendering.
+  // Keep the channels separate: an MSDF is sampled per channel (bilinear) and
+  // only then reduced to the median; collapsing first gives 1-channel output.
   const field=new ImageData(fieldsToRGBA(ch1,ch2,ch3,ow*oh,'replicate'),ow,oh);
   const pv=$("pv-sdf"); pv.width=ow; pv.height=oh;
   pv.getContext("2d").putImageData(field,0,0);
@@ -83,8 +78,7 @@ function drawPreview(){
   t2.imageSmoothingEnabled=true; t2.imageSmoothingQuality="high";
   const tmp=document.createElement("canvas"); tmp.width=ow; tmp.height=oh;
   tmp.getContext("2d").putImageData(field,0,0);
-  // Render SDF to display size with zoom (bilinear = GPU texture sampling, per-channel)
-  // Zoom 1.0 = fit, >1 = magnify (closer), <1 = minify (farther)
+  // Per-channel bilinear resample, like GPU texture sampling. Zoom 1 = fit, >1 magnifies.
   const zw=S.zoom;
   const sw=ow/zw, sh=oh/zw; // source rect size in SDF pixels
   const sx0=(ow-sw)/2, sy0=(oh-sh)/2; // centered

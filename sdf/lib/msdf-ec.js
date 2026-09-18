@@ -5,9 +5,7 @@ export function msdfMix(a, b, t) { return a + (b-a)*t; }
 export function msdfErrorCorrect(o1, o2, o3, ow, oh, edges, pxRangeOut) {
   // Port of upstream MSDFErrorCorrection (msdfgen 1.13), EDGE_PRIORITY mode,
   // shape-free: protectCorners + protectEdges + findErrors with the base
-  // artifact classifier (no shape-distance re-check). Upstream constants:
-  // ARTIFACT_T_EPSILON=.01, PROTECTION_RADIUS_TOLERANCE=1.001,
-  // defaultMinDeviationRatio=1.11111111111111111.
+  // artifact classifier (no shape-distance re-check).
   const n = ow*oh;
   const stencil = new Uint8Array(n); // bit 1 = ERROR, bit 2 = PROTECTED (upstream Flags)
   const ERROR = 1, PROTECTED = 2;

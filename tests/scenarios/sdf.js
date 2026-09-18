@@ -1,4 +1,4 @@
-// Golden scenarios for sdf/lib. `api` is the flat set of lib exports (see tests/api/sdf.js).
+// Golden scenarios for sdf/lib.
 import { shapeMask, shapeRGBA } from '../lib/harness.js';
 
 const INF = 1e20;

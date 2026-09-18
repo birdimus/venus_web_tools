@@ -1,4 +1,4 @@
-// Flat view of sdf/lib for tests/scenarios/sdf.js.
+// Flat view of sdf/lib.
 import * as edt from '../../sdf/lib/edt.js';
 import * as contours from '../../sdf/lib/contours.js';
 import * as twoField from '../../sdf/lib/two-field.js';

@@ -1,7 +1,3 @@
-// Small DOM helpers shared by the tool pages. Presentation only: no image
-// processing lives here.
-
-// Save a Blob under `name` via a temporary object URL.
 export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -11,8 +7,6 @@ export function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Drag-and-drop onto `zone`: toggles `dragClass` while a drag hovers and hands
-// the first dropped file to `onFile`.
 export function setupDrop(zone, onFile, dragClass = 'is-drag') {
   for (const type of ['dragenter', 'dragover']) {
     zone.addEventListener(type, (e) => { e.preventDefault(); zone.classList.add(dragClass); });
@@ -27,9 +21,8 @@ export function setupDrop(zone, onFile, dragClass = 'is-drag') {
 }
 
 // ---------- range inputs ----------
-// Markup: <input type="range" id="x"> with an optional <output for="x">.
-// The readout text comes from `formatters[id]` if given, else from the input's
-// data attributes: data-decimals (default 0), data-prefix, data-suffix.
+// Readout text comes from formatters[id] if given, else from the input's
+// data-decimals (default 0), data-prefix and data-suffix; it fills <output for="id">.
 
 const rangeFormatters = new WeakMap(); // root -> { id: (value, input) => text }
 
@@ -41,11 +34,9 @@ function formatRange(input, formatters) {
   return `${prefix}${value.toFixed(Number(decimals))}${suffix}`;
 }
 
-// Bring one range's fill, readout and aria-valuetext up to date. Call it after
-// setting a range's value from script (that fires no input event).
+// Call after setting a range's value from script, which fires no input event.
 export function syncRange(input, formatters = rangeFormatters.get(input.getRootNode())) {
-  // WebKit/Blink have no native "filled" part of a range track (Firefox has
-  // ::-moz-range-progress), so the fill is a gradient stop driven by --range-fill.
+  // WebKit/Blink have no native filled track part (Firefox has ::-moz-range-progress).
   const min = Number(input.min || 0), max = Number(input.max || 100), value = Number(input.value);
   const percent = max === min ? 0 : ((value - min) / (max - min)) * 100;
   input.style.setProperty('--range-fill', `${Math.max(0, Math.min(100, percent))}%`);
@@ -55,7 +46,6 @@ export function syncRange(input, formatters = rangeFormatters.get(input.getRootN
   if (output) output.value = text;
 }
 
-// Keep every range under `root` in sync from one delegated listener.
 export function initRanges(root = document, formatters = {}) {
   rangeFormatters.set(root, formatters);
   const syncAll = () => { for (const input of root.querySelectorAll('input[type="range"]')) syncRange(input, formatters); };

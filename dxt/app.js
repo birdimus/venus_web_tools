@@ -1,6 +1,3 @@
-// BCn Texture Exporter page: state, source slots, channel-mapping controls,
-// preview and export wiring. Packing, mips, DDS and the view math live in
-// ./lib (DOM-free); BCn encode/decode runs in ./bcn-worker.js.
 // The markup is static: this file only fills values in and toggles state.
 import { clamp, formatBytes, sanitizeName } from './lib/util.js';
 import { FORMATS } from './lib/formats.js';
@@ -54,7 +51,6 @@ function updateSourceCard(slot) {
   if (src) { img.src = src.url; card.querySelector('.source-space').value = src.space; }
   else img.removeAttribute('src');
 }
-// What each slot holds depends on the preset.
 function updateRoles() {
   const roles = PRESETS[el.presetSelect.value].roles;
   sourceCards.forEach((card, i) => { card.querySelector('.slot-role').textContent = roles[i]; });
@@ -94,7 +90,6 @@ function updateMatchButton() { el.matchFirstBtn.disabled = !state.sources.some(B
 function syncSizeInputs() { el.outWidth.value = state.width; el.outHeight.value = state.height; el.sizeHint.textContent = `${state.width} × ${state.height}`; }
 
 // ---------- channel mappings ----------
-// Push state.mappings into the (static) controls, e.g. after a preset or reset.
 function syncMappingControls() {
   channelCards.forEach((card, i) => {
     const m = state.mappings[i];

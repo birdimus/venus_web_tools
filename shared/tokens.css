@@ -1,11 +1,5 @@
-/* Design tokens. This is the only stylesheet that holds colour values: every
-   other rule refers to these names.
-
-   Palette: the suite's original warm sepia/orange, rotated -80 degrees in OKLCH
-   hue (toward pink) with lightness and chroma kept, so every contrast ratio is
-   what it was (ink on accent 7.4:1, muted on panel 8:1). To re-theme, rotate
-   the hue of everything under "Surfaces", "Lines", "Text" and "Accent" together
-   and leave the "Meaning" colours alone. */
+/* The only stylesheet that holds colour values. To re-theme, rotate the hue of
+   "Surfaces", "Lines", "Text" and "Accent" together and leave "Meaning" alone. */
 
 @font-face {
   font-family: "IBM Plex Sans";
@@ -80,8 +74,7 @@
   --fs-2xl: 19px;
   --ls-caps: .08em;
 
-  /* Spacing and density. The tools are dense on purpose: these are the
-     compact values the Normal Map Generator settled on. */
+  /* Spacing and density. */
   --sp-1: 3px;
   --sp-2: 5px;
   --sp-3: 7px;

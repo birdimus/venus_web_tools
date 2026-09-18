@@ -1,10 +1,7 @@
-// generate(): source height -> EQ'd height, normals, display height and AO.
-// DOM-free so the same function runs on the page and under jsc (tests/).
 import { powerGain, adaptiveEQRadii, frequencyCacheKey, cachedFrequencyBase, buildFrequencyHeight } from './eq.js';
 import { buildHeightPipeline, displayHeight, buildCavityAO } from './height.js';
 import { sobelNormals, grayscaleRGBA } from './normals.js';
 
-// Raw control values (numbers/booleans as read from the inputs) -> pipeline params.
 export function controlParams(c) {
   return {
     black: c.blackPoint / 100, white: c.whitePoint / 100, gamma: c.gamma,
@@ -14,10 +11,9 @@ export function controlParams(c) {
   };
 }
 
-// source: Float32Array or Uint8Array height in 0-255. sourceId: identity of the
-// loaded image for the blur cache. Every stage that yields re-checks
-// isCancelled(); a cancelled run returns null.
-// onBandEnergy(rms[5]) fires as soon as the band energies are known.
+// source: Float32Array or Uint8Array height in 0-255. sourceId: identity of the loaded
+// image for the blur cache. A cancelled run returns null. onBandEnergy(rms[5]) fires as
+// soon as the band energies are known.
 export async function generateMaps(source, sourceId, w, h, p, cache, isCancelled, { onBandEnergy } = {}) {
   const radii = adaptiveEQRadii(w, h);
   const key = frequencyCacheKey(sourceId, w, h, radii, p);

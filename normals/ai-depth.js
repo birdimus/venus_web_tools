@@ -1,7 +1,6 @@
-// On-device depth estimation (Depth Anything V2 Small through transformers.js).
-// The runtime comes from jsDelivr and the model from Hugging Face on first use;
-// the image itself never leaves the tab. V2 Small is a deliberate choice over
-// newer releases: it is the one that runs reliably in phone browsers.
+// Depth Anything V2 Small through transformers.js: runtime from jsDelivr, model from
+// Hugging Face, both fetched on first use; the image never leaves the tab. V2 Small
+// rather than a newer release because it runs reliably in phone browsers.
 const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
 const DEPTH_MODEL_ID = 'onnx-community/depth-anything-v2-small';
 const MODEL_INPUT_SIZE = 518;
@@ -54,8 +53,8 @@ export function createDepthEstimator({ onStatus }) {
     onStatus(`MODEL READY · ${backend.toUpperCase()}`);
   }
 
-  // image: anything drawImage accepts. Returns the raw prediction
-  // { data, ow, oh }; lib/height.js depthTensorToHeight() maps it to a height.
+  // image: anything drawImage accepts. Returns the raw prediction { data, ow, oh };
+  // depthTensorToHeight() maps it to a height.
   async function estimate(image) {
     await load();
     onStatus('ESTIMATING DEPTH');

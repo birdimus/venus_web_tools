@@ -1,6 +1,4 @@
-// ---------- pipeline ----------
-// RGBA + settings in, mapped [0,1] output channels out. DOM-free, so the same
-// function runs in the worker (sdf-worker.js) and under jsc (tests/).
+// RGBA + settings in, mapped [0,1] output channels out.
 import { downscaleMask, computeSDF, downsampleCh1 } from './edt.js';
 import { buildTwoField } from './two-field.js';
 import { buildThreeField } from './msdf.js';
@@ -18,8 +16,7 @@ export function maskFromRGBA(rgba, ww, wh, thr) {
 }
 
 // msg: { chan, sign, spread, thr, pad, outSize, ww, wh, rgba: ArrayBuffer }.
-// Reports progress at the four phase boundaries and returns null once
-// isCancelled() turns true (NOTES.md §5.7).
+// Progress at the four phase boundaries; null once isCancelled() (NOTES.md §5.7).
 export async function runSdfJob(msg, { isCancelled, onProgress }) {
   const { chan, sign, spread, thr, pad, outSize, ww, wh } = msg;
   const rgba = new Uint8Array(msg.rgba);
@@ -55,7 +52,6 @@ export async function runSdfJob(msg, { isCancelled, onProgress }) {
   if (isCancelled()) return null;
   onProgress(3, 4);
 
-  // output channels
   const ow = outSize, oh = Math.max(1, Math.round(outSize * ph / pw));
   const o1 = new Float32Array(ow * oh);
   let o2 = null, o3 = null, numEdges = 0, numCorners = 0, stats = null;

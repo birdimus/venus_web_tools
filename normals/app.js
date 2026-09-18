@@ -1,7 +1,3 @@
-// Normal Map Generator page: state, image loading, generate() scheduling, the
-// output canvases, exports and control wiring. The image processing itself is
-// in ./lib (DOM-free); the EQ control, WebGL preview and AI depth estimator are
-// their own modules.
 import { decodePNG16, encodeRGB16PNG, encodeGray16PNG } from './lib/png.js';
 import { createFrequencyCache, powerGain } from './lib/eq.js';
 import { heightToUint16, depthTensorToHeight } from './lib/height.js';
@@ -58,7 +54,6 @@ try {
 } catch (e) { setStatus('WEBGL SHADER ERROR', false, true); console.error(e); }
 
 function renderPreview() {
-  // Nothing to light yet: leave the stage showing its checkerboard.
   if (!state.ready && !state.textureBitmap) return;
   preview.render({
     flipY: state.convention === 'gl' ? 1 : -1, lightX: state.lightX, lightY: state.lightY,
@@ -95,7 +90,6 @@ function setOutputNames(fileName, fallback) {
   state.aoName = base + '-ao-cavity';
 }
 
-// A new height source is in `state`: size the stages and generate.
 async function showLoadedHeight(w, h) {
   dimensionsEl.textContent = `${w} × ${h} PX`;
   stage.style.setProperty('--stage-ratio', `${w} / ${h}`);
@@ -108,7 +102,7 @@ async function loadDepth(file) {
   if (!file || !file.type.startsWith('image/')) return;
   setStatus('READING IMAGE', true);
   try {
-    // Prefer true 16-bit PNG decode (bypasses browser 8-bit canvas); fall back to canvas.
+    // 16-bit PNGs are decoded by hand: a canvas read would truncate them to 8 bits.
     let w, h, luma, depthFloat = null;
     let png16 = null;
     try { png16 = await decodePNG16(new Uint8Array(await file.arrayBuffer())); } catch (_) { png16 = null; }
@@ -215,8 +209,7 @@ let pendingGenerateTimer = 0;
 
 function scheduleGenerate() {
   if (!state.luma) return;
-  // A newer control value invalidates any work already in flight immediately,
-  // even when its replacement is waiting for the throttle window.
+  // Invalidate in-flight work now, even while the replacement waits for the throttle window.
   state.token++;
   if (pendingGenerateTimer) return;
   const delay = Math.max(0, lastGenerateStartedAt + GENERATE_INTERVAL_MS - performance.now());
@@ -249,7 +242,6 @@ async function generate() {
   downloadBtn.disabled = true; downloadDepthBtn.disabled = !state.depthFloat; downloadAOBtn.disabled = true;
   await new Promise(r => requestAnimationFrame(r));
   if (isCancelled()) return;
-  // Every control bumps the token, so one snapshot here is what this run uses.
   const maps = await generateMaps(state.depthFloat || state.luma, state.luma, w, h, readParams(), frequencyCache, isCancelled,
     { onBandEnergy: (energy) => eq.setBandEnergy(energy) });
   if (!maps) return;
@@ -309,8 +301,7 @@ downloadAOBtn.addEventListener('click', () => {
 });
 
 // ---------- wiring ----------
-// Slider fills and readouts are generic (shared/ui.js); only the log-mapped
-// power slider needs its own text.
+// The power slider is log-mapped, so its readout needs its own formatter.
 initRanges(document, {
   power: (v) => { const gain = powerGain(v); return `×${gain < 10 ? gain.toFixed(1) : gain.toFixed(0)}`; },
 });
@@ -340,13 +331,11 @@ for (const radio of $$('input[name="convention"]')) {
   if (radio.checked) state.convention = radio.value; // the browser may have restored it
   radio.addEventListener('change', () => { state.convention = radio.value; scheduleGenerate(); });
 }
-// (The Height / Normals / AO tabs need no script: see .view-stack in normals.css.)
 
 for (const input of [previewRoughness, previewMetalness, previewDiffuse]) input.addEventListener('input', renderPreview);
 previewAlbedo.addEventListener('change', renderPreview);
 renderPreview();
 
-// Drag on the preview to move the light.
 function moveLight(e) {
   if (!state.ready) return;
   const r = stage.getBoundingClientRect();

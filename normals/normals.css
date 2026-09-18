@@ -1,6 +1,3 @@
-/* Normal Map Generator: what is unique to this tool. Everything else is
-   /shared/components.css. */
-
 /* Height source: the AI depth buttons sit under the depth dropzone. */
 .ai-depth {
   display: grid;
@@ -17,8 +14,7 @@
   text-align: right;
 }
 
-/* Five-band EQ canvas. Its height is fixed: eq-widget.js lays the plot out
-   with pixel paddings that assume it. */
+/* The EQ canvas height is fixed: eq-widget.js lays the plot out with pixel paddings. */
 .frequency-eq { position: relative; width: 100%; }
 #frequencyEQ {
   display: block;

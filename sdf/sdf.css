@@ -1,6 +1,3 @@
-/* SDF Generator: what is unique to this tool. Everything else is
-   /shared/components.css. */
-
 .workbench {
   --wb-cols: 244px minmax(0, 1fr) minmax(0, 1fr);
   --wb-cols-lg: 232px minmax(0, 1fr) minmax(0, 1fr);

@@ -1,5 +1,4 @@
-// Flat view of normals/lib for tests/scenarios/normals.js, plus wrappers that
-// give the pipeline the same call shape the original page code had.
+// Flat view of normals/lib, plus wrappers for the scenarios.
 import * as filters from '../../normals/lib/filters.js';
 import * as eq from '../../normals/lib/eq.js';
 import * as height from '../../normals/lib/height.js';
