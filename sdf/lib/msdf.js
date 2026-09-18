@@ -1,3 +1,4 @@
+// Port of msdfgen 1.13, Copyright (c) 2014 - 2025 Viktor Chlumsky, MIT License (see LICENSE-msdfgen.txt).
 import { buildFrontEnd } from './contours.js';
 import { msdfErrorCorrect } from './msdf-ec.js';
 

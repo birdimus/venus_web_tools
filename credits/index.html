@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Credits &amp; licenses · NYX Graphics</title>
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/credits/credits.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/">SDF</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <article class="credits">
+      <h1>Credits &amp; licenses</h1>
+      <p class="lede">What these tools are built on, and the terms that come with it. Anything not listed here is original work.</p>
+
+      <section aria-labelledby="ported">
+        <h2 id="ported">Ported code</h2>
+        <dl>
+          <dt><a href="https://github.com/Chlumsky/msdfgen" rel="noopener">msdfgen</a> <span class="mono-label">MIT License</span></dt>
+          <dd>
+            The SDF Generator's three-channel (MSDF) output is a JavaScript port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
+            <details>
+              <summary>License text</summary>
+              <pre>MIT License
+
+Copyright (c) 2014 - 2025 Viktor Chlumsky
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+            </details>
+          </dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="compiled">
+        <h2 id="compiled">Compiled code</h2>
+        <dl>
+          <dt>BCn codec (bcn.wasm, bcn-simd.wasm) <span class="mono-label">MIT License or Apache License 2.0</span></dt>
+          <dd>Original Rust code compiled to WebAssembly. The binaries link parts of the <a href="https://github.com/rust-lang/rust" rel="noopener">Rust standard library</a> and the <a href="https://github.com/alexcrichton/dlmalloc-rs" rel="noopener">dlmalloc-rs</a> allocator, both offered under either license.</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="ai">
+        <h2 id="ai">AI depth model and runtime</h2>
+        <p>The Normal Map Generator's <strong>Generate depth</strong> button downloads these on first use, from jsDelivr and Hugging Face. They are the only requests the site makes to other hosts. The image itself is processed in your browser and is never uploaded.</p>
+        <dl>
+          <dt><a href="https://huggingface.co/depth-anything/Depth-Anything-V2-Small" rel="noopener">Depth Anything V2 Small</a> <span class="mono-label">Apache License 2.0</span></dt>
+          <dd>Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng and Hengshuang Zhao, <cite>Depth Anything V2</cite>, arXiv:2406.09414, 2024. Served as the ONNX conversion <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" rel="noopener">onnx-community/depth-anything-v2-small</a>, also Apache License 2.0.</dd>
+          <dt><a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> <span class="mono-label">Apache License 2.0</span></dt>
+          <dd>Hugging Face. Loads the model and runs it on WebGPU or WebAssembly.</dd>
+          <dt><a href="https://github.com/microsoft/onnxruntime" rel="noopener">ONNX Runtime Web</a> <span class="mono-label">MIT License</span></dt>
+          <dd>Microsoft. The inference engine underneath Transformers.js.</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="papers">
+        <h2 id="papers">Papers and algorithms</h2>
+        <dl>
+          <dt>Chris Green, <cite>Improved Alpha-Tested Magnification for Vector Textures and Special Effects</cite></dt>
+          <dd>SIGGRAPH 2007 course <cite>Advanced Real-Time Rendering in 3D Graphics and Games</cite>, Valve. The two-channel sharp-corner field in the SDF Generator.</dd>
+          <dt>Pedro F. Felzenszwalb and Daniel P. Huttenlocher, <cite>Distance Transforms of Sampled Functions</cite></dt>
+          <dd><cite>Theory of Computing</cite> 8(19), 2012. The Euclidean distance transform behind every field.</dd>
+          <dt>Peter Selinger, <cite>Potrace: a polygon-based tracing algorithm</cite></dt>
+          <dd>2003. The turn policy for tracing pixel boundaries and the placement of corner apexes at the intersection of fitted edge lines. The paper's ideas only; no Potrace code is used.</dd>
+          <dt>Dmitry Chetverikov and Zsolt Szabó, <cite>A simple and efficient algorithm for detection of high curvature points in planar curves</cite></dt>
+          <dd>Proceedings of the 23rd Workshop of the Austrian Pattern Recognition Group, 1999. Corner detection on traced contours.</dd>
+          <dt>David H. Douglas and Thomas K. Peucker, <cite>Algorithms for the reduction of the number of points required to represent a digitized line or its caricature</cite></dt>
+          <dd><cite>Cartographica</cite> 10(2), 1973. Contour simplification.</dd>
+          <dt>Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, <cite>Microfacet Models for Refraction through Rough Surfaces</cite></dt>
+          <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the Normal Map Generator's lit preview.</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="fonts">
+        <h2 id="fonts">Fonts</h2>
+        <dl>
+          <dt><a href="https://github.com/IBM/plex" rel="noopener">IBM Plex Sans</a> <span class="mono-label">SIL Open Font License 1.1</span></dt>
+          <dd>Copyright © 2017 IBM Corp., with Reserved Font Name "Plex". <a href="/shared/fonts/OFL-ibmplexsans.txt">License</a>.</dd>
+          <dt><a href="https://github.com/displaay/azeret" rel="noopener">Azeret Mono</a> <span class="mono-label">SIL Open Font License 1.1</span></dt>
+          <dd>Copyright 2021 The Azeret Project Authors. <a href="/shared/fonts/OFL-azeretmono.txt">License</a>.</dd>
+        </dl>
+        <p>Both fonts are served from this site as Latin subsets, so no font request goes to a third party.</p>
+      </section>
+
+      <section aria-labelledby="rest">
+        <h2 id="rest">Everything else</h2>
+        <p>The BCn encoder and decoder, the normal-map and distance-field pipelines, the PNG and DDS writers and the page code are original work. The pages load no analytics, no third-party scripts and no third-party images.</p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

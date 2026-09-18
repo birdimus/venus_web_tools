@@ -1,3 +1,4 @@
+// Port of msdfgen 1.13, Copyright (c) 2014 - 2025 Viktor Chlumsky, MIT License (see LICENSE-msdfgen.txt).
 // ---------- three-field MSDF error correction (§4.4) ----------
 export function msdfMedian3(a, b, c) { return Math.max(Math.min(a,b), Math.min(Math.max(a,b), c)); }
 export function msdfMix(a, b, t) { return a + (b-a)*t; }

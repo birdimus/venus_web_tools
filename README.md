@@ -7,9 +7,10 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `/normals/` — Normal Map Generator (16-bit PNG in and out, 5-band detail EQ, AI depth via Depth Anything V2)
 - `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
 - `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
+- `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 
 ## Layout
-- `shared/` — design tokens, base and component CSS, self-hosted fonts, `ui.js`
+- `shared/` — design tokens, base and component CSS, self-hosted fonts, `ui.js`, canonical header and footer snippets
 - `ad/` — the sponsored slot (CSS, canonical markup, photo); not linked from any page at the moment
 - `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
 - `tests/` — golden-output tests for the `lib/` modules

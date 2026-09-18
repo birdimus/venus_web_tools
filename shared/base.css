@@ -51,6 +51,19 @@ strong { font-weight: 600; }
   white-space: nowrap;
 }
 
+/* Credits link under every page. Lives here because the landing page loads no components.css. */
+.suitefoot { display: flex; justify-content: center; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+.suitefoot a {
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ls-caps);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.suitefoot a:hover { color: var(--muted); }
+
 .is-busy { color: var(--accent); }
 .is-error { color: var(--error); }
 
