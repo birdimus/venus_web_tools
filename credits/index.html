@@ -22,6 +22,7 @@
       <a href="/normals/">Normals</a>
       <a href="/dxt/">BCn Export</a>
       <a href="/sdf/">SDF</a>
+      <a href="/font/">Fonts</a>
     </nav>
   </header>
   <!-- /shared:header -->
@@ -36,7 +37,7 @@
         <dl>
           <dt><a href="https://github.com/Chlumsky/msdfgen" rel="noopener">msdfgen</a> <span class="mono-label">MIT License</span></dt>
           <dd>
-            The SDF Generator's three-channel (MSDF) output is a JavaScript port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
+            The SDF Generator's three-channel (MSDF) output is a port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction (compiled into sdf.wasm). The Font Atlas Generator runs the same port on every glyph, compiled into font.wasm; its four-channel MTSDF adds the true distance as alpha, msdfgen's <code>generateMTSDF</code> layout. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
             <details>
               <summary>License text</summary>
               <pre>MIT License
@@ -68,8 +69,12 @@ SOFTWARE.</pre>
       <section aria-labelledby="compiled">
         <h2 id="compiled">Compiled code</h2>
         <dl>
-          <dt>BCn codec (bcn.wasm, bcn-simd.wasm), heightfield pipeline (heightfield.wasm, heightfield-simd.wasm) and SDF generator (sdf.wasm, sdf-simd.wasm) <span class="mono-label">MIT License or Apache License 2.0</span></dt>
-          <dd>Original Rust code compiled to WebAssembly (the SDF generator's three-channel field is the msdfgen port credited above, compiled in). The binaries link parts of the <a href="https://github.com/rust-lang/rust" rel="noopener">Rust standard library</a> and the <a href="https://github.com/alexcrichton/dlmalloc-rs" rel="noopener">dlmalloc-rs</a> allocator, both offered under either license.</dd>
+          <dt>BCn codec (bcn.wasm, bcn-simd.wasm), heightfield pipeline (heightfield.wasm, heightfield-simd.wasm), SDF generator (sdf.wasm) and font atlas generator (font.wasm) <span class="mono-label">MIT License or Apache License 2.0</span></dt>
+          <dd>Original Rust code compiled to WebAssembly (the SDF and font generators' three-channel fields are the msdfgen port credited above, compiled in). The binaries link parts of the <a href="https://github.com/rust-lang/rust" rel="noopener">Rust standard library</a> and the <a href="https://github.com/alexcrichton/dlmalloc-rs" rel="noopener">dlmalloc-rs</a> allocator, both offered under either license.</dd>
+          <dt><a href="https://github.com/harfbuzz/ttf-parser" rel="noopener">ttf-parser</a> <span class="mono-label">MIT License or Apache License 2.0</span></dt>
+          <dd>Yevhenii Reizner's TrueType and OpenType parser, compiled into font.wasm to read faces, metrics, outlines and the kerning table of the font you load. Version 0.25.1.</dd>
+          <dt><a href="https://github.com/alexheretic/ab-glyph" rel="noopener">ab_glyph_rasterizer</a> <span class="mono-label">Apache License 2.0</span></dt>
+          <dd>Alex Butler's coverage rasterizer, compiled into font.wasm to trace each glyph's outline at the raster factor before its distance field is built. Version 0.1.8.</dd>
         </dl>
       </section>
 
@@ -99,6 +104,8 @@ SOFTWARE.</pre>
           <dd>Proceedings of the 23rd Workshop of the Austrian Pattern Recognition Group, 1999. Corner detection on traced contours.</dd>
           <dt>David H. Douglas and Thomas K. Peucker, <cite>Algorithms for the reduction of the number of points required to represent a digitized line or its caricature</cite></dt>
           <dd><cite>Cartographica</cite> 10(2), 1973. Contour simplification.</dd>
+          <dt>Jukka Jylänki, <cite>A Thousand Ways to Pack the Bin: A Practical Approach to Two-Dimensional Rectangle Bin Packing</cite></dt>
+          <dd>2010. The skyline bottom-left heuristic that packs the glyph boxes into the font atlas.</dd>
           <dt>Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, <cite>Microfacet Models for Refraction through Rough Surfaces</cite></dt>
           <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the Normal Map Generator's lit preview.</dd>
         </dl>

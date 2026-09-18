@@ -1,8 +1,8 @@
 # Tests
 
 Golden-output regression tests for the DOM-free processing modules
-(`sdf/lib`, `dxt/lib`, `normals/lib`) and the wasm binaries they drive
-(`dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, read with
+(`sdf/lib`, `dxt/lib`, `normals/lib`, `font/lib`, `shared/png.js`) and the wasm binaries they drive
+(`dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm`, read with
 jsc's `readFile(path, 'binary')`; the bytes are pinned, and where a `-simd`
 twin ships its output is held equal). There
 is no Node on the dev machine, so they run under the JavaScriptCore shell that
@@ -15,6 +15,8 @@ jsc -m tests/run.js -- sdf         # one page
 jsc -m tests/run.js -- --update    # re-capture tests/golden.json from the current code
 jsc -m tests/bench.js -- normals   # timings per stage at 512/1024/2048 px (not a test)
 jsc -m tests/bench.js -- sdf       # timings per mode at 1024/2048 px input
+jsc -m tests/bench.js -- font      # timings per mode and em size on a real TTF (path optional)
+jsc -m tests/tiny-ttf.js -- out.ttf   # writes the harness's generated test font (--ttc for two faces)
 ```
 
 `scenarios/<page>.js` feeds synthetic inputs through the page's lib functions
@@ -32,6 +34,10 @@ engine's `Math.pow`/`Math.exp`/`Math.sin` results: if a macOS update changes
 them, confirm nothing else changed and re-capture with `--update`. The wasm
 digests do not (wasm arithmetic is deterministic).
 
+The font tests need no font file: `tinyTTF()` in `lib/harness.js` builds a
+minimal TrueType (six glyphs, a kern table, real checksums) in memory, and
+`tiny-ttf.js` writes it out for the venus crate's fixtures.
+
 jsc notes: `print()` instead of `console`, no `window`/`Blob`/`ImageData`/
-`CompressionStream`; `read()`/`writeFile()` resolve against the cwd, imports
+`CompressionStream`/`TextDecoder`; `read()`/`writeFile()` resolve against the cwd, imports
 against the importing file.

@@ -7,6 +7,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `/normals/` — Normal Map Generator (16-bit PNG in and out, 5-band detail EQ, AI depth via Depth Anything V2)
 - `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
 - `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
+- `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 
 ## Layout
@@ -15,7 +16,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
 - `normals/vendor/`, `normals/models/` — the self-hosted AI depth runtime (Transformers.js, ONNX Runtime) and model (Depth Anything V2 Small, fp16 and q8), loaded on first use
 - `tests/` — golden-output tests for the `lib/` modules and the wasm binaries; `bench.js` timings
-- `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
+- `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`, `core/font`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
 
 ## Run
 Serve the directory over HTTP (the pages are ES modules with workers, so `file://` will not work):

@@ -1,0 +1,63 @@
+// The layout exports of the Font Atlas Generator: msdf-atlas-gen's JSON
+// shape (what most engine importers read) and the download file names.
+// Records come straight from the wasm (see font-job.js GLYPH_STRIDE /
+// KERN_STRIDE); y_origin was applied there. DOM-free (runs under jsc).
+
+import { GLYPH_STRIDE, KERN_STRIDE, MODE } from './font-job.js';
+
+export function modeName(mode) {
+  return mode === MODE.SDF ? 'sdf' : mode === MODE.MTSDF ? 'mtsdf' : 'msdf';
+}
+
+const r6 = (v) => Math.round(v * 1e6) / 1e6;
+
+// result: { w, h, glyphs, glyphCount, kerning, kerningCount }; params: { mode, pxPerEm, pxRange, yOrigin };
+// metrics: the wasm's 12 floats; names: { family, style }.
+export function layoutJSON(result, params, metrics, names) {
+  const glyphs = [];
+  for (let i = 0; i < result.glyphCount; i++) {
+    const g = result.glyphs.subarray(i * GLYPH_STRIDE, (i + 1) * GLYPH_STRIDE);
+    const rec = { unicode: g[0], advance: r6(g[2]) };
+    if (g[9] !== g[7]) { // a box (l != r)
+      rec.planeBounds = { left: r6(g[3]), bottom: r6(g[4]), right: r6(g[5]), top: r6(g[6]) };
+      rec.atlasBounds = { left: r6(g[7]), bottom: r6(g[8]), right: r6(g[9]), top: r6(g[10]) };
+    }
+    glyphs.push(rec);
+  }
+  const kerning = [];
+  for (let i = 0; i < result.kerningCount; i++) {
+    const k = result.kerning.subarray(i * KERN_STRIDE, (i + 1) * KERN_STRIDE);
+    kerning.push({ unicode1: k[0], unicode2: k[1], advance: r6(k[2]) });
+  }
+  const doc = {
+    atlas: {
+      type: modeName(params.mode),
+      distanceRange: params.pxRange,
+      distanceRangeMiddle: 0,
+      size: params.pxPerEm,
+      width: result.w,
+      height: result.h,
+      yOrigin: params.yOrigin === 1 ? 'top' : 'bottom',
+    },
+    name: names && names.family ? (names.style ? `${names.family} ${names.style}` : names.family) : undefined,
+    metrics: {
+      emSize: 1,
+      lineHeight: r6(metrics[4] + metrics[3]),
+      ascender: r6(metrics[1]),
+      descender: r6(metrics[2]),
+      underlineY: r6(metrics[7]),
+      underlineThickness: r6(metrics[8]),
+    },
+    glyphs,
+    kerning,
+  };
+  if (doc.name === undefined) delete doc.name;
+  return JSON.stringify(doc, null, 2) + '\n';
+}
+
+// sourcesans3-regular + msdf + 48 px -> "sourcesans3-regular-msdf-48px".
+export function exportBaseName(family, style, fileName, mode, pxPerEm) {
+  let stem = family ? (style && style !== 'Regular' ? `${family} ${style}` : family) : String(fileName || 'font').replace(/\.[^.]+$/, '');
+  stem = stem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'font';
+  return `${stem}-${modeName(mode)}-${Math.round(pxPerEm)}px`;
+}

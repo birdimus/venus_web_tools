@@ -1,11 +1,13 @@
 // Timing harness (jsc): jsc -m tests/bench.js -- normals|sdf [sizes...]
-// Prints milliseconds per stage/mode at 512, 1024 and 2048 px. Numbers are
-// the baseline any follow-up is measured against; not part of the goldens.
-// readFile(path, 'binary') is a jsc shell builtin.
+//                       jsc -m tests/bench.js -- font [path/to/font.ttf]
+// Prints milliseconds per stage/mode at 512, 1024 and 2048 px (font: per
+// mode and em size on a real font, SourceCodePro from the venus checkout by
+// default). Numbers are the baseline any follow-up is measured against; not
+// part of the goldens. readFile(path, 'binary') is a jsc shell builtin.
 
 const args = (globalThis.arguments || []).slice();
 const page = args.shift() || 'normals';
-const sizes = args.length ? args.map(Number) : [512, 1024, 2048];
+const sizes = args.length && page !== 'font' ? args.map(Number) : [512, 1024, 2048];
 const now = () => Date.now();
 
 function syntheticHeight(w, h) {
@@ -85,6 +87,32 @@ async function benchSdf() {
   }
 }
 
+async function benchFont() {
+  const { createFont, runFontJob } = await import('../font/lib/font-job.js');
+  const { resolve } = await import('../font/lib/charset.js');
+  const path = args[0] || '/Users/birdimus/Documents/venus_engine-wasm/font_tool/example/SourceCodePro-Bold.ttf';
+  let bytes;
+  try { bytes = readFile(path, 'binary'); } catch (e) { print(`font: cannot read ${path}`); return; }
+  const fonts = await createFont(readFile('font/font.wasm', 'binary'));
+  const face = fonts.open(bytes, 0);
+  if (!face) { print('font: not a font'); return; }
+  print(`${face.names.family} ${face.names.style}: ${face.metrics[9]} glyphs`);
+  const latin = resolve(['latin'], '', []);
+  const cjk = resolve(['cjk_common'], '', []).filter(cp => cp >= 0x4e00).slice(0, 2000);
+  const cases = [[1, 48, latin, 'latin'], [3, 48, latin, 'latin'], [4, 48, latin, 'latin'], [3, 32, latin, 'latin'], [3, 64, latin, 'latin'], [3, 32, cjk, 'cjk 2000']];
+  for (const [mode, pxPerEm, cps, label] of cases) {
+    const present = face.coverage(cps);
+    let have = 0;
+    for (let i = 0; i < present.length; i++) have += present[i];
+    if (!have) { print(`mode ${mode} ${pxPerEm}px ${label}: skipped, the font has none of these`); continue; }
+    const t0 = now();
+    const res = await runFontJob(face, { mode, pxPerEm, pxRange: 8, glyphPadding: 1, atlasMax: 4096 }, cps, { yieldFn: () => Promise.resolve() });
+    print(`mode ${mode} ${String(pxPerEm).padStart(3)}px ${label.padEnd(9)} ${String(now() - t0).padStart(6)} ms  ${res.glyphCount} glyphs  ${res.w}x${res.h}`);
+  }
+  face.close();
+}
+
 if (page === 'normals') await benchNormals();
 else if (page === 'sdf') await benchSdf();
+else if (page === 'font') await benchFont();
 else throw new Error(`unknown page ${page}`);

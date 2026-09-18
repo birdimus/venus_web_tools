@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Font Atlas Generator · NYX Graphics</title>
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/font/font.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/">SDF</a>
+      <a href="/font/" aria-current="page">Fonts</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <h1 class="visually-hidden">Font Atlas Generator</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Font atlas controls">
+        <section class="rail-section" aria-labelledby="fontHeading">
+          <div class="section-heading"><span>01</span><h2 id="fontHeading">Font</h2></div>
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept=".ttf,.otf,.ttc,font/ttf,font/otf,font/collection" aria-label="Choose a font file" />
+            <span class="drop-art" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 19 12 4l7 15M8.2 13h7.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Font file</strong>
+              <small id="fileName">TTF, OTF or TTC · stays in this tab</small>
+            </span>
+          </label>
+          <div class="select-row" id="faceRow" hidden>
+            <label for="face">Face</label>
+            <select id="face" aria-label="Face of the collection"></select>
+          </div>
+          <dl class="meta-grid" id="fontMeta">
+            <dt>Family</dt><dd id="metaFamily">—</dd>
+            <dt>Style</dt><dd id="metaStyle">—</dd>
+            <dt>Units / em</dt><dd id="metaUpem">—</dd>
+            <dt>Glyphs</dt><dd id="metaGlyphs">—</dd>
+          </dl>
+          <p class="note">Reads TrueType and CFF outlines. WOFF and WOFF2 are not supported yet.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="charsetHeading">
+          <div class="section-heading"><span>02</span><h2 id="charsetHeading">Charset</h2></div>
+          <div class="control-group">
+            <h3>Presets</h3>
+            <div class="check-list" id="presets">
+              <label class="check"><input type="checkbox" name="preset" value="ascii" checked disabled /><span>ASCII</span><small>95</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="latin" checked /><span>Latin-1</span><small>191</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="latin_extended_a" /><span>Latin Ext-A</span><small>128</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="latin_extended_b" /><span>Latin Ext-B</span><small>208</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="cyrillic" /><span>Cyrillic</span><small>256</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="greek" /><span>Greek</span><small>144</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="hiragana" /><span>Hiragana</span><small>96</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="katakana" /><span>Katakana</span><small>96</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="cjk_common" /><span>CJK Unified</span><small>20992</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="korean_hangul" /><span>Hangul</span><small>11184</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="arabic" /><span>Arabic</span><small>256</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="hebrew" /><span>Hebrew</span><small>112</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="thai" /><span>Thai</span><small>128</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="symbols" /><span>Symbols, arrows</span><small>480</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="box_drawing" /><span>Box drawing</span><small>128</small></label>
+              <label class="check"><input type="checkbox" name="preset" value="currency" /><span>Currency</span><small>48</small></label>
+            </div>
+            <p class="note">ASCII is always included.</p>
+          </div>
+          <label class="field"><span>Extra characters</span><textarea id="extraChars" rows="2" spellcheck="false" placeholder="→←✓▲◆"></textarea></label>
+          <label class="field"><span>Extra ranges</span><input id="extraRanges" type="text" spellcheck="false" placeholder="U+2190-21FF, 4E00-4FFF" /></label>
+          <p class="note" id="coverage">Load a font to see its coverage.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="fieldHeading">
+          <div class="section-heading"><span>03</span><h2 id="fieldHeading">Field</h2></div>
+          <div class="control-group">
+            <div class="toggle-row is-stacked">
+              <span class="toggle-copy" id="modeLabel"><strong>Field type</strong><small>MSDF keeps corners sharp; MTSDF adds the true distance as alpha.</small></span>
+              <div class="seg" role="radiogroup" aria-labelledby="modeLabel">
+                <label><input type="radio" name="mode" value="1" /><span>SDF</span></label>
+                <label><input type="radio" name="mode" value="3" checked /><span>MSDF</span></label>
+                <label><input type="radio" name="mode" value="4" /><span>MTSDF</span></label>
+              </div>
+            </div>
+          </div>
+          <div class="control-group">
+            <h3>Distance</h3>
+            <div class="control">
+              <div class="control-head"><label for="emSize">Em size</label><output class="value" for="emSize" aria-live="off">48 px</output></div>
+              <input id="emSize" type="range" min="16" max="128" step="1" value="48" data-suffix=" px" aria-label="Glyph size in pixels per em" />
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="pxRange">Distance range</label><output class="value" for="pxRange" aria-live="off">8 px</output></div>
+              <input id="pxRange" type="range" min="2" max="16" step="1" value="8" data-suffix=" px" aria-label="Distance range in texels" />
+            </div>
+            <div class="select-row">
+              <label for="trace">Trace</label>
+              <select id="trace"><option value="0" selected>Auto</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option></select>
+            </div>
+            <p class="note">The range is the shader's pxRange; each glyph box is padded by half of it. Trace is the raster factor the outline is traced at (auto: 8× for small text, 4× for large).</p>
+          </div>
+        </section>
+
+        <section class="rail-section" aria-labelledby="atlasHeading">
+          <div class="section-heading"><span>04</span><h2 id="atlasHeading">Atlas</h2></div>
+          <div class="select-row">
+            <label for="atlasMax">Max size</label>
+            <select id="atlasMax"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select>
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="glyphPadding">Glyph padding</label><output class="value" for="glyphPadding" aria-live="off">1 px</output></div>
+            <input id="glyphPadding" type="range" min="0" max="4" step="1" value="1" data-suffix=" px" aria-label="Texels between glyphs" />
+          </div>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Power-of-two height</strong><small>Otherwise the height is trimmed to a multiple of 32.</small></span>
+            <span class="switch"><input id="pot" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <div class="select-row">
+            <label for="yOrigin">Y origin</label>
+            <select id="yOrigin"><option value="0" selected>Bottom</option><option value="1">Top</option></select>
+          </div>
+        </section>
+
+        <section class="rail-section" aria-labelledby="outputHeading">
+          <div class="section-heading"><span>05</span><h2 id="outputHeading">Output</h2></div>
+          <button class="btn btn-primary btn-block" id="gen" type="button" disabled>Generate</button>
+          <div class="btn-grid" id="downloads">
+            <button class="btn btn-secondary" id="dlPng" type="button" disabled>Atlas PNG</button>
+            <button class="btn btn-secondary" id="dlJson" type="button" disabled>Layout JSON</button>
+            <button class="btn btn-secondary" id="dlFont" type="button" disabled>venus .font</button>
+          </div>
+          <p class="note">8-bit grey, RGB or RGBA PNG with straight alpha, and msdf-atlas-gen layout JSON. The venus .font needs the 1-channel SDF.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane" aria-label="Atlas">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">A</span><strong>Atlas</strong></div>
+          <div class="tabs" id="atlasView" role="radiogroup" aria-label="Atlas view">
+            <label><input type="radio" name="atlasView" value="rgb" checked /><span>Channels</span></label>
+            <label><input type="radio" name="atlasView" value="alpha" disabled /><span>Alpha</span></label>
+          </div>
+        </div>
+        <div class="stage" id="atlasStage">
+          <canvas id="atlasCanvas" width="256" height="256" aria-label="Generated glyph atlas"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3"/><path d="M8 16.5 12 7l4 9.5M9.6 13h4.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <strong>Glyph atlas</strong>
+              <span>Load a font, pick a charset, then press Generate.</span>
+            </div>
+          </div>
+        </div>
+        <progress class="progress" id="progress" max="100" value="0" aria-label="Generation progress"></progress>
+        <div class="statusbar">
+          <span id="status" role="status">WAITING FOR A FONT</span>
+          <span id="atlasInfo">—</span>
+        </div>
+      </section>
+
+      <aside class="panel pane" aria-label="Text preview">
+        <div class="pane-head">
+          <div class="pane-title"><span class="pane-index">B</span><strong>Preview</strong></div>
+          <span class="mono-label">WebGL · msdfgen shader</span>
+        </div>
+        <div class="stage" id="previewStage">
+          <canvas id="previewCanvas" width="512" height="224" aria-label="Sample text rendered from the atlas"></canvas>
+        </div>
+        <div class="pane-body">
+          <label class="field"><span>Sample text</span><input id="previewText" type="text" value="The quick brown fox 0123" spellcheck="false" /></label>
+          <div class="control">
+            <div class="control-head"><label for="previewPx">Text size</label><output class="value" for="previewPx" aria-live="off">32 px</output></div>
+            <input id="previewPx" type="range" min="8" max="96" step="1" value="32" data-suffix=" px" aria-label="Preview text size in pixels" />
+          </div>
+        </div>
+        <div class="pane-foot"><span id="previewInfo">Generate an atlas to preview text.</span></div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- shared:footer -->
+  <footer class="suitefoot"><a href="/credits/">Credits &amp; licenses</a></footer>
+  <!-- /shared:footer -->
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

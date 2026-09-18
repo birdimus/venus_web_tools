@@ -255,7 +255,7 @@ input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
 :is(.seg, .tabs) input:disabled + span { opacity: .4; }
 
 /* ---------- selects and fields ---------- */
-select, input[type="number"] {
+select, input[type="number"], input[type="text"], textarea {
   min-height: var(--control-h-sm);
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -265,7 +265,8 @@ select, input[type="number"] {
   font-weight: 600;
 }
 select { padding: 0 26px 0 9px; cursor: pointer; }
-input[type="number"] { min-width: 0; width: 100%; padding: 0 9px; }
+input[type="number"], input[type="text"] { min-width: 0; width: 100%; padding: 0 9px; }
+textarea { width: 100%; min-height: 52px; padding: 6px 9px; resize: vertical; font-family: var(--font-mono); font-weight: 500; line-height: 1.4; }
 select:disabled { cursor: not-allowed; }
 /* label left, select right */
 .select-row {
