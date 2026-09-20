@@ -314,9 +314,8 @@ export async function run(api) {
   }
 
   // ---------- llms.txt ----------
-  // Its flag tables are what an agent reads instead of --help, so a flag added
-  // to a tool has to reach them: a table that has fallen behind is a wrong
-  // answer, not a stale document.
+  // Its flag tables are what an agent reads instead of --help, so one that has
+  // fallen behind is a wrong answer, not a stale document.
   {
     const text = api.llms();
     for (const tool of api.toolNames()) {
@@ -333,9 +332,8 @@ export async function run(api) {
   }
 
   // ---------- the browser host ----------
-  // api/nyx.js is this same router with fetch and base64 where cli/lib/runtime.js
-  // has readFile and writeFile, so that transport is all there is to check: a job
-  // through it has to come back as the bytes the shell route wrote.
+  // api/nyx.js is this router with a different transport, so the transport is
+  // what to check: a job through it comes back as the bytes the shell wrote.
   {
     const argv = ['sdf', 'shape.png', '--size', '32', '--spread', '6', '--quiet'];
     const shell = await api.cli(argv, { 'shape.png': shapePNG });
@@ -354,8 +352,8 @@ export async function run(api) {
     out['browser.usageError'] = await api.browser(['sdf', 'shape.png', '--chan', '9'], { 'shape.png': shapePNG });
     out['browser.help'] = (await api.browser(['--help'])).stdout === api.topHelp() ? 'same as the shell' : 'DIFFERS';
 
-    // The command as a string, which is what an agent has in hand: it has to
-    // tokenize to the same argv, quotes and a leading `nyx` included.
+    // A command string has to tokenize to the same argv, quotes and a leading
+    // `nyx` included.
     const quoted = await api.browser("nyx sdf 'my shape.png' --size 32 --spread 6 --quiet", { 'my shape.png': shapePNG });
     out['browser.string.parity'] = same(api.toBytes(quoted.files[name]), shell.written[name]);
     out['browser.string.paths'] = Object.keys(quoted.files);
@@ -364,8 +362,8 @@ export async function run(api) {
     })();
 
     // ---- the flat calls ----
-    // nyx.sdf(bytes, { chan: 3 }) has to reach the same place as the argv the
-    // shell would have taken, or the convenience is a second behaviour.
+    // The sugar has to reach the same place as the argv, or it is a second
+    // behaviour rather than a convenience.
     const flat = await api.browserTool('sdf', shapePNG, { size: 32, spread: 6, quiet: true });
     out['browser.flat.parity'] = same(api.toBytes(flat.file), shell.written[name]);
     out['browser.flat.result'] = { ok: flat.ok, exitCode: flat.exitCode, json: flat.json, paths: Object.keys(flat.files) };
@@ -380,8 +378,7 @@ export async function run(api) {
     const flatFont = await api.browserTool('font', tinyTTF(), { mode: 'sdf', em: 16, charset: 'ascii', quiet: true });
     out['browser.flat.font'] = { ok: flatFont.ok, paths: Object.keys(flatFont.files) };
 
-    // An option the tool does not have is the tool's error, not a new one, and
-    // a false flag has to reach its --no- form.
+    // An unknown option is the tool's error, not a new one; false is --no-.
     const unknown = await api.browserTool('sdf', shapePNG, { nope: 1, quiet: true });
     out['browser.flat.unknownFlag'] = { exitCode: unknown.exitCode, stderr: unknown.stderr };
     out['browser.flat.negated'] = (await api.browserTool('normals', heightPNG, { simd: false, normal: 'n.png', quiet: true })).ok;

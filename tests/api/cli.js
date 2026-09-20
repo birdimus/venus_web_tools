@@ -50,15 +50,14 @@ export const api = {
     };
   },
 
-  // The same invocation through api/nyx.js, the browser host: base64 and a
-  // fetch stand in for writeFile and readFile there, so the loader is the one
-  // thing the test has to supply.
+  // The same invocation through api/nyx.js, the browser host. It fetches its
+  // wasm, so the loader is the one thing the test has to supply.
   toBase64: web.toBase64, toBytes: web.toBytes,
   async browser(command, inputs = {}) {
     return web.run(command, inputs, { load: diskLoad });
   },
-  // The flat calls (nyx.sdf, nyx.dxt, ...). They take no loader, so the cache
-  // is primed first — which is what a page does on its first run.
+  // The flat calls take no loader, so the cache is primed first, which is what
+  // a page's first run does anyway.
   async browserTool(tool, input, options) {
     await web.preload(diskLoad);
     return web[tool](input, options);

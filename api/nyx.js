@@ -1,34 +1,19 @@
-// nyx in the tab: the CLI's own router, driven from a browser instead of a
-// shell. The /cli/ page loads this, so an agent with a headless browser and no
-// shell can do the work without a file input, a download or an install:
+// nyx in the tab: the CLI's own router, with fetch and base64 where
+// cli/lib/runtime.js has readFile and writeFile. /cli/ loads it, so a browser
+// with no shell behind it can run the tools — no file input, no download:
 //
-//   await page.goto('https://icosahedra.com/cli/');
-//   const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
-//   // out.file is the PNG, base64; out.ok is false when the run failed
+//   const out = await nyx.sdf(pngBase64, { chan: 3, size: 256 });   // out.file
 //
-// One function per tool, an option per flag, and nyx.run for anything the four
-// do not reach. The flat calls add no flags of their own and hold no table of
-// their own: an option becomes --kebab-case, true becomes the flag, false the
-// --no- form, and the tool rejects what it does not know, with the message the
-// shell would have given. So the only thing copied here is four names.
-//
-// It is the browser half of cli/lib/runtime.js — fetch and base64 where that
-// file has readFile and writeFile — which is why it lives here rather than in
-// cli/: that directory stays DOM-free and network-free so jsc can load all of
-// it. Nothing is reimplemented: the tools, the flags, the defaults and the
-// wasm are the ones the page and the shell use, and tests/scenarios/cli.js
-// runs a job through here and through the CLI and compares the bytes.
-//
-// Everything below the transport is synchronous file access, so the wasm has
-// to be in hand before a run starts: the six binaries (about 900 KB) are
-// fetched once, on the first run, and kept for the life of the page.
+// It sits outside cli/ because that directory stays DOM-free and network-free.
+// See cli/README.md; the goldens compare a job run through here with the same
+// job run through the shell.
 
 import { WASM } from '../cli/lib/manifest.js';
 import { memoryIO } from '../cli/lib/runtime.js';
 import { main } from '../cli/lib/router.js';
 
-// Resolved against this module's URL, not the page's, so a page on another
-// origin can import this and still get the wasm from the site it came from.
+// This module's URL, not the page's: a cross-origin importer still gets the
+// wasm from the site this came from.
 const assetURL = (path) => new URL('../' + path, import.meta.url).href;
 
 async function fetchBinary(path) {
@@ -40,9 +25,9 @@ async function fetchBinary(path) {
 
 let loading = null;
 
-// The wasm the tools load by path, keyed the way joinPath('.', file) spells
-// it. The list is the install manifest's, so the two routes cannot disagree
-// about what the CLI needs.
+// The tools read their wasm synchronously, so it has to be in hand before a
+// run starts: six binaries, ~900 KB, fetched once and kept. The list is the
+// install manifest's, so the two routes cannot disagree about what is needed.
 export async function preload(load = fetchBinary) {
   if (!loading) {
     loading = (async () => {
@@ -55,14 +40,9 @@ export async function preload(load = fetchBinary) {
   return loading;
 }
 
-// One `nyx ...` invocation. The command is the line you would type — a string,
-// quotes respected, a leading `nyx` allowed — or the argv array it splits into.
-// `inputs` are the files the arguments name, as base64, a data: URL, a
-// Uint8Array or an ArrayBuffer.
-//
-// Written files come back as base64, which survives structured clone and
-// page.evaluate; { binary: true } gives Uint8Arrays instead, which is what you
-// want when you have imported this module directly.
+// One `nyx ...` invocation: `command` is the line you would type or the argv
+// it splits into, `inputs` the files it names. Written files come back as
+// base64, which survives page.evaluate; { binary: true } gives Uint8Arrays.
 export async function run(command, inputs = {}, { binary = false, load } = {}) {
   const argv = typeof command === 'string' ? tokenize(command) : Array.from(command, String);
   if (argv[0] === 'nyx') argv.shift();
@@ -79,17 +59,15 @@ export async function run(command, inputs = {}, { binary = false, load } = {}) {
   return {
     ok: (io.exitCode === null ? 0 : io.exitCode) === 0,
     exitCode: io.exitCode === null ? 0 : io.exitCode,
-    // Most runs write one file, and digging it out of a map is noise.
+    // Most runs write one file, and a map lookup for it is noise.
     file: names.length === 1 ? written[names[0]] : null,
     files: written,
-    // --json on the tools that have it; null when stdout is prose.
     json: parseJSON(stdout),
     stdout,
     stderr: io.stderr.join('\n'),
   };
 }
 
-// `nyx sdf 'my shape.png' --chan 3` -> the argv a shell would have built.
 function tokenize(line) {
   const argv = [];
   let word = '', quote = null, started = false;
@@ -110,18 +88,9 @@ function parseJSON(stdout) {
   try { return JSON.parse(text); } catch (_) { return null; }
 }
 
-// ---------------------------------------------------------------------------
-// One call per tool. `input` is the file the tool reads — bytes, base64 or a
-// data: URL — or an object naming it, `{ 'logo.png': bytes }`, when the name
-// matters (some outputs are named after the input). `nyx dxt` takes its four
-// source slots the same way: { a: bytes, b: bytes }.
-//
-//   await nyx.sdf(png, { chan: 3, size: 256, spread: 8 })
-//   await nyx.normals(depth, { all: true, convention: 'dx' })
-//   await nyx.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
-//   await nyx.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
-//
-// Each returns exactly what run() returns.
+// One call per tool, returning what run() returns. `input` is the file the
+// tool reads, or `{ 'logo.png': bytes }` when the name matters — some outputs
+// are named after it; nyx dxt takes source slots, `{ a: bytes, b: bytes }`.
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png' };
 
 export const normals = (input, options) => runTool('normals', input, options);
@@ -134,8 +103,7 @@ function runTool(tool, input, options = {}) {
   return run([tool, ...args, ...toFlags(options)], files, options.binary ? { binary: true } : {});
 }
 
-// Bytes in any of the shapes toBytes takes. A plain object is a name -> bytes
-// map (or, for dxt, a slot -> bytes map), so it is not bytes itself.
+// A plain object is a name -> bytes map, so it is not bytes itself.
 const looksLikeBytes = (v) =>
   typeof v === 'string' || v instanceof Uint8Array || v instanceof ArrayBuffer ||
   ArrayBuffer.isView(v) || Array.isArray(v);
@@ -156,9 +124,8 @@ function toolInputs(tool, input) {
   return { files, args };
 }
 
-// { chan: 3, atlasMax: 4096, psnr: true, simd: false } ->
-// --chan 3 --atlas-max 4096 --psnr --no-simd. Nothing here knows which flags
-// exist: the tool's own table does, and says so when one does not.
+// { atlasMax: 4096, psnr: true, simd: false } -> --atlas-max 4096 --psnr
+// --no-simd. Nothing here knows which flags exist; the tool's own table does.
 function toFlags(options = {}) {
   const argv = [];
   for (const [key, value] of Object.entries(options)) {
@@ -173,8 +140,8 @@ function toFlags(options = {}) {
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-// Written out rather than handed to btoa/atob: this module is then plain
-// JavaScript, and the golden tests can run a whole invocation under jsc.
+// Written out rather than handed to btoa/atob, so the module is plain
+// JavaScript and the goldens can run a whole invocation under jsc.
 export function toBase64(bytes) {
   const input = toBytes(bytes);
   let out = '';
@@ -195,7 +162,6 @@ export function toBytes(value) {
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   if (Array.isArray(value)) return Uint8Array.from(value);
   if (typeof value !== 'string') throw new Error('nyx: expected base64, a Uint8Array or an ArrayBuffer');
-  // A data: URL is what a page has in hand often enough to be worth taking.
   const base64 = value.startsWith('data:') ? value.slice(value.indexOf(',') + 1) : value;
   const text = base64.replace(/[\s=]/g, '');
   const out = new Uint8Array((text.length * 3) >> 2);
@@ -210,8 +176,7 @@ export function toBytes(value) {
   return n === out.length ? out : out.subarray(0, n);
 }
 
-// The page's own handle. `??=` because a cross-origin import should not take
-// a name the importing page may be using itself.
+// `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
   globalThis.nyx ??= { normals, dxt, sdf, font, run, preload, toBase64, toBytes };
 }
