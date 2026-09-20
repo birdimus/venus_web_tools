@@ -58,6 +58,7 @@ export const api = {
   },
   // The flat calls take no loader, so the cache is primed first, which is what
   // a page's first run does anyway.
+  browserSpec: (tool) => web.spec(tool),
   async browserTool(tool, input, options) {
     await web.preload(diskLoad);
     return web[tool](input, options);

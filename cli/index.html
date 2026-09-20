@@ -66,8 +66,10 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the four miss</c
           <code>--atlas-max 4096</code>, <code>psnr: true</code> is <code>--psnr</code>,
           <code>simd: false</code> is <code>--no-simd</code>, and an array is whatever that flag
           takes (<code>eq: [3, 2.5, 2, 1.5, 1]</code> is one comma-separated value,
-          <code>map: […]</code> is <code>--map</code> again) — and the tool rejects what it does
-          not know, with the message the shell would have given. So every flag on this page is
+          <code>map: […]</code> is <code>--map</code> again). An option a tool does not have
+          comes back naming every option it does have, and
+          <code>await nyx.spec('sdf')</code> is the same table as data, so a caller with no
+          documentation in front of it can ask instead of guessing. So every flag on this page is
           reachable, and <code>nyx.run</code> takes the command line itself when that is easier.
         </p>
         <p class="note">

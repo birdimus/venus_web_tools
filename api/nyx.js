@@ -100,8 +100,51 @@ export const font = (input, options) => runTool('font', input, options);
 
 async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
-  const { spec } = await import(`../cli/${tool}.js`);   // already in cache by the time the router asks
-  return run([tool, ...args, ...toFlags(options, spec)], files, options.binary ? { binary: true } : {});
+  const table = await spec(tool);
+  // A caller with no --help in front of it should not have to guess twice, so
+  // an option the tool does not have is answered with the ones it does.
+  const wrong = Object.keys(options).filter((key) => key !== 'binary' && !table.options[key]);
+  if (wrong.length) return usageError(tool, `${wrong.map((k) => `"${k}"`).join(', ')} ${wrong.length > 1 ? 'are not options' : 'is not an option'}${nearest(wrong[0], table)}. ${tool} takes: ${Object.keys(table.options).join(', ')}`);
+  return run([tool, ...args, ...toFlags(options, table)], files, options.binary ? { binary: true } : {});
+}
+
+// The tool's own table, keyed the way a caller writes it. One call is enough to
+// discover every option, its default and what it means, without reading a page.
+export async function spec(tool) {
+  const loaded = SPECS[tool] ?? (SPECS[tool] = import(`../cli/${tool}.js`).then(({ spec }) => ({
+    tool,
+    usage: spec.usage,
+    summary: spec.summary,
+    input: (spec.positional || []).map((p) => ({ name: p.name, required: !!p.required, help: p.help })),
+    options: Object.fromEntries(Object.entries(spec.options).map(([flag, o]) => [camel(flag), {
+      flag: (flag.length === 1 ? '-' : '--') + flag,
+      type: o.type,
+      default: o.def === undefined ? null : o.def,
+      choices: o.choices || null,
+      min: o.min === undefined ? null : o.min,
+      max: o.max === undefined ? null : o.max,
+      repeat: !!o.repeat,
+      help: o.help,
+    }])),
+  })));
+  return loaded;
+}
+
+const SPECS = {};
+const camel = (flag) => flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+
+// An option's own name is the closest thing to it, so say so when one is near.
+function nearest(key, table) {
+  const lower = key.toLowerCase();
+  const near = Object.keys(table.options).find((name) => {
+    const other = name.toLowerCase();
+    return other.startsWith(lower.slice(0, 3)) || lower.startsWith(other) || other.includes(lower);
+  });
+  return near ? ` (did you mean ${near}?)` : '';
+}
+
+function usageError(tool, message) {
+  return { ok: false, exitCode: 1, file: null, files: {}, json: null, stdout: '', stderr: `nyx ${tool}: ${message}` };
 }
 
 // A plain object is a name -> bytes map, so it is not bytes itself.
@@ -126,20 +169,17 @@ function toolInputs(tool, input) {
 }
 
 // { atlasMax: 4096, psnr: true, simd: false } -> --atlas-max 4096 --psnr
-// --no-simd. The tool's own table is consulted for one thing only, what an
-// array means: the five gains of --eq are one comma-separated value, while a
-// repeatable flag like --map wants saying again. An option the table does not
-// have is passed through, so the answer comes from the tool, in its words.
-function toFlags(options = {}, spec = null) {
+// --no-simd. The table says what an array means: the five gains of --eq are
+// one comma-separated value, a repeatable flag like --map wants saying again.
+function toFlags(options = {}, table = { options: {} }) {
   const argv = [];
   for (const [key, value] of Object.entries(options)) {
     if (value === undefined || value === null || key === 'binary') continue;
-    const name = key.length === 1 ? key : key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
-    const flag = (key.length === 1 ? '-' : '--') + name;
-    const option = spec && spec.options[name];
+    const option = table.options[key];
+    const flag = option ? option.flag : (key.length === 1 ? `-${key}` : '--' + key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
     if (value === true) argv.push(flag);
-    else if (value === false) argv.push(key.length === 1 ? flag : `--no-${name}`);
-    else if (Array.isArray(value) && option && !option.repeat) argv.push(flag, value.join(','));
+    else if (value === false) argv.push(flag.startsWith('--') ? `--no-${flag.slice(2)}` : flag);
+    else if (Array.isArray(value) && !(option && option.repeat)) argv.push(flag, value.join(','));
     else for (const one of Array.isArray(value) ? value : [value]) argv.push(flag, String(one));
   }
   return argv;
@@ -185,5 +225,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.nyx ??= { normals, dxt, sdf, font, run, preload, toBase64, toBytes };
+  globalThis.nyx ??= { normals, dxt, sdf, font, run, spec, preload, toBase64, toBytes };
 }

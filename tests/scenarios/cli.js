@@ -396,9 +396,17 @@ export async function run(api) {
     const mapArray = await api.browserTool('dxt', { a: shapePNG }, { map: ['R=A.LUMA', 'A=ONE'], format: 'bc1', quality: 'fast', quiet: true });
     out['browser.flat.repeatOption'] = { ok: mapArray.ok, paths: Object.keys(mapArray.files) };
 
-    // An unknown option is the tool's error, not a new one; false is --no-.
+    // A caller with no --help in front of it gets the options it could have
+    // used, and the near miss named, rather than one word of refusal.
     const unknown = await api.browserTool('sdf', shapePNG, { nope: 1, quiet: true });
     out['browser.flat.unknownFlag'] = { exitCode: unknown.exitCode, stderr: unknown.stderr };
+    out['browser.flat.typo'] = (await api.browserTool('sdf', shapePNG, { chann: 3 })).stderr;
+    out['browser.flat.twoWrong'] = (await api.browserTool('sdf', shapePNG, { nope: 1, alsoNope: 2 })).stderr;
+
+    // The same table, for a caller that would rather ask than guess.
+    out['browser.spec.sdf'] = await api.browserSpec('sdf');
+    out['browser.spec.keys'] = Object.fromEntries(await Promise.all(
+      api.toolNames().map(async (t) => [t, Object.keys((await api.browserSpec(t)).options).join(' ')])));
     out['browser.flat.negated'] = (await api.browserTool('normals', heightPNG, { simd: false, normal: 'n.png', quiet: true })).ok;
     out['browser.flat.badInputKey'] = await (async () => {
       try { await api.browserTool('sdf', { a: shapePNG }); return 'NO THROW'; } catch (e) { return e.message; }

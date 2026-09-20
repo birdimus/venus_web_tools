@@ -47,8 +47,13 @@ json        stdout parsed, when the run printed JSON (--json; --json-summary for
 exitCode    0 ok · 1 usage error · 2 runtime failure · ok === (exitCode === 0)
 stderr      progress and errors, as the shell would have printed them
 
+nyx.spec('sdf')      every option of one tool, with its default, range and help,
+                     keyed the way you would write it — ask rather than guess
 nyx.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
 nyx.preload()                                         fetch the ~900 KB of wasm early
+
+An option a tool does not have comes back as exitCode 1 and a stderr naming
+every option it does have, so a wrong guess costs one call, not a lookup.
 
 shell: nyx <tool> [options] — same flags, same defaults, same exit codes,
        --help per tool, files written to disk instead of returned

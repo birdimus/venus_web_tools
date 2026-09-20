@@ -40,10 +40,12 @@ The flat calls hold no flag table of their own: an option becomes `--kebab-case`
 does not know with the message the shell would have given. The only thing copied
 is the four names and the file name each tool's input gets (`depth.png`,
 `input.png`, `font.ttf`, `a.png`), which is why `{ 'logo.png': bytes }` is there
-for when the name reaches the output — `nyx dxt` names its DDS after its source. They read the tool's spec for
-one thing, what an array means: `--eq` takes one comma-separated value, `--map`
-takes the flag again. That is the one place a projection of the command line can
-be wrong rather than merely unknown.
+for when the name reaches the output — `nyx dxt` names its DDS after its source. They read the tool's spec for two
+things: what an array means (`--eq` takes one comma-separated value, `--map`
+takes the flag again — the one place a projection of the command line can be
+wrong rather than merely unknown), and which options exist, so a wrong one comes
+back naming the right ones. `nyx.spec(tool)` hands that table over as data,
+which is the only documentation a caller driving the page can actually read.
 
 Inputs are base64, a data: URL, a `Uint8Array` or an `ArrayBuffer`; outputs come
 back as base64 unless you pass `{ binary: true }`. Any page or worker can import
