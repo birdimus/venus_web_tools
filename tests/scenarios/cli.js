@@ -387,6 +387,15 @@ export async function run(api) {
     const flatFont = await api.browserTool('font', tinyTTF(), { mode: 'sdf', em: 16, charset: 'ascii', quiet: true });
     out['browser.flat.font'] = { ok: flatFont.ok, paths: Object.keys(flatFont.files) };
 
+    // What an array means is the tool's table's business: --eq is one
+    // comma-separated value, --map is the flag again.
+    const eqArray = await api.browserTool('normals', heightPNG, { eq: [3, 2.5, 2, 1.5, 1], normal: 'n.png', quiet: true });
+    const eqString = await api.browserTool('normals', heightPNG, { eq: '3,2.5,2,1.5,1', normal: 'n.png', quiet: true });
+    out['browser.flat.listOption'] = eqArray.ok && eqArray.file === eqString.file
+      ? 'array is the string' : `DIFFERS — ${eqArray.stderr || 'bytes'}`;
+    const mapArray = await api.browserTool('dxt', { a: shapePNG }, { map: ['R=A.LUMA', 'A=ONE'], format: 'bc1', quality: 'fast', quiet: true });
+    out['browser.flat.repeatOption'] = { ok: mapArray.ok, paths: Object.keys(mapArray.files) };
+
     // An unknown option is the tool's error, not a new one; false is --no-.
     const unknown = await api.browserTool('sdf', shapePNG, { nope: 1, quiet: true });
     out['browser.flat.unknownFlag'] = { exitCode: unknown.exitCode, stderr: unknown.stderr };

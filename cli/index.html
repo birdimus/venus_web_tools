@@ -64,7 +64,9 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the four miss</c
         <p class="note">
           An option becomes its flag — <code>atlasMax: 4096</code> is
           <code>--atlas-max 4096</code>, <code>psnr: true</code> is <code>--psnr</code>,
-          <code>simd: false</code> is <code>--no-simd</code> — and the tool rejects what it does
+          <code>simd: false</code> is <code>--no-simd</code>, and an array is whatever that flag
+          takes (<code>eq: [3, 2.5, 2, 1.5, 1]</code> is one comma-separated value,
+          <code>map: […]</code> is <code>--map</code> again) — and the tool rejects what it does
           not know, with the message the shell would have given. So every flag on this page is
           reachable, and <code>nyx.run</code> takes the command line itself when that is easier.
         </p>

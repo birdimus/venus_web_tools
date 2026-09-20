@@ -566,6 +566,8 @@
   "browser.flat.normals": "json[96]:181b9a09",
   "browser.flat.dxt": "json[33]:92cc8cfc",
   "browser.flat.font": "json[62]:2b5ee838",
+  "browser.flat.listOption": "string[19]:13c59496",
+  "browser.flat.repeatOption": "json[33]:92cc8cfc",
   "browser.flat.unknownFlag": "json[93]:b5a3640a",
   "browser.flat.negated": "boolean:true",
   "browser.flat.badInputKey": "string[31]:da336e65",

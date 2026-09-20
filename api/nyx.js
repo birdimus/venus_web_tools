@@ -98,9 +98,10 @@ export const sdf = (input, options) => runTool('sdf', input, options);
 export const dxt = (input, options) => runTool('dxt', input, options);
 export const font = (input, options) => runTool('font', input, options);
 
-function runTool(tool, input, options = {}) {
+async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
-  return run([tool, ...args, ...toFlags(options)], files, options.binary ? { binary: true } : {});
+  const { spec } = await import(`../cli/${tool}.js`);   // already in cache by the time the router asks
+  return run([tool, ...args, ...toFlags(options, spec)], files, options.binary ? { binary: true } : {});
 }
 
 // A plain object is a name -> bytes map, so it is not bytes itself.
@@ -125,14 +126,20 @@ function toolInputs(tool, input) {
 }
 
 // { atlasMax: 4096, psnr: true, simd: false } -> --atlas-max 4096 --psnr
-// --no-simd. Nothing here knows which flags exist; the tool's own table does.
-function toFlags(options = {}) {
+// --no-simd. The tool's own table is consulted for one thing only, what an
+// array means: the five gains of --eq are one comma-separated value, while a
+// repeatable flag like --map wants saying again. An option the table does not
+// have is passed through, so the answer comes from the tool, in its words.
+function toFlags(options = {}, spec = null) {
   const argv = [];
   for (const [key, value] of Object.entries(options)) {
     if (value === undefined || value === null || key === 'binary') continue;
-    const flag = key.length === 1 ? `-${key}` : '--' + key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+    const name = key.length === 1 ? key : key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+    const flag = (key.length === 1 ? '-' : '--') + name;
+    const option = spec && spec.options[name];
     if (value === true) argv.push(flag);
-    else if (value === false) argv.push(key.length === 1 ? flag : `--no-${flag.slice(2)}`);
+    else if (value === false) argv.push(key.length === 1 ? flag : `--no-${name}`);
+    else if (Array.isArray(value) && option && !option.repeat) argv.push(flag, value.join(','));
     else for (const one of Array.isArray(value) ? value : [value]) argv.push(flag, String(one));
   }
   return argv;

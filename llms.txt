@@ -39,6 +39,8 @@ input       base64 | data: URL | Uint8Array | ArrayBuffer
             nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
+            an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
+            map: ['R=A.LUMA', 'A=ONE'] is --map twice
 file        the output as base64, when the run wrote exactly one file; else null
 files       { name: base64 }, always · pass binary: true for Uint8Array values
 json        stdout parsed, when the run printed JSON (--json; --json-summary for font)
