@@ -312,5 +312,89 @@ export async function run(api) {
     out['font.parity.atlas'] = same(rgb, result.atlas);
     face.close();
   }
+
+  // ---------- llms.txt ----------
+  // Its flag tables are what an agent reads instead of --help, so a flag added
+  // to a tool has to reach them: a table that has fallen behind is a wrong
+  // answer, not a stale document.
+  {
+    const text = api.llms();
+    for (const tool of api.toolNames()) {
+      const rest = text.slice(text.indexOf(`## nyx ${tool} `));
+      const table = rest.slice(0, rest.indexOf('```', rest.indexOf('```') + 3));
+      const listed = new Set([...table.matchAll(/^\s+-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/gm)].map(m => m[1]));
+      const expected = Object.keys((await api.toolSpec(tool)).options);
+      const missing = expected.filter(f => !listed.has(f));
+      const unknown = [...listed].filter(f => !expected.includes(f));
+      out[`llms.flags.${tool}`] = missing.length || unknown.length
+        ? `OUT OF DATE — missing: ${missing.join(', ') || 'none'}; unknown: ${unknown.join(', ') || 'none'}`
+        : `${expected.length} flags`;
+    }
+  }
+
+  // ---------- the browser host ----------
+  // api/nyx.js is this same router with fetch and base64 where cli/lib/runtime.js
+  // has readFile and writeFile, so that transport is all there is to check: a job
+  // through it has to come back as the bytes the shell route wrote.
+  {
+    const argv = ['sdf', 'shape.png', '--size', '32', '--spread', '6', '--quiet'];
+    const shell = await api.cli(argv, { 'shape.png': shapePNG });
+    const web = await api.browser(argv, { 'shape.png': api.toBase64(shapePNG) });
+    out['browser.run'] = { exitCode: web.exitCode, stdout: web.stdout, stderr: web.stderr, paths: Object.keys(web.files) };
+    const name = Object.keys(shell.written)[0];
+    out['browser.parity'] = same(api.toBytes(web.files[name]), shell.written[name]);
+
+    const json = await api.browser(['sdf', 'shape.png', '--json', '--size', '16', '--quiet'], { 'shape.png': shapePNG });
+    out['browser.json'] = json.stdout.replace(/"seconds": [\d.]+/g, '"seconds": <s>');
+    out['browser.binary'] = (() => {
+      const bytes = json.files['sdf-1ch-16x12.png'];
+      return typeof bytes === 'string' ? 'base64' : 'NOT BASE64';
+    })();
+    out['browser.missingFile'] = await api.browser(['sdf', 'nope.png']);
+    out['browser.usageError'] = await api.browser(['sdf', 'shape.png', '--chan', '9'], { 'shape.png': shapePNG });
+    out['browser.help'] = (await api.browser(['--help'])).stdout === api.topHelp() ? 'same as the shell' : 'DIFFERS';
+
+    // The command as a string, which is what an agent has in hand: it has to
+    // tokenize to the same argv, quotes and a leading `nyx` included.
+    const quoted = await api.browser("nyx sdf 'my shape.png' --size 32 --spread 6 --quiet", { 'my shape.png': shapePNG });
+    out['browser.string.parity'] = same(api.toBytes(quoted.files[name]), shell.written[name]);
+    out['browser.string.paths'] = Object.keys(quoted.files);
+    out['browser.unbalancedQuote'] = await (async () => {
+      try { await api.browser("sdf 'in.png"); return 'NO THROW'; } catch (e) { return e.message; }
+    })();
+
+    // ---- the flat calls ----
+    // nyx.sdf(bytes, { chan: 3 }) has to reach the same place as the argv the
+    // shell would have taken, or the convenience is a second behaviour.
+    const flat = await api.browserTool('sdf', shapePNG, { size: 32, spread: 6, quiet: true });
+    out['browser.flat.parity'] = same(api.toBytes(flat.file), shell.written[name]);
+    out['browser.flat.result'] = { ok: flat.ok, exitCode: flat.exitCode, json: flat.json, paths: Object.keys(flat.files) };
+    out['browser.flat.dataURL'] = same(
+      api.toBytes((await api.browserTool('sdf', 'data:image/png;base64,' + api.toBase64(shapePNG), { size: 32, spread: 6, quiet: true })).file),
+      shell.written[name]);
+
+    const flatNormals = await api.browserTool('normals', heightPNG, { all: true, convention: 'dx', quiet: true });
+    out['browser.flat.normals'] = { ok: flatNormals.ok, file: flatNormals.file, paths: Object.keys(flatNormals.files) };
+    const flatDxt = await api.browserTool('dxt', { a: shapePNG }, { format: 'bc1', quality: 'fast', quiet: true });
+    out['browser.flat.dxt'] = { ok: flatDxt.ok, paths: Object.keys(flatDxt.files) };
+    const flatFont = await api.browserTool('font', tinyTTF(), { mode: 'sdf', em: 16, charset: 'ascii', quiet: true });
+    out['browser.flat.font'] = { ok: flatFont.ok, paths: Object.keys(flatFont.files) };
+
+    // An option the tool does not have is the tool's error, not a new one, and
+    // a false flag has to reach its --no- form.
+    const unknown = await api.browserTool('sdf', shapePNG, { nope: 1, quiet: true });
+    out['browser.flat.unknownFlag'] = { exitCode: unknown.exitCode, stderr: unknown.stderr };
+    out['browser.flat.negated'] = (await api.browserTool('normals', heightPNG, { simd: false, normal: 'n.png', quiet: true })).ok;
+    out['browser.flat.badInputKey'] = await (async () => {
+      try { await api.browserTool('sdf', { a: shapePNG }); return 'NO THROW'; } catch (e) { return e.message; }
+    })();
+
+    // base64 at every length mod 3, since that is where an encoder goes wrong.
+    for (const n of [0, 1, 2, 3, 4, 5, 64]) {
+      const bytes = randomBytes(n, 5 + n);
+      out[`browser.base64.${n}`] = api.toBase64(bytes);
+      out[`browser.base64.${n}.roundtrip`] = same(api.toBytes(api.toBase64(bytes)), bytes);
+    }
+  }
   return out;
 }

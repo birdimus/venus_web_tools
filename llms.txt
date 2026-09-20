@@ -1,69 +1,188 @@
 # NYX Graphics — icosahedra.com
 
-> Image tools for game developers: normal maps, BCn/DDS texture compression,
-> signed distance fields and SDF/MSDF font atlases. The web pages do all their
-> work in the browser tab — no upload, no server. The same four tools also run
-> headless, which is how a program or an agent should use them.
+> Normal maps, BCn/DDS texture compression, signed distance fields and
+> SDF/MSDF font atlases. Everything runs locally — the pages in a tab, the same
+> tools in a headless browser or a shell. Nothing is uploaded.
 
-## Read this first if you are an agent
+## Agents: do not automate the tool pages
 
-**Do not drive the web pages with browser automation.** They are client-side
-only: a file input, a canvas and a WebAssembly worker, with no URL API and no
-endpoint to post to. Uploading through the UI and catching a blob download is
-slow and fragile, and it is unnecessary.
+/normals/, /dxt/, /sdf/ and /font/ only give results back as browser downloads.
+Use one of the two routes below; both run the pages' own modules and the same
+wasm, so the bytes are identical to what the download buttons produce.
 
-Install the command-line version instead. It is the same code — the pages'
-own modules and the same wasm binaries, served from this site — so its output
-is byte-identical to what the download buttons produce:
+**A browser, nothing installed.** <https://icosahedra.com/cli/> loads the CLI
+as `window.nyx`:
+
+```js
+await page.goto('https://icosahedra.com/cli/');
+const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
+```
+
+From your own page or worker, any origin:
+`const { sdf, run } = await import('https://icosahedra.com/api/nyx.js')`
+
+**A shell**, with JavaScriptCore (ships with macOS) or Node 22.7+:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx            # ~37 files, about 1 MB, into ./nyx
-./nyx/nyx.sh --help
+sh install.sh ./nyx          # 37 files, ~1 MB, no build step
+./nyx/nyx.sh sdf logo.png --chan 3 --size 256
 ```
 
-No build step, no package manager, no repository checkout: the site serves the
-source as-is and the installer copies it. To fetch the files yourself instead,
-read <https://icosahedra.com/cli/manifest.txt>, which lists every path.
+## API
 
-Runtime: JavaScriptCore (`jsc`, ships with macOS) or Node 22.7+. The launcher
-finds whichever is present.
+```
+nyx.<tool>(input, options) -> { ok, file, files, json, stdout, stderr, exitCode }
 
-## The four tools
+input       base64 | data: URL | Uint8Array | ArrayBuffer
+            { 'logo.png': bytes } when the name matters — nyx dxt names its DDS after it
+            nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
+options     one key per flag listed below, without the dashes and camelCased:
+            --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
+file        the output as base64, when the run wrote exactly one file; else null
+files       { name: base64 }, always · pass binary: true for Uint8Array values
+json        stdout parsed, when the run printed JSON (--json; --json-summary for font)
+exitCode    0 ok · 1 usage error · 2 runtime failure · ok === (exitCode === 0)
+stderr      progress and errors, as the shell would have printed them
 
-```sh
-nyx normals <depth.png>     # normal, height and cavity-AO maps, 8- or 16-bit
-nyx dxt -a <source.png>     # channel packing -> BC1/3/4/5/7 -> DDS with mips
-nyx sdf <shape.png>         # 1-, 2- or 3-channel signed distance field
-nyx font <font.ttf>         # SDF/MSDF/MTSDF glyph atlas + msdf-atlas-gen JSON
+nyx.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
+nyx.preload()                                         fetch the ~900 KB of wasm early
+
+shell: nyx <tool> [options] — same flags, same defaults, same exit codes,
+       --help per tool, files written to disk instead of returned
 ```
 
-Every tool has `--help` with its full flag table and defaults, `--json` for a
-machine-readable summary on stdout, errors on stderr, and exit codes
-0 success / 1 usage error / 2 runtime failure. Defaults match the web page's
-controls, so a default run reproduces the page.
+Input is PNG, any bit depth or colour type, non-interlaced; fonts are TTF, OTF
+or TTC. There is no JPEG or WebP decoder off the browser. In a page the work
+runs on the calling thread, so use a worker if the caller has a UI to keep
+alive. Defaults below are the web page's controls, so a default run reproduces
+the page.
 
-Input is PNG (any bit depth or colour type, non-interlaced) and font files are
-TTF, OTF or TTC. There is no JPEG or WebP decoder off the browser.
+## nyx normals · nyx.normals(input, options)
 
-<https://icosahedra.com/cli/> is the same thing written for people, and
-`https://icosahedra.com/cli/README.md` documents the layout, the three places
-CLI output deliberately differs from the page, and how each tool is tested.
+Normal, height and cavity-AO maps from a height or depth image.
+
+```
+nyx normals <depth.png> [options]
+  depth.png             height or depth image; a 16-bit PNG keeps full precision, anything else is 8-bit luminance
+
+  --out-dir <dir>      .          where the default names land
+  --normal <path>      —          write the 8-bit normal map here
+  --normal16 <path>    —          write the 16-bit normal map here (recomputed from the float normals, like the page)
+  --height <path>      —          write the 8-bit processed height view here
+  --height16 <path>    —          write the input depth as a 16-bit grey PNG (needs 16-bit input)
+  --ao <path>          —          write the cavity AO map here
+  --all                off        write normal, height and AO (and the 16-bit height when the input has it) under the page's names
+  --black <n>          0          black point, % (0..99)
+  --white <n>          100        white point, % (1..100)
+  --gamma <n>          1          height gamma (0.25..4)
+  --sharpen <n>        0          unsharp amount (0..2)
+  --smooth <n>         1          gaussian smoothing sigma, px (0..8)
+  --[no-]invert        off        dark pixels become high
+  --power <n>          1          overall height, as the page's ×gain (0..100)
+  --eq <list>          2,2,2,2,2  five band gains, finest to low (×2 is the page's reference) (0..100)
+  --convention <name>  gl         OpenGL +Y or DirectX −Y (gl|dx)
+  --[no-]dither        on         4×4 Bayer dither on the normal map
+  --ao-intensity <n>   1          cavity AO strength (0..4)
+  --[no-]simd          on         use heightfield-simd.wasm where the engine runs it
+  --json               off        print the summary as JSON on stdout
+  --quiet              off        no progress on stderr
+```
+
+## nyx dxt · nyx.dxt(input, options)
+
+Pack up to four sources into RGBA, compress to BC1/3/4/5/7 and write a DDS.
+
+```
+nyx dxt -a <source.png> [-b/-c/-d ...] [options]
+
+  -a <png>          —       source slot A
+  -b <png>          —       source slot B
+  -c <png>          —       source slot C
+  -d <png>          —       source slot D
+  --preset <name>   custom  channel layout, format and colour space in one (custom|ue-orm|unity-mask|bc5-normal|passthrough)
+  --map <spec>      —       one output channel, e.g. R=A.LUMA or G=B.R,invert,black=12,white=240,gamma=1.7 or A=ONE. Repeatable; overrides the preset
+  --format <name>   bc7     block format (bc1|bc3|bc4|bc5|bc7)
+  --quality <name>  high    encoder tier (fast|high)
+  --[no-]srgb       off     tag the DXGI format sRGB and filter mips in linear light (BC1, BC3 and BC7 only)
+  --[no-]mips       on      write the whole mip chain
+  --width <n>       —       output width; the first slot in use sets it by default (1..16384)
+  --height <n>      —       output height (1..16384)
+  --dds <path>      —       output DDS (default <source>-<format>.dds in --out-dir)
+  --png <path>      —       also write the packed RGBA as a PNG
+  --out-dir <dir>   .       where the default names land
+  --psnr            off     decode the base level back and report PSNR over the channels the format stores
+  --list-presets    off     print the preset table and exit
+  --[no-]simd       on      use bcn-simd.wasm where the engine runs it
+  --json            off     print the summary as JSON on stdout
+  --quiet           off     no progress on stderr
+```
+
+## nyx sdf · nyx.sdf(input, options)
+
+Signed distance field from a shape image: 1-channel SDF, 2-channel convex-corner field or 3-channel MSDF.
+
+```
+nyx sdf <input.png> [options]
+  input.png             the shape: alpha when it has any, otherwise luminance
+
+  --out <path>     —       output PNG (default sdf-<chan>ch-<w>x<h>.png in --out-dir)
+  --out-dir <dir>  .       where the default name lands
+  --chan <n>       1       1 standard, 2 convex corners (Green 2007), 3 MSDF (1..3)
+  --size <n>       64      output size on the long edge, in texels (8..4096)
+  --spread <n>     16      distance range in output pixels (1..256)
+  --pad <n>        0       padding in output pixels; negative crops in
+  --threshold <n>  128     alpha or luminance cutoff (1..254)
+  --sign <name>    inside  which side is positive (inside|outside)
+  --json           off     print the summary as JSON on stdout
+  --quiet          off     no progress on stderr
+```
+
+## nyx font · nyx.font(input, options)
+
+SDF, MSDF or MTSDF glyph atlas with metrics and kerning, straight from a TTF, OTF or TTC.
+
+```
+nyx font <font.ttf> [options]
+  font.ttf              TrueType, OpenType or a TrueType collection (WOFF is not supported)
+
+  --out-dir <dir>         .       where the default names land
+  --png <path>            —       atlas PNG (default <font>-<mode>-<em>px.png)
+  --json <path>           —       layout JSON (default <font>-<mode>-<em>px.json)
+  --font <path>           —       venus .font bytes (SDF mode only)
+  --all                   off     also write the .font when the mode is sdf
+  --mode <name>           msdf    1, 3 or 4 channels (sdf|msdf|mtsdf)
+  --em <n>                48      glyph size, pixels per em (4..512)
+  --px-range <n>          8       distance range in texels (the shader's pxRange) (1..64)
+  --padding <n>           1       texels between glyph boxes (0..16)
+  --atlas-max <n>         2048    largest atlas edge (64..16384)
+  --[no-]pot              off     power-of-two atlas height (otherwise a multiple of 32)
+  --outline <name>        curves  evaluate the outline exactly, or rasterize it first (curves|raster)
+  --raster-factor <name>  8       raster upscale, and the curve path's fallback (4|8|12|16)
+  --y-origin <name>       bottom  atlas bounds origin (bottom|top)
+  --charset <ids>         latin   comma-separated presets; ASCII is always included
+  --chars <text>                  extra characters, literally
+  --ranges <spec>                 extra code points, e.g. "U+2190-21FF,20AC"
+  --face <n>              0       face index in a collection (0..255)
+  --info                  off     print the face, its metrics and the charset coverage, and stop
+  --list-charsets         off     print the charset presets and exit
+  --json-summary          off     print the run summary as JSON on stdout
+  --quiet                 off     no progress on stderr
+```
 
 ## Pages
 
-- [Normal Map Generator](https://icosahedra.com/normals/): height or depth image to normal, height and cavity-AO maps. Five-band detail EQ, 16-bit in and out, optional on-device AI depth from a texture.
-- [BCn Texture Exporter](https://icosahedra.com/dxt/): pack up to four sources into RGBA, compress to BC1/BC3/BC4/BC5/BC7, export DDS with mips and an sRGB tag. Side-by-side decode and PSNR.
-- [SDF Generator](https://icosahedra.com/sdf/): shape image to a 1-channel SDF, a 2-channel convex-corner field, or a 3-channel MSDF.
-- [Font Atlas Generator](https://icosahedra.com/font/): TTF/OTF/TTC to an SDF, MSDF or MTSDF glyph atlas with metrics and kerning, msdf-atlas-gen JSON and venus `.font` exports.
-- [Command line](https://icosahedra.com/cli/): install and use the four tools from a terminal, with the same output as the pages.
-- [Credits and licenses](https://icosahedra.com/credits/): third-party notices, the msdfgen port, the depth model and runtime, papers and fonts.
+- <https://icosahedra.com/normals/> — normal, height and cavity-AO maps, five-band EQ, 16-bit, optional on-device AI depth (browser only)
+- <https://icosahedra.com/dxt/> — channel packing, BC1/3/4/5/7, DDS with mips, decode and PSNR
+- <https://icosahedra.com/sdf/> — 1-, 2- or 3-channel distance fields
+- <https://icosahedra.com/font/> — SDF/MSDF/MTSDF atlases, msdf-atlas-gen JSON, venus .font
+- <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.nyx`
+- <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
+- <https://icosahedra.com/credits/> — third-party notices and licenses
 
 ## Notes
 
-- Nothing is uploaded, by either route. The pages process images in the tab;
-  the CLI runs entirely on your machine. The only network request the
-  installer makes is to this site.
+- Nothing is uploaded by any route: every request is for this site's own files.
 - The compression, distance-field and font code is compiled Rust (the venus
-  engine), shipped as WebAssembly and used unchanged by both the pages and
-  the CLI.
+  engine) shipped as WebAssembly, used unchanged by the pages, the browser
+  route and the CLI.

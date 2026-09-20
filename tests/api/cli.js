@@ -10,6 +10,7 @@ import { main, topHelp, TOOLS } from '../../cli/lib/router.js';
 import { resampleRGBA, formatBytes } from '../../cli/lib/image.js';
 import { cliDeflate } from '../../cli/lib/pngio.js';
 import { manifestText, moduleGraph, WASM, EXTRAS } from '../../cli/lib/manifest.js';
+import * as web from '../../api/nyx.js';
 import { encodePNG8 } from '../../shared/png.js';
 import { concatBytes } from '../lib/harness.js';
 
@@ -49,11 +50,28 @@ export const api = {
     };
   },
 
+  // The same invocation through api/nyx.js, the browser host: base64 and a
+  // fetch stand in for writeFile and readFile there, so the loader is the one
+  // thing the test has to supply.
+  toBase64: web.toBase64, toBytes: web.toBytes,
+  async browser(command, inputs = {}) {
+    return web.run(command, inputs, { load: diskLoad });
+  },
+  // The flat calls (nyx.sdf, nyx.dxt, ...). They take no loader, so the cache
+  // is primed first — which is what a page does on its first run.
+  async browserTool(tool, input, options) {
+    await web.preload(diskLoad);
+    return web[tool](input, options);
+  },
+
   // A tool's spec through the help renderer, so a flag added without help text shows up.
   async toolHelp(name) {
     const tool = await import(`../../cli/${name}.js`);
     return helpText(tool.spec);
   },
+  // What an agent reads instead of --help.
+  llms: () => read('llms.txt'),
+
   // The install manifest: what it should say, and what is committed.
   manifest: () => manifestText((path) => read(path)),
   committedManifest: () => read('cli/manifest.txt'),
@@ -72,6 +90,8 @@ export const api = {
     return { usage: tool.spec.usage, positional: tool.spec.positional || [], options };
   },
 };
+
+const diskLoad = (path) => readFile(path, 'binary');
 
 // Timings are the one thing a run cannot repeat, so they never reach a digest.
 function normalize(text) {

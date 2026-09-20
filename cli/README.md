@@ -1,6 +1,6 @@
 # nyx — the tools without a browser
 
-`cli/` is the four icosahedra.com tools on the command line, for batch work and
+`cli/` is the icosahedra.com tools on the command line, for batch work and
 for agents. It is built the way `tests/` is built: it **imports each page's own
 `*/lib/` modules** and reads the same wasm binaries out of the repo, so nothing
 is copied and nothing can drift. Rebuild `font.wasm`, edit `dxt/lib/pack.js`,
@@ -11,6 +11,49 @@ and the next CLI run has it.
 ./nyx.sh <tool> --help          # that tool's flags and defaults
 ./nyx.sh sdf logo.png --chan 3 --size 256
 ```
+
+## Running it in a browser
+
+`api/nyx.js` is the same router with `fetch` and base64 where `cli/lib/runtime.js`
+has `readFile` and `writeFile`. `/cli/` loads it, so an agent with a headless
+browser and no shell needs no install at all:
+
+```js
+await page.goto('https://icosahedra.com/cli/');
+const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
+// out.file is the PNG, base64; out.ok, out.exitCode, out.stdout, out.stderr and
+// out.json (the --json summary, parsed) are what the shell would have given you
+```
+
+One call per tool, an option per flag, and `nyx.run` for anything the four miss:
+
+```js
+nyx.normals(depth, { all: true, convention: 'dx', smooth: 2 })
+nyx.sdf(shape, { chan: 3, size: 256, spread: 8 })
+nyx.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
+nyx.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
+nyx.run('sdf in.png --chan 3', { 'in.png': png })
+```
+
+The flat calls hold no flag table of their own: an option becomes `--kebab-case`,
+`true` becomes the flag, `false` the `--no-` form, and the tool rejects what it
+does not know with the message the shell would have given. The only thing copied
+is the four names and the file name each tool's input gets (`depth.png`,
+`input.png`, `font.ttf`, `a.png`), which is why `{ 'logo.png': bytes }` is there
+for when the name reaches the output — `nyx dxt` names its DDS after its source.
+
+Inputs are base64, a data: URL, a `Uint8Array` or an `ArrayBuffer`; outputs come
+back as base64 unless you pass `{ binary: true }`. Any page or worker can import
+it directly — `await import('https://icosahedra.com/api/nyx.js')` — from any
+origin, since the wasm resolves against the module's own URL. The first call
+fetches the six binaries (~900 KB) and keeps them (`preload()` does it early);
+the work runs on the calling thread, so use a worker if there is a UI to keep
+alive.
+
+It lives outside `cli/` because that directory stays DOM-free and network-free
+(`jsc` has to load all of it), and it is not in `manifest.txt` because an
+install already has the files. `tests/scenarios/cli.js` runs a job through it
+and compares the bytes with the shell route: that is `browser.parity`.
 
 ## Installing it from the site
 
@@ -25,8 +68,10 @@ sh install.sh ./nyx
 ./nyx/nyx.sh --help
 ```
 
-`/llms.txt` points agents here rather than at browser automation, which cannot
-work well against pages that are a file input and a wasm worker. The golden
+`/llms.txt` gives agents both routes — the browser one first, because it needs
+nothing installed, and this one second, because it is faster and scriptable —
+rather than pointing them at the tool pages, whose only way out is a browser
+download. The golden
 suite fails when `manifest.txt` and the real import graph disagree, because a
 stale manifest is a broken install rather than a cosmetic slip.
 
@@ -40,7 +85,7 @@ ln -s "$PWD/nyx.sh" /usr/local/bin/nyx
 Paths you pass are resolved against the directory you are in; the repo root is
 passed to the CLI separately so the wasm is found either way.
 
-## The four tools
+## The tools
 
 | Tool | Page | Writes |
 |---|---|---|

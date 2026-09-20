@@ -1,7 +1,8 @@
 # icosahedra.com — everything here is public and static.
-# Agents: /llms.txt describes the site and the headless CLI, which is the
-# supported way to use these tools from a program. Please do not drive the
-# pages with browser automation; there is a command-line version.
+# Agents: /llms.txt describes the two supported ways to use these tools from a
+# program — nyx.run(argv, files) on /cli/, which needs only a browser, and the
+# install, which needs a shell. Please do not automate the tool pages: their
+# only way out is a browser download.
 
 User-agent: *
 Allow: /
