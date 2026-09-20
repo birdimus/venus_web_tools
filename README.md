@@ -8,6 +8,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
 - `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
 - `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
+- `/cli/` — the tools without their interface: `nyx.run` and `nyx.<tool>` on the page for a browser, install instructions for a shell
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 
 ## Layout
@@ -16,6 +17,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
 - `normals/vendor/`, `normals/models/` — the self-hosted AI depth runtime (Transformers.js, ONNX Runtime) and model (Depth Anything V2 Small, fp16 and q8), loaded on first use
 - `cli/`, `nyx.sh` — the same tools on the command line: `cli/` imports the pages' `lib/` modules and drives the same wasm, so nothing is copied (see `cli/README.md`)
+- `api/nyx.js` — the same CLI in a browser tab: `fetch` and base64 where `cli/lib/runtime.js` has `readFile` and `writeFile`, so `cli/` itself stays DOM-free and network-free. Loaded by `/cli/`, importable from any origin
 - `tests/` — golden-output tests for the `lib/` modules, the wasm binaries and `cli/`; `bench.js` timings
 - `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`, `core/font`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
 
@@ -34,8 +36,24 @@ No Node needed; macOS ships a JavaScript shell:
 ./serve.sh test     # = jsc -m tests/run.js
 ```
 
-## Command line
-The tools also run headless, on jsc (or Node), for batch work and agents:
+## Without the interface
+The tools also run headless, for batch work and for agents — in a browser tab,
+or on jsc (or Node) in a shell.
+
+In a tab, which is what `/cli/` loads and what an agent with no shell uses:
+
+```js
+const { sdf, dxt, run } = await import('https://icosahedra.com/api/nyx.js');
+const out = await sdf(pngBase64, { chan: 3, size: 256 });
+// out.file — the PNG, base64 · out.ok · out.json · out.stdout, out.stderr
+await run('sdf in.png --chan 3', { 'in.png': bytes });   // or the command line itself
+```
+
+An option is its flag (`atlasMax: 4096` is `--atlas-max 4096`, `simd: false` is
+`--no-simd`), and the tool rejects what it does not know, so there is no second
+flag table to keep.
+
+In a shell:
 
 ```sh
 ./nyx.sh --help                            # the tools and their flags
@@ -46,7 +64,8 @@ The tools also run headless, on jsc (or Node), for batch work and agents:
 ```
 
 Each tool's defaults are its page's controls, and the golden suite checks that
-the bytes match. Details and the differences that remain: `cli/README.md`.
+the bytes match — through both routes. Details and the differences that remain:
+`cli/README.md`; `llms.txt` carries the full flag table, for agents.
 
 ## Deploy
 Upload the contents of this directory to static hosting. No build step, no server required.
