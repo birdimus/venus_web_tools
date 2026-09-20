@@ -50,6 +50,12 @@ export function layoutJSON(result, params, metrics, names) {
     },
     glyphs,
     kerning,
+    // Not part of msdf-atlas-gen's schema: how this atlas was generated.
+    generator: {
+      outline: params.curves ? 'curves' : 'raster',
+      rasterFactor: params.upscale || 8,
+      fallbacks: result.fallbacks || 0,
+    },
   };
   if (doc.name === undefined) delete doc.name;
   return JSON.stringify(doc, null, 2) + '\n';

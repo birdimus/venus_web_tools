@@ -2,6 +2,12 @@
 // canvas.toBlob premultiplies alpha. 16-bit for the Normal Map Generator, 8-bit for the
 // Font Atlas Generator. DOM-free (runs under jsc); the encoders return the file as a
 // list of byte chunks for new Blob(parts, {type: 'image/png'}).
+//
+// The reader takes its inflate and the writers their deflate and, optionally, a
+// row filter, so a caller off the browser can supply its own: under jsc there
+// is no (De)CompressionStream, and the writers would otherwise fall back to
+// stored blocks. cli/lib/ has all three; the pages pass none of them, so what
+// they write is unchanged (filter 0 on every row).
 
 const PNG_SIGNATURE = new Uint8Array([137,80,78,71,13,10,26,10]);
 
@@ -132,7 +138,7 @@ export async function deflate(data) {
   }
   return zlibStore(data);
 }
-export async function encodeRGB16PNG(w, h, floatNormals) {
+export async function encodeRGB16PNG(w, h, floatNormals, compress = deflate, filter = null) {
   const stride = 1 + w * 6, raw = new Uint8Array(stride * h);
   for (let y = 0; y < h; y++) {
     const row = y * stride; raw[row] = 0;
@@ -146,13 +152,14 @@ export async function encodeRGB16PNG(w, h, floatNormals) {
     }
     if ((y & 255) === 255) await new Promise(r => setTimeout(r, 0));
   }
-  const compressed = await deflate(raw);
+  if (filter) filter(raw, h, stride, 6);
+  const compressed = await compress(raw);
   const ihdr = new Uint8Array(13);
   writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
   ihdr[8] = 16; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   return [PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', compressed), pngChunk('IEND', new Uint8Array())];
 }
-export async function encodeGray16PNG(w, h, values, doInvert) {
+export async function encodeGray16PNG(w, h, values, doInvert, compress = deflate, filter = null) {
   const stride = 1 + w * 2, raw = new Uint8Array(stride * h);
   for (let y = 0; y < h; y++) {
     const row = y * stride; raw[row] = 0;
@@ -162,7 +169,8 @@ export async function encodeGray16PNG(w, h, values, doInvert) {
     }
     if ((y & 255) === 255) await new Promise(r => setTimeout(r, 0));
   }
-  const compressed = await deflate(raw);
+  if (filter) filter(raw, h, stride, 2);
+  const compressed = await compress(raw);
   const ihdr = new Uint8Array(13);
   writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
   ihdr[8] = 16; ihdr[9] = 0; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
@@ -171,7 +179,7 @@ export async function encodeGray16PNG(w, h, values, doInvert) {
 
 
 // 8-bit PNG (grey, RGB or RGBA with straight alpha) from interleaved row-major bytes.
-export async function encodePNG8(w, h, channels, bytes) {
+export async function encodePNG8(w, h, channels, bytes, compress = deflate, filter = null) {
   const colorType = channels === 1 ? 0 : channels === 3 ? 2 : channels === 4 ? 6 : -1;
   if (colorType < 0 || bytes.length !== w * h * channels) throw new Error('encodePNG8: bad channel count or length');
   const rowBytes = w * channels, stride = 1 + rowBytes, raw = new Uint8Array(stride * h);
@@ -180,7 +188,8 @@ export async function encodePNG8(w, h, channels, bytes) {
     raw.set(bytes.subarray(y * rowBytes, (y + 1) * rowBytes), y * stride + 1);
     if ((y & 255) === 255) await new Promise(r => setTimeout(r, 0));
   }
-  const compressed = await deflate(raw);
+  if (filter) filter(raw, h, stride, channels);
+  const compressed = await compress(raw);
   const ihdr = new Uint8Array(13);
   writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
   ihdr[8] = 8; ihdr[9] = colorType; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;

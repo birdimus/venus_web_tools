@@ -52,7 +52,7 @@ strong { font-weight: 600; }
 }
 
 /* Credits link under every page. Lives here because the landing page loads no components.css. */
-.suitefoot { display: flex; justify-content: center; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+.suitefoot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
 .suitefoot a {
   color: var(--dim);
   font-family: var(--font-mono);

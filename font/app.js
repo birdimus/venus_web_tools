@@ -131,7 +131,7 @@ function readParams() {
     mode: +document.querySelector('input[name="mode"]:checked').value,
     pxPerEm: +$('emSize').value, pxRange: +$('pxRange').value,
     glyphPadding: +$('glyphPadding').value, atlasMax: +$('atlasMax').value,
-    pot: $('pot').checked, upscale: +$('trace').value, yOrigin: +$('yOrigin').value,
+    pot: $('pot').checked, upscale: +$('rasterFactor').value, curves: document.querySelector('input[name="outline"]:checked').value === 'curves', yOrigin: +$('yOrigin').value,
   };
 }
 function invalidate() {
@@ -167,7 +167,7 @@ async function generate() {
 }
 function atlasSummary() {
   const r = state.result;
-  return `${r.w}×${r.h} · ${r.channels} ch · ${modeName(r.params.mode).toUpperCase()}`;
+  return `${r.w}×${r.h} · ${r.channels} ch · ${modeName(r.params.mode).toUpperCase()} · ${r.params.curves ? 'curves' : `raster ${r.params.upscale}×`}`;
 }
 function showResult() {
   const r = state.result;
@@ -183,7 +183,7 @@ function showResult() {
   $('dlFont').disabled = !r.venus;
   $('progress').value = 100;
   setTimeout(() => { if (!state.dirty) $('progress').value = 0; }, 500);
-  setStatus(`Done in ${r.elapsed}s — ${r.glyphCount} glyphs, ${r.w}×${r.h}${r.kerningCount ? `, ${r.kerningCount} kerning pairs` : ''}.`);
+  setStatus(`Done in ${r.elapsed}s — ${r.glyphCount} glyphs, ${r.w}×${r.h}${r.kerningCount ? `, ${r.kerningCount} kerning pairs` : ''}${r.fallbacks ? `, ${r.fallbacks} by the raster path` : ''}.`);
   $('atlasInfo').textContent = atlasSummary();
   if (preview && preview.available) {
     preview.setAtlas(r.atlas, r.w, r.h, r.channels);
@@ -268,7 +268,8 @@ function downloadFont() {
 // ---------- wiring ----------
 initRanges(document);
 for (const id of ['emSize', 'pxRange', 'glyphPadding']) $(id).addEventListener('input', invalidate);
-for (const id of ['trace', 'atlasMax', 'yOrigin']) $(id).addEventListener('change', invalidate);
+for (const id of ['rasterFactor', 'atlasMax', 'yOrigin']) $(id).addEventListener('change', invalidate);
+for (const r of document.querySelectorAll('input[name="outline"]')) r.addEventListener('change', invalidate);
 $('pot').addEventListener('change', invalidate);
 for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', invalidate);
 for (const c of document.querySelectorAll('input[name="preset"]')) c.addEventListener('change', () => { invalidate(); scheduleCoverage(); });

@@ -1,0 +1,69 @@
+# NYX Graphics — icosahedra.com
+
+> Image tools for game developers: normal maps, BCn/DDS texture compression,
+> signed distance fields and SDF/MSDF font atlases. The web pages do all their
+> work in the browser tab — no upload, no server. The same four tools also run
+> headless, which is how a program or an agent should use them.
+
+## Read this first if you are an agent
+
+**Do not drive the web pages with browser automation.** They are client-side
+only: a file input, a canvas and a WebAssembly worker, with no URL API and no
+endpoint to post to. Uploading through the UI and catching a blob download is
+slow and fragile, and it is unnecessary.
+
+Install the command-line version instead. It is the same code — the pages'
+own modules and the same wasm binaries, served from this site — so its output
+is byte-identical to what the download buttons produce:
+
+```sh
+curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
+sh install.sh ./nyx            # ~37 files, about 1 MB, into ./nyx
+./nyx/nyx.sh --help
+```
+
+No build step, no package manager, no repository checkout: the site serves the
+source as-is and the installer copies it. To fetch the files yourself instead,
+read <https://icosahedra.com/cli/manifest.txt>, which lists every path.
+
+Runtime: JavaScriptCore (`jsc`, ships with macOS) or Node 22.7+. The launcher
+finds whichever is present.
+
+## The four tools
+
+```sh
+nyx normals <depth.png>     # normal, height and cavity-AO maps, 8- or 16-bit
+nyx dxt -a <source.png>     # channel packing -> BC1/3/4/5/7 -> DDS with mips
+nyx sdf <shape.png>         # 1-, 2- or 3-channel signed distance field
+nyx font <font.ttf>         # SDF/MSDF/MTSDF glyph atlas + msdf-atlas-gen JSON
+```
+
+Every tool has `--help` with its full flag table and defaults, `--json` for a
+machine-readable summary on stdout, errors on stderr, and exit codes
+0 success / 1 usage error / 2 runtime failure. Defaults match the web page's
+controls, so a default run reproduces the page.
+
+Input is PNG (any bit depth or colour type, non-interlaced) and font files are
+TTF, OTF or TTC. There is no JPEG or WebP decoder off the browser.
+
+<https://icosahedra.com/cli/> is the same thing written for people, and
+`https://icosahedra.com/cli/README.md` documents the layout, the three places
+CLI output deliberately differs from the page, and how each tool is tested.
+
+## Pages
+
+- [Normal Map Generator](https://icosahedra.com/normals/): height or depth image to normal, height and cavity-AO maps. Five-band detail EQ, 16-bit in and out, optional on-device AI depth from a texture.
+- [BCn Texture Exporter](https://icosahedra.com/dxt/): pack up to four sources into RGBA, compress to BC1/BC3/BC4/BC5/BC7, export DDS with mips and an sRGB tag. Side-by-side decode and PSNR.
+- [SDF Generator](https://icosahedra.com/sdf/): shape image to a 1-channel SDF, a 2-channel convex-corner field, or a 3-channel MSDF.
+- [Font Atlas Generator](https://icosahedra.com/font/): TTF/OTF/TTC to an SDF, MSDF or MTSDF glyph atlas with metrics and kerning, msdf-atlas-gen JSON and venus `.font` exports.
+- [Command line](https://icosahedra.com/cli/): install and use the four tools from a terminal, with the same output as the pages.
+- [Credits and licenses](https://icosahedra.com/credits/): third-party notices, the msdfgen port, the depth model and runtime, papers and fonts.
+
+## Notes
+
+- Nothing is uploaded, by either route. The pages process images in the tab;
+  the CLI runs entirely on your machine. The only network request the
+  installer makes is to this site.
+- The compression, distance-field and font code is compiled Rust (the venus
+  engine), shipped as WebAssembly and used unchanged by both the pages and
+  the CLI.

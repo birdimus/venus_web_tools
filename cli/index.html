@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Command line · NYX Graphics</title>
+  <meta name="description" content="Run the NYX Graphics normal map, BCn texture, SDF and font atlas tools from a terminal. Same code as the web pages, same output, no browser and nothing uploaded." />
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/cli/cli.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/">SDF</a>
+      <a href="/font/">Fonts</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <article class="cli">
+      <header class="cli-head">
+        <p class="cli-kicker">nyx</p>
+        <h1>The same four tools, in a terminal</h1>
+        <p class="lede">
+          Every page on this site does its work in your browser tab. That is good for one texture and
+          poor for four hundred. <strong>nyx</strong> is the same code — the pages' own modules and the
+          same WebAssembly — run from a shell, so you can batch a whole directory, put a step in a build,
+          or let an agent do it. Output is byte-identical to what the download buttons give you.
+        </p>
+      </header>
+
+      <section class="cli-install" aria-labelledby="install">
+        <h2 id="install">Install</h2>
+        <pre class="cli-code"><code>curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
+sh install.sh ./nyx
+./nyx/nyx.sh --help</code></pre>
+        <p class="note">
+          37 files, about 1 MB. No build step, no package manager, no repository to clone: this site
+          serves the source as it is, so installing is copying. Read
+          <a href="/cli/install.sh">install.sh</a> first if you would rather not run a script you have
+          not seen — it fetches <a href="/cli/manifest.txt">manifest.txt</a> and the files it lists,
+          and nothing else.
+        </p>
+        <p class="note">
+          Needs <strong>JavaScriptCore</strong>, which ships with macOS, or <strong>Node 22.7+</strong>.
+          The launcher uses whichever it finds. Put it on your path with
+          <code>ln -s "$PWD/nyx/nyx.sh" /usr/local/bin/nyx</code>.
+        </p>
+      </section>
+
+      <section aria-labelledby="tools">
+        <h2 id="tools">The four tools</h2>
+        <dl class="cli-tools">
+          <dt><code>nyx normals</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
+          <dd>
+            <p>A height or depth image becomes normal, height and cavity-AO maps. Five-band detail EQ,
+              levels, unsharp, GL or DirectX green, 8- or 16-bit out.</p>
+            <pre class="cli-code"><code>nyx normals height.png --all --out-dir out/
+nyx normals rock.png --smooth 2 --eq 3,2.5,2,1.5,1 --convention dx</code></pre>
+          </dd>
+
+          <dt><code>nyx dxt</code> <a class="cli-page-link" href="/dxt/">BCn Texture Exporter</a></dt>
+          <dd>
+            <p>Pack up to four sources into RGBA channels and compress to BC1, BC3, BC4, BC5 or BC7.
+              Writes a DDS with mips and an sRGB tag; <code>--psnr</code> decodes it back and measures
+              the damage.</p>
+            <pre class="cli-code"><code>nyx dxt -a albedo.png --preset passthrough --psnr
+nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
+          </dd>
+
+          <dt><code>nyx sdf</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
+          <dd>
+            <p>A shape image becomes a 1-channel distance field, a 2-channel convex-corner field, or a
+              3-channel MSDF that keeps corners sharp under magnification.</p>
+            <pre class="cli-code"><code>nyx sdf logo.png --chan 3 --size 256 --spread 8</code></pre>
+          </dd>
+
+          <dt><code>nyx font</code> <a class="cli-page-link" href="/font/">Font Atlas Generator</a></dt>
+          <dd>
+            <p>A TTF, OTF or TTC becomes an SDF, MSDF or MTSDF glyph atlas with metrics and kerning,
+              plus msdf-atlas-gen JSON that most engine importers already read.</p>
+            <pre class="cli-code"><code>nyx font Inter.ttf --mode msdf --em 48
+nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pre>
+          </dd>
+        </dl>
+        <p class="note">
+          Every tool has <code>--help</code> with its full flag table and defaults,
+          <code>--json</code> for a summary you can parse, and exit codes: 0 success, 1 usage error,
+          2 runtime failure.
+        </p>
+      </section>
+
+      <section aria-labelledby="same">
+        <h2 id="same">What you get is what the page gives you</h2>
+        <div class="cli-claim-grid">
+          <div class="cli-claim">
+            <h3>Same code</h3>
+            <p>Each tool imports the page's own processing modules and loads the same wasm binary.
+              Nothing is copied or reimplemented, so the two cannot drift apart.</p>
+          </div>
+          <div class="cli-claim">
+            <h3>Same defaults</h3>
+            <p>A flag you do not pass is the page's control value. A default run reproduces what the
+              page's download button writes.</p>
+          </div>
+          <div class="cli-claim">
+            <h3>Checked, not claimed</h3>
+            <p>The test suite runs each tool and compares the bytes against the same job driven
+              through the page's modules. The distance field, the normal and AO maps, the DDS and the
+              font atlas come out identical.</p>
+          </div>
+          <div class="cli-claim">
+            <h3>Still private</h3>
+            <p>Nothing is uploaded by either route. The pages work inside the tab; the CLI works on
+              your machine. The only request the installer makes is to this site.</p>
+          </div>
+        </div>
+        <p class="note">
+          Three things do differ, on purpose: PNG files are compressed by our own deflate rather than a
+          browser's, so the pixels match but the bytes of the container do not; resizing a source in
+          <code>nyx dxt</code> uses our filter instead of the browser's canvas; and the AI depth pass in
+          the Normal Map Generator is a WebGPU runtime with no offline equivalent — feed the CLI a depth
+          image instead. <a href="/cli/README.md">The README</a> has the details.
+        </p>
+      </section>
+
+      <section aria-labelledby="input">
+        <h2 id="input">What it reads</h2>
+        <p>
+          PNG, in any bit depth or colour type, as long as it is not interlaced — 16-bit input keeps its
+          full precision in <code>nyx normals</code>. Fonts are TTF, OTF or TTC. There is no JPEG or WebP
+          decoder off the browser, so convert those first.
+        </p>
+      </section>
+
+      <section aria-labelledby="agents">
+        <h2 id="agents">If you are an agent</h2>
+        <p>
+          Use this instead of driving the pages. They are a file input, a canvas and a worker, with no
+          URL API and no endpoint to post to, so automating the UI is slow and breaks easily.
+          <a href="/llms.txt">/llms.txt</a> has the short version, the install command and the flags.
+          The install also carries a skill file per tool, under <code>cli/skills/</code>.
+        </p>
+      </section>
+    </article>
+  </main>
+
+  <!-- shared:footer -->
+  <footer class="suitefoot"><a href="/cli/">Command line</a><a href="/credits/">Credits &amp; licenses</a></footer>
+  <!-- /shared:footer -->
+</body>
+</html>

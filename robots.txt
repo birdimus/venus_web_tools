@@ -1,0 +1,9 @@
+# icosahedra.com — everything here is public and static.
+# Agents: /llms.txt describes the site and the headless CLI, which is the
+# supported way to use these tools from a program. Please do not drive the
+# pages with browser automation; there is a command-line version.
+
+User-agent: *
+Allow: /
+
+Sitemap: https://icosahedra.com/sitemap.xml

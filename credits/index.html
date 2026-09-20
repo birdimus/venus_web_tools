@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Credits &amp; licenses · NYX Graphics</title>
+  <meta name="description" content="Third-party notices and licenses for the NYX Graphics image tools: the msdfgen port, the depth model and runtime, papers and fonts." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -37,7 +38,7 @@
         <dl>
           <dt><a href="https://github.com/Chlumsky/msdfgen" rel="noopener">msdfgen</a> <span class="mono-label">MIT License</span></dt>
           <dd>
-            The SDF Generator's three-channel (MSDF) output is a port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction (compiled into sdf.wasm). The Font Atlas Generator runs the same port on every glyph, compiled into font.wasm; its four-channel MTSDF adds the true distance as alpha, msdfgen's <code>generateMTSDF</code> layout. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
+            The SDF Generator's three-channel (MSDF) output is a port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction (compiled into sdf.wasm). The Font Atlas Generator runs the same port on every glyph, compiled into font.wasm, extended with msdfgen's quadratic and cubic edge segments, its overlapping-contour combiner and its distance-checked error correction so a font's outline is evaluated exactly; its four-channel MTSDF adds the true distance as alpha, msdfgen's <code>generateMTSDF</code> layout. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
             <details>
               <summary>License text</summary>
               <pre>MIT License

@@ -3,9 +3,11 @@
 // the caller supplies the module bytes, so the same code runs under jsc.
 //
 // A face is a font handle (the wasm keeps its own copy of the file). A job
-// plans the atlas, then generates one glyph at a time through the sdf
-// pipeline; its progress units are the inner job's (a phase or an output
-// row), so STEP_UNITS per step keeps a cancel within a few glyphs.
+// plans the atlas, then generates one glyph at a time: through the sdf
+// pipeline on a raster of the outline (params.upscale), or, with
+// params.curves, straight from the outline's lines and Béziers. Progress
+// units are the inner job's (a phase or an output row), so STEP_UNITS per
+// step keeps a cancel within a few glyphs.
 
 export const PARAMS_SIZE = 64;
 export const GLYPH_STRIDE = 11;   // cp, glyphId, advance, plane l b r t, atlas l b r t
@@ -13,6 +15,9 @@ export const KERN_STRIDE = 3;     // cp1, cp2, advance
 export const METRICS_FLOATS = 12; // see metricsObject()
 export const STEP_UNITS = 256;
 export const MODE = { SDF: 1, MSDF: 3, MTSDF: 4 };
+// params.curves picks the exact outline path; params.upscale the raster
+// factor (raster path, and the curve path's per-glyph fallback); the result's
+// `fallbacks` counts glyphs the curve path handed to the raster path.
 export const ERRORS = {
   1: 'the glyphs do not fit the atlas: lower the em size or the atlas padding, raise the atlas size, or trim the charset',
   2: 'a glyph could not be rasterized',
@@ -25,7 +30,7 @@ export const ERRORS = {
 const defaultYield = () => new Promise(r => setTimeout(r, 0));
 
 export function defaultParams() {
-  return { mode: MODE.MSDF, pxPerEm: 48, pxRange: 8, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 0, yOrigin: 0 };
+  return { mode: MODE.MSDF, pxPerEm: 48, pxRange: 8, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 0, yOrigin: 0, curves: false };
 }
 
 // The wasm's 12 metric floats by name (em-relative except unitsPerEm and glyphCount).
@@ -129,7 +134,7 @@ export async function createFont(wasmBytes) {
         v.setUint32(32, p.mode, true); v.setUint32(36, p.glyphPadding, true);
         v.setUint32(40, p.atlasMax, true); v.setUint32(44, p.pot ? 1 : 0, true);
         v.setUint32(48, p.upscale, true); v.setUint32(52, p.yOrigin, true);
-        v.setUint32(56, 0, true); v.setUint32(60, 0, true);
+        v.setUint32(56, p.curves ? 1 : 0, true); v.setUint32(60, 0, true);
         if (n) new Uint32Array(heap().buffer, cp, n).set(cps);
         return E.font_job_new(handle, pp, cp, n);
       }));
@@ -161,7 +166,8 @@ export async function createFont(wasmBytes) {
           const len = new Uint32Array(heap().buffer, lp, 1)[0];
           return new Uint8Array(heap().buffer.slice(vp, vp + len));
         });
-        return { atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus };
+        const fallbacks = E.font_job_fallbacks(job);
+        return { atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks };
       }
       function free() { if (job) { E.font_job_free(job); job = 0; } }
       return { step, progress, error, result, free };

@@ -1,7 +1,7 @@
 # Tests
 
 Golden-output regression tests for the DOM-free processing modules
-(`sdf/lib`, `dxt/lib`, `normals/lib`, `font/lib`, `shared/png.js`) and the wasm binaries they drive
+(`sdf/lib`, `dxt/lib`, `normals/lib`, `font/lib`, `shared/png.js`, `cli/`) and the wasm binaries they drive
 (`dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm`, read with
 jsc's `readFile(path, 'binary')`; the bytes are pinned, and where a `-simd`
 twin ships its output is held equal). There
@@ -11,7 +11,7 @@ ships with macOS:
 ```sh
 alias jsc=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
 jsc -m tests/run.js                # check everything (run from the repo root)
-jsc -m tests/run.js -- sdf         # one page
+jsc -m tests/run.js -- sdf         # one page (`cli` counts as a page)
 jsc -m tests/run.js -- --update    # re-capture tests/golden.json from the current code
 jsc -m tests/bench.js -- normals   # timings per stage at 512/1024/2048 px (not a test)
 jsc -m tests/bench.js -- sdf       # timings per mode at 1024/2048 px input
@@ -37,6 +37,16 @@ digests do not (wasm arithmetic is deterministic).
 The font tests need no font file: `tinyTTF()` in `lib/harness.js` builds a
 minimal TrueType (six glyphs, a kern table, real checksums) in memory, and
 `tiny-ttf.js` writes it out for the venus crate's fixtures.
+
+The `cli` page is different in kind: `scenarios/cli.js` runs whole `nyx ...`
+invocations through the router against `memoryIO()` (the wasm and the input
+files go in as a Map, every write comes back as one) and pins the bytes of the
+files each one writes, along with stdout, stderr and the exit code. It ends with
+the `*.parity` checks, which compare what the CLI wrote with the same job driven
+straight off the page's own modules: those are the CLI's claim that its defaults
+reproduce the page, and a changed page default fails them rather than silently
+diverging. Timings are normalised out of the pinned text; everything else,
+including the CLI's own deflate output, is deterministic.
 
 jsc notes: `print()` instead of `console`, no `window`/`Blob`/`ImageData`/
 `CompressionStream`/`TextDecoder`; `read()`/`writeFile()` resolve against the cwd, imports

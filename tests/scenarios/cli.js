@@ -1,0 +1,316 @@
+// Golden scenarios for cli/: the new code (zlib, the PNG reader, the row
+// filter, the argument parser) and one run of every tool through the router,
+// with the files it writes pinned byte for byte.
+//
+// The runs end with a parity check: the same job driven straight off the
+// page's lib modules, compared with what the CLI wrote. That is the claim the
+// CLI makes — a default run writes what the page's download button writes —
+// and it is checked here rather than asserted in a README.
+import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, concatBytes } from '../lib/harness.js';
+
+// --- the page paths the CLI has to reproduce ---
+import { createSdf, runSdfJob } from '../../sdf/lib/sdf-job.js';
+import { fieldsToRGBA } from '../../sdf/lib/preview.js';
+import { createHeightfield, controlParams } from '../../normals/lib/heightfield.js';
+import { adaptiveEQRadii } from '../../normals/lib/eq.js';
+import { defaultMappings, packChannels } from '../../dxt/lib/pack.js';
+import { buildMipLevels } from '../../dxt/lib/mips.js';
+import { buildDDS } from '../../dxt/lib/dds.js';
+import { createBCn, encodeLevels, QUALITY_HIGH } from '../../dxt/lib/bcn-codec.js';
+import { createFont, runFontJob, MODE } from '../../font/lib/font-job.js';
+import { resolve } from '../../font/lib/charset.js';
+
+const noYield = () => Promise.resolve();
+const same = (a, b) => {
+  if (!a || !b || a.length !== b.length) return `LENGTH ${a && a.length} vs ${b && b.length}`;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return `DIFFERS at ${i}: ${a[i]} vs ${b[i]}`;
+  return 'identical';
+};
+
+export async function run(api) {
+  const out = {};
+
+  // ---------- the install manifest ----------
+  // cli/manifest.txt is what an agent fetches from the site to run the CLI
+  // locally, so a stale one is a broken install, not a cosmetic slip.
+  out['manifest.text'] = api.manifest();
+  out['manifest.inSync'] = api.manifest() === api.committedManifest()
+    ? 'in sync' : 'STALE — run: jsc -m tests/manifest.js';
+  const listed = api.manifestFiles();
+  const bad = listed.filter((_, i) => api.fileSizes(listed)[i] !== 'ok');
+  out['manifest.files'] = bad.length ? `UNREADABLE: ${bad.join(', ')}` : `${listed.length} files, all readable`;
+
+  // ---------- zlib ----------
+  // Round trips, and the compressed bytes themselves: the encoder is pure JS,
+  // so its output is the same under every engine and can be pinned.
+  const corpus = {
+    empty: new Uint8Array(0),
+    one: new Uint8Array([65]),
+    runs: new Uint8Array(3000).fill(7),
+    text: (() => {
+      const s = 'the quick brown fox jumps over the lazy dog. ';
+      const bytes = new Uint8Array(s.length * 60);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = s.charCodeAt(i % s.length);
+      return bytes;
+    })(),
+    noise: randomBytes(4096, 99),
+    image: (() => {
+      const w = 64, h = 64, a = new Uint8Array(w * h * 4), r = heightField(w, h, 5), g = heightField(w, h, 6);
+      for (let i = 0; i < w * h; i++) { a[i * 4] = r[i]; a[i * 4 + 1] = g[i]; a[i * 4 + 2] = 128; a[i * 4 + 3] = 255; }
+      return a;
+    })(),
+  };
+  for (const [name, data] of Object.entries(corpus)) {
+    for (const level of [0, 1, 6]) {
+      const encoded = api.deflate(data, level);
+      out[`zlib.deflate.${name}.${level}`] = encoded;
+      out[`zlib.roundtrip.${name}.${level}`] = same(api.inflate(encoded), data);
+    }
+    out[`zlib.adler32.${name}`] = api.adler32(data);
+  }
+  // Stored blocks written by shared/png.js's fallback, read back by the CLI.
+  out['zlib.inflate.stored'] = same(api.inflate(zlibStored(corpus.text)), corpus.text);
+  out['zlib.errors'] = ['not zlib', 'truncated', 'reserved'].map((_, i) => {
+    const bad = [new Uint8Array([1, 2, 3]), api.deflate(corpus.text, 6).subarray(0, 8), new Uint8Array([0x78, 0x9c, 0x07])][i];
+    try { api.inflate(bad); return 'NO THROW'; } catch (e) { return e.message; }
+  });
+
+  // ---------- the PNG reader ----------
+  // Against the repo's own writer, every channel count and both filter modes.
+  const shape = shapeRGBA(40, 24, true);
+  const grey = heightField(40, 24, 3);
+  for (const filter of [null, api.adaptiveFilter]) {
+    const tag = filter ? 'filtered' : 'plain';
+    const rgba = await api.png(40, 24, 4, shape, filter);
+    out[`png.read.rgba.${tag}`] = api.decodePNG(rgba, api.inflate).rgba;
+    out[`png.read.rgba.${tag}.match`] = same(api.decodePNG(rgba, api.inflate).rgba, shape);
+    const g = await api.png(40, 24, 1, grey, filter);
+    const decodedGrey = api.decodePNG(g, api.inflate);
+    out[`png.read.grey.${tag}`] = decodedGrey.rgba;
+    out[`png.read.grey.${tag}.luma`] = same(api.lumaFromRGBA(decodedGrey.rgba, 40 * 24), grey);
+    const rgb = new Uint8Array(40 * 24 * 3);
+    for (let i = 0; i < 40 * 24; i++) { rgb[i * 3] = shape[i * 4]; rgb[i * 3 + 1] = grey[i]; rgb[i * 3 + 2] = 255 - grey[i]; }
+    out[`png.read.rgb.${tag}`] = api.decodePNG(await api.png(40, 24, 3, rgb, filter), api.inflate).rgba;
+    // The filter must not change what comes back out.
+    out[`png.filter.${tag}.bytes`] = (await api.png(40, 24, 4, shape, filter)).length;
+  }
+  // 16-bit, every row filter, through the harness's hand-built file.
+  const wide = (() => {
+    const w = 12, h = 5, bpp = 2, stride = w * bpp, lines = [];
+    const rows = [];
+    for (let y = 0; y < h; y++) {
+      const row = new Uint8Array(stride);
+      for (let x = 0; x < w; x++) { const v = (x * 4096 + y * 700) & 0xffff; row[x * 2] = v >> 8; row[x * 2 + 1] = v & 255; }
+      rows.push(row);
+    }
+    // filter 0 on the first row, then 1..4 so every predictor is exercised
+    const prev = new Uint8Array(stride);
+    for (let y = 0; y < h; y++) {
+      const type = y === 0 ? 0 : y, row = rows[y], encoded = new Uint8Array(stride + 1);
+      encoded[0] = type;
+      for (let i = 0; i < stride; i++) {
+        const a = i >= bpp ? row[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+        let v = row[i];
+        if (type === 1) v = (v - a) & 255;
+        else if (type === 2) v = (v - b) & 255;
+        else if (type === 3) v = (v - ((a + b) >> 1)) & 255;
+        else if (type === 4) {
+          const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+          v = (v - (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+        }
+        encoded[i + 1] = v;
+      }
+      lines.push(encoded);
+      prev.set(row);
+    }
+    return { file: png16(w, h, 0, concatBytes(lines)), w, h };
+  })();
+  out['png.read.grey16'] = api.decodePNG(wide.file, api.inflate).rgba;
+  out['png.read.notpng'] = (() => { try { api.decodePNG(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), api.inflate); return 'NO THROW'; } catch (e) { return e.message; } })();
+
+  // ---------- resampling ----------
+  out['image.resample.down'] = api.resampleRGBA(shape, 40, 24, 13, 8);
+  out['image.resample.up'] = api.resampleRGBA(shape, 40, 24, 61, 37);
+  out['image.resample.same'] = same(api.resampleRGBA(shape, 40, 24, 40, 24), shape);
+  out['image.formatBytes'] = [0, 1023, 1024, 1536, 1048576, 5e9].map(api.formatBytes);
+
+  // ---------- the argument parser ----------
+  const spec = {
+    usage: 'x', options: {
+      size: { type: 'int', def: 64, min: 8, max: 512 },
+      gamma: { type: 'number', def: 1 },
+      mode: { type: 'choice', def: 'a', choices: ['a', 'b'] },
+      eq: { type: 'list', def: [1, 2], length: 2 },
+      dither: { type: 'flag', def: true, neg: true },
+      name: { type: 'string', def: null },
+      map: { type: 'string', def: null, repeat: true },
+    },
+    positional: [{ name: 'in', required: true }],
+  };
+  const parsed = (argv) => { try { const r = api.parseArgs(spec, argv); return { positional: r.positional, opts: r.opts, given: [...r.given].sort() }; } catch (e) { return `ERROR: ${e.message}`; } };
+  out['args.defaults'] = parsed(['file.png']);
+  out['args.long'] = parsed(['file.png', '--size', '128', '--gamma=2.2', '--mode', 'b', '--eq', '3,4', '--no-dither', '--name', 'out.png']);
+  out['args.repeat'] = parsed(['x', '--map', 'R=A.R', '--map', 'G=B.LUMA']);
+  out['args.negatives'] = parsed(['x', '--gamma', '-1.5']);
+  out['args.errors'] = [
+    [], ['x', '--nope'], ['x', '--size'], ['x', '--size', '4'], ['x', '--size', '1e9'],
+    ['x', '--size', 'big'], ['x', '--mode', 'z'], ['x', '--eq', '1,2,3'], ['x', '--dither', 'maybe'],
+    ['x', 'y'],
+  ].map(parsed);
+  out['args.help'] = api.helpText(spec);
+  out['args.topHelp'] = api.topHelp();
+  out['args.tools'] = api.toolNames();
+  for (const tool of api.toolNames()) {
+    out[`args.spec.${tool}`] = await api.toolSpec(tool);
+    out[`args.help.${tool}`] = await api.toolHelp(tool);
+  }
+
+  // ---------- the router ----------
+  out['router.help'] = await api.cli(['--help']);
+  out['router.bare'] = await api.cli([]);
+  out['router.unknown'] = await api.cli(['nope']);
+  out['router.toolHelp'] = (await api.cli(['sdf', '--help'])).stdout;
+  out['router.usageError'] = await api.cli(['sdf', 'missing.png', '--chan', '9']);
+  out['router.missingFile'] = await api.cli(['sdf', 'nope.png']);
+
+  // ---------- sdf ----------
+  const shapeW = 64, shapeH = 48, shapeBytes = shapeRGBA(shapeW, shapeH, true);
+  const shapePNG = await api.png(shapeW, shapeH, 4, shapeBytes, api.adaptiveFilter);
+  {
+    const run = await api.cli(['sdf', 'shape.png', '--size', '32', '--spread', '6', '--quiet'], { 'shape.png': shapePNG });
+    out['sdf.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`sdf.file.${path}`] = bytes;
+    const three = await api.cli(['sdf', 'shape.png', '--chan', '3', '--size', '24', '--spread', '4', '--pad', '-2', '--sign', 'outside', '--json', '--quiet'], { 'shape.png': shapePNG });
+    out['sdf.msdf'] = { exit: three.exit, stdout: three.stdout, paths: three.paths };
+    for (const [path, bytes] of Object.entries(three.written)) out[`sdf.msdf.file.${path}`] = bytes;
+
+    // Parity: the same job off the page's modules.
+    const sdf = await createSdf(readFile('sdf/sdf.wasm', 'binary'));
+    const direct = await runSdfJob(sdf, {
+      chan: 1, sign: 1, spread: 6, thr: 128, pad: 0, outSize: 32,
+      ww: shapeW, wh: shapeH, rgba: shapeBytes.slice().buffer,
+    }, { yieldFn: noYield });
+    const expected = fieldsToRGBA(direct.o1, direct.o2, direct.o3, direct.ow * direct.oh, 255);
+    const written = api.decodePNG(run.written[`sdf-1ch-${direct.ow}x${direct.oh}.png`], api.inflate);
+    out['sdf.parity'] = same(written.rgba, new Uint8Array(expected.buffer));
+  }
+
+  // ---------- normals ----------
+  const heightW = 64, heightH = 48, height = heightField(heightW, heightH, 11);
+  const heightPNG = await api.png(heightW, heightH, 1, height, api.adaptiveFilter);
+  {
+    const run = await api.cli(['normals', 'height.png', '--all', '--quiet'], { 'height.png': heightPNG });
+    out['normals.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`normals.file.${path}`] = bytes;
+    const tuned = await api.cli(['normals', 'height.png', '--convention', 'dx', '--smooth', '2', '--sharpen', '0.5',
+      '--eq', '3,2,2,1,0.5', '--power', '1.8', '--gamma', '1.4', '--black', '5', '--white', '95',
+      '--no-dither', '--ao-intensity', '2', '--invert', '--normal', 'n.png', '--json', '--quiet'], { 'height.png': heightPNG });
+    out['normals.tuned'] = { exit: tuned.exit, stdout: tuned.stdout, paths: tuned.paths };
+    for (const [path, bytes] of Object.entries(tuned.written)) out[`normals.tuned.file.${path}`] = bytes;
+
+    // Parity with a session driven the way app.js drives it.
+    const hf = await createHeightfield(readFile('normals/heightfield.wasm', 'binary'));
+    const session = hf.createSession(heightW, heightH);
+    session.setSourceU8(height);
+    const controls = {
+      blackPoint: 0, whitePoint: 100, gamma: 1, sharpen: 0, smooth: 1, invert: false,
+      power: 100 * Math.log1p(1) / Math.log(101), eqGains: [2, 2, 2, 2, 2],
+      convention: 'gl', dithering: true, aoIntensity: 1,
+    };
+    const maps = await session.generate(controlParams(controls, adaptiveEQRadii(heightW, heightH), null), { yieldFn: noYield });
+    const normal = api.decodePNG(run.written['height-normal-gl.png'], api.inflate);
+    out['normals.parity.normal'] = same(normal.rgba, new Uint8Array(maps.normalRGBA.buffer));
+    out['normals.parity.ao'] = same(api.decodePNG(run.written['height-ao-cavity.png'], api.inflate).rgba, new Uint8Array(maps.aoRGBA.buffer));
+    session.free();
+  }
+  // A 16-bit input: the full-precision path, and the 16-bit height export.
+  {
+    const w = 24, h = 16, stride = w * 2, lines = [];
+    for (let y = 0; y < h; y++) {
+      const row = new Uint8Array(stride + 1);
+      for (let x = 0; x < w; x++) { const v = ((x * 2731 + y * 4099) & 0xffff); row[1 + x * 2] = v >> 8; row[2 + x * 2] = v & 255; }
+      lines.push(row);
+    }
+    const file = png16(w, h, 0, concatBytes(lines));
+    const run = await api.cli(['normals', 'depth.png', '--all', '--quiet'], { 'depth.png': file });
+    out['normals.wide'] = { exit: run.exit, stdout: run.stdout, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`normals.wide.file.${path}`] = bytes;
+    const refused = await api.cli(['normals', 'height.png', '--height16', 'x.png', '--quiet'], { 'height.png': heightPNG });
+    out['normals.wide.refused'] = { exit: refused.exit, stderr: refused.stderr };
+    const sixteen = await api.cli(['normals', 'depth.png', '--normal16', 'n16.png', '--quiet'], { 'depth.png': file });
+    out['normals.normal16'] = sixteen.written['n16.png'];
+  }
+
+  // ---------- dxt ----------
+  const texW = 32, texH = 24;
+  const texture = (() => {
+    const a = new Uint8Array(texW * texH * 4), r = heightField(texW, texH, 21), g = heightField(texW, texH, 22);
+    for (let i = 0; i < texW * texH; i++) { a[i * 4] = r[i]; a[i * 4 + 1] = g[i]; a[i * 4 + 2] = (r[i] + g[i]) >> 1; a[i * 4 + 3] = 255 - r[i]; }
+    return a;
+  })();
+  const texPNG = await api.png(texW, texH, 4, texture, api.adaptiveFilter);
+  const maskPNG = await api.png(texW, texH, 1, heightField(texW, texH, 23), api.adaptiveFilter);
+  {
+    const run = await api.cli(['dxt', '-a', 'albedo.png', '--preset', 'passthrough', '--psnr', '--quiet'], { 'albedo.png': texPNG });
+    out['dxt.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`dxt.file.${path}`] = bytes;
+
+    const packedRun = await api.cli(['dxt', '-a', 'albedo.png', '-b', 'mask.png', '--format', 'bc5',
+      '--map', 'R=A.LUMA,black=12,white=240,gamma=1.7', '--map', 'G=B.R,invert', '--map', 'B=ZERO', '--map', 'A=ONE',
+      '--no-mips', '--png', 'packed.png', '--json', '--quiet'], { 'albedo.png': texPNG, 'mask.png': maskPNG });
+    out['dxt.packed'] = { exit: packedRun.exit, stdout: packedRun.stdout, paths: packedRun.paths };
+    for (const [path, bytes] of Object.entries(packedRun.written)) out[`dxt.packed.file.${path}`] = bytes;
+
+    out['dxt.presets'] = (await api.cli(['dxt', '--list-presets'])).stdout;
+    out['dxt.noSources'] = await api.cli(['dxt', '--format', 'bc1']);
+    out['dxt.srgbRefused'] = await api.cli(['dxt', '-a', 'albedo.png', '--format', 'bc5', '--srgb'], { 'albedo.png': texPNG });
+    const resizedRun = await api.cli(['dxt', '-a', 'albedo.png', '--width', '16', '--height', '12', '--format', 'bc1', '--no-mips'], { 'albedo.png': texPNG });
+    out['dxt.resized'] = { exit: resizedRun.exit, stdout: resizedRun.stdout, stderr: resizedRun.stderr };
+    for (const [path, bytes] of Object.entries(resizedRun.written)) out[`dxt.resized.file.${path}`] = bytes;
+
+    // Parity: pack, mip and encode the way app.js does, then build the DDS.
+    const codec = await createBCn(readFile('dxt/bcn.wasm', 'binary'));
+    const packed = packChannels([texture, null, null, null], defaultMappings(), texW, texH);
+    // passthrough + an "albedo" name is the sRGB path, which also filters the mips in linear light.
+    const levels = buildMipLevels(packed, texW, texH, { mips: true, srgb: true });
+    const { encoded } = encodeLevels(codec, {
+      fmt: 7, quality: QUALITY_HIGH, levels: levels.map(l => ({ w: l.w, h: l.h, buffer: l.data.buffer })), decodeBase: false,
+    }, () => {});
+    out['dxt.parity'] = same(run.written['albedo-bc7.dds'], buildDDS(encoded, 7, texW, texH, encoded.length, true));
+  }
+
+  // ---------- font ----------
+  const ttf = tinyTTF(), ttc = tinyTTC(2);
+  {
+    const run = await api.cli(['font', 'tiny.ttf', '--charset', 'ascii', '--em', '16', '--px-range', '4', '--quiet'], { 'tiny.ttf': ttf });
+    out['font.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`font.file.${path}`] = bytes;
+
+    const sdfRun = await api.cli(['font', 'tiny.ttf', '--mode', 'sdf', '--em', '16', '--px-range', '4', '--outline', 'raster',
+      '--raster-factor', '4', '--all', '--charset', 'ascii', '--chars', 'ABCD', '--ranges', 'U+0041-0044', '--quiet'], { 'tiny.ttf': ttf });
+    out['font.sdf'] = { exit: sdfRun.exit, stdout: sdfRun.stdout, paths: sdfRun.paths };
+    for (const [path, bytes] of Object.entries(sdfRun.written)) out[`font.sdf.file.${path}`] = bytes;
+
+    out['font.info'] = (await api.cli(['font', 'tiny.ttf', '--info', '--charset', 'ascii'], { 'tiny.ttf': ttf })).stdout;
+    out['font.infoJSON'] = (await api.cli(['font', 'tiny.ttf', '--info', '--charset', 'ascii', '--json-summary'], { 'tiny.ttf': ttf })).stdout;
+    out['font.collection'] = (await api.cli(['font', 'tiny.ttc', '--face', '1', '--info', '--charset', 'ascii'], { 'tiny.ttc': ttc })).stdout;
+    out['font.badFace'] = await api.cli(['font', 'tiny.ttf', '--face', '4', '--info'], { 'tiny.ttf': ttf });
+    out['font.notAFont'] = await api.cli(['font', 'shape.png', '--info'], { 'shape.png': shapePNG });
+    out['font.fontNeedsSDF'] = await api.cli(['font', 'tiny.ttf', '--mode', 'msdf', '--font', 'x.font'], { 'tiny.ttf': ttf });
+    out['font.charsets'] = (await api.cli(['font', '--list-charsets'])).stdout;
+
+    // Parity: the same job off font/lib, atlas bytes against the written PNG.
+    const wasm = await createFont(readFile('font/font.wasm', 'binary'));
+    const face = wasm.open(ttf, 0);
+    const cps = resolve(['ascii'], '', []);
+    const result = await runFontJob(face, {
+      mode: MODE.MSDF, pxPerEm: 16, pxRange: 4, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 8, yOrigin: 0, curves: true,
+    }, cps, { yieldFn: noYield });
+    const atlas = api.decodePNG(run.written['tiny-msdf-16px.png'], api.inflate);
+    const rgb = new Uint8Array(result.w * result.h * 3);
+    for (let i = 0; i < result.w * result.h; i++) { rgb[i * 3] = atlas.rgba[i * 4]; rgb[i * 3 + 1] = atlas.rgba[i * 4 + 1]; rgb[i * 3 + 2] = atlas.rgba[i * 4 + 2]; }
+    out['font.parity.atlas'] = same(rgb, result.atlas);
+    face.close();
+  }
+  return out;
+}

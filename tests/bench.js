@@ -100,14 +100,14 @@ async function benchFont() {
   const latin = resolve(['latin'], '', []);
   const cjk = resolve(['cjk_common'], '', []).filter(cp => cp >= 0x4e00).slice(0, 2000);
   const cases = [[1, 48, latin, 'latin'], [3, 48, latin, 'latin'], [4, 48, latin, 'latin'], [3, 32, latin, 'latin'], [3, 64, latin, 'latin'], [3, 32, cjk, 'cjk 2000']];
-  for (const [mode, pxPerEm, cps, label] of cases) {
+  for (const curves of [false, true]) for (const [mode, pxPerEm, cps, label] of cases) {
     const present = face.coverage(cps);
     let have = 0;
     for (let i = 0; i < present.length; i++) have += present[i];
     if (!have) { print(`mode ${mode} ${pxPerEm}px ${label}: skipped, the font has none of these`); continue; }
     const t0 = now();
-    const res = await runFontJob(face, { mode, pxPerEm, pxRange: 8, glyphPadding: 1, atlasMax: 4096 }, cps, { yieldFn: () => Promise.resolve() });
-    print(`mode ${mode} ${String(pxPerEm).padStart(3)}px ${label.padEnd(9)} ${String(now() - t0).padStart(6)} ms  ${res.glyphCount} glyphs  ${res.w}x${res.h}`);
+    const res = await runFontJob(face, { mode, pxPerEm, pxRange: 8, glyphPadding: 1, atlasMax: 4096, curves }, cps, { yieldFn: () => Promise.resolve() });
+    print(`${curves ? 'curves' : 'raster'} mode ${mode} ${String(pxPerEm).padStart(3)}px ${label.padEnd(9)} ${String(now() - t0).padStart(6)} ms  ${res.glyphCount} glyphs  ${res.w}x${res.h}`);
   }
   face.close();
 }

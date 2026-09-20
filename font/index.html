@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Font Atlas Generator · NYX Graphics</title>
+  <meta name="description" content="Turn a TTF, OTF or TTC into an SDF, MSDF or MTSDF glyph atlas with metrics, kerning and msdf-atlas-gen JSON. Runs entirely in the browser." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -107,11 +108,21 @@
               <div class="control-head"><label for="pxRange">Distance range</label><output class="value" for="pxRange" aria-live="off">8 px</output></div>
               <input id="pxRange" type="range" min="2" max="16" step="1" value="8" data-suffix=" px" aria-label="Distance range in texels" />
             </div>
-            <div class="select-row">
-              <label for="trace">Trace</label>
-              <select id="trace"><option value="0" selected>Auto</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option></select>
+            <p class="note">The range is the shader's pxRange; each glyph box is padded by half of it.</p>
+          </div>
+          <div class="control-group">
+            <div class="toggle-row is-stacked">
+              <span class="toggle-copy" id="outlineLabel"><strong>Outline</strong><small>Curves evaluates the outline exactly; Raster traces a rasterization of it.</small></span>
+              <div class="seg" role="radiogroup" aria-labelledby="outlineLabel">
+                <label><input type="radio" name="outline" value="curves" checked /><span>Curves</span></label>
+                <label><input type="radio" name="outline" value="raster" /><span>Raster</span></label>
+              </div>
             </div>
-            <p class="note">The range is the shader's pxRange; each glyph box is padded by half of it. Trace is the raster factor the outline is traced at (auto: 8× for small text, 4× for large).</p>
+            <div class="select-row">
+              <label for="rasterFactor">Raster factor</label>
+              <select id="rasterFactor"><option value="4">4×</option><option value="8" selected>8×</option><option value="12">12×</option><option value="16">16×</option></select>
+            </div>
+            <p class="note">The factor also serves glyphs the curve path hands back: a contour that overlaps itself cannot be signed from its edges and is rasterized instead.</p>
           </div>
         </section>
 
@@ -193,7 +204,7 @@
   </main>
 
   <!-- shared:footer -->
-  <footer class="suitefoot"><a href="/credits/">Credits &amp; licenses</a></footer>
+  <footer class="suitefoot"><a href="/cli/">Command line</a><a href="/credits/">Credits &amp; licenses</a></footer>
   <!-- /shared:footer -->
 
   <script type="module" src="./app.js"></script>

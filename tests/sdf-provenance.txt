@@ -1,3 +1,3 @@
-sdf/sdf.wasm  sha256 7cf0ffc108ae8b4a6c655f2c7616f5062a5e8d3d36ce03d6891f5f41887f1379  126512 bytes
-venus_engine ee1ffe0d (core/sdf + core/sdf_wasm; rebuild with core/sdf_wasm/build.sh)
+sdf/sdf.wasm  sha256 38d8b2b23de72d369e98234d14bfc0bdbe3c20b6fc15bde131de803d22efe0ff  133358 bytes
+venus_engine ee1ffe0d+uncommitted (core/sdf + core/sdf_wasm; rebuild with core/sdf_wasm/build.sh)
 rustc 1.97.1 (8bab26f4f 2026-07-14)

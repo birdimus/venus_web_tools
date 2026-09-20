@@ -828,3 +828,20 @@ Measured under jsc (same cases as 8.8):
 1-ch and 2-ch are unchanged (55 and 189 ms). On the L-grid fixture a texel visits 10.6 of
 96 edges. What remains of the three-field time at 1024 output is error correction, the
 front end and the EDT, in that order.
+
+### 8.10 Vector shapes for the font page (2026-09-18)
+
+The crate now also takes Bézier outlines directly (`msdf_edge.rs`,
+`msdf_vector.rs` in venus `core/sdf`): the case section 2 said msdfgen gets
+for free. Lines keep the arithmetic above, so nothing here moved; curves use
+msdfgen's own `signedDistance` (cubic solver, 4-start Newton search), corners
+come from tangent discontinuities at msdfgen's default angle, contours are
+combined with the overlapping-contour combiner, and the error correction
+gained the distance-checked pass (4.4's optional item). Verified against
+msdfgen built from source on a glyph: identical colours and fields. On real
+fonts the decoded boundary error is 2–4× lower than the raster front end for
+MSDF and 3–5× lower for SDF (venus `core/font/CLAUDE.md` has the table); the
+one thing the raster front end does better, self-overlapping contours, is
+detected per glyph and handed back to it. Every edge is still tested for
+every texel; a 5.5-style grid for curves is the open optimisation.
+

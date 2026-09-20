@@ -76,13 +76,21 @@ export async function run(api) {
     out[`job.${mode}.atlas`] = res.atlas;
     out[`job.${mode}.glyphs`] = res.glyphs;
     out[`job.${mode}.kerning`] = res.kerning;
-    out[`job.${mode}.meta`] = { w: res.w, h: res.h, channels: res.channels, glyphCount: res.glyphCount, kerningCount: res.kerningCount, progress };
+    out[`job.${mode}.meta`] = { w: res.w, h: res.h, channels: res.channels, glyphCount: res.glyphCount, kerningCount: res.kerningCount, fallbacks: res.fallbacks, progress };
     out[`job.${mode}.venus`] = res.venus || String(res.venus);
   }
   const pot = (await api.run(face, { ...base, mode: 3, pot: true }, TINY_CPS)).res;
   out['job.pot.meta'] = [pot.w, pot.h];
   out['job.yTop.glyphs'] = (await api.run(face, { ...base, mode: 3, yOrigin: 1 }, TINY_CPS)).res.glyphs;
   out['job.trace4.atlas'] = (await api.run(face, { ...base, mode: 3, upscale: 4 }, TINY_CPS)).res.atlas;
+  for (const mode of [1, 3, 4]) {
+    const { res, progress } = await api.run(face, { ...base, mode, curves: true }, TINY_CPS);
+    if (res.glyphCount !== 5 || res.w !== results[mode].w) throw new Error(`curves mode ${mode}: ${res.glyphCount} glyphs, ${res.w}x${res.h}`);
+    out[`job.curves.${mode}.atlas`] = res.atlas;
+    out[`job.curves.${mode}.glyphs`] = res.glyphs;
+    out[`job.curves.${mode}.meta`] = { w: res.w, h: res.h, channels: res.channels, fallbacks: res.fallbacks, progress };
+    if (mode === 1) out['job.curves.1.venus'] = res.venus;
+  }
   const pad0 = (await api.run(face, { ...base, mode: 1, glyphPadding: 0 }, TINY_CPS)).res;
   out['job.padding0.meta'] = [pad0.w, pad0.h, pad0.glyphs];
   const big = (await api.run(face, { ...base, mode: 3, pxPerEm: 64, pxRange: 8 }, TINY_CPS)).res;

@@ -9,7 +9,7 @@
 //   out { type:'opened', jobId, faceCount, faceIndex, metrics, names }
 //       { type:'coverage', jobId, count, missing, present }
 //       { type:'progress', jobId, done, total, glyphsDone, glyphCount }
-//       { type:'result', jobId, atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, elapsed }
+//       { type:'result', jobId, atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks, elapsed }
 //       { type:'error', jobId, message }
 import { createFont, runFontJob } from './lib/font-job.js';
 import { yieldToEvents } from '../shared/wasm.js';
