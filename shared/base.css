@@ -52,8 +52,12 @@ strong { font-weight: 600; }
 }
 
 /* Credits link under every page. Lives here because the landing page loads no components.css. */
-.suitefoot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 34px; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+/* The links carry their own separation, so they cannot touch if the gap is not
+   applied — the markup has no whitespace between them to fall back on. It also
+   makes the tap target a finger rather than a 9px line. */
+.suitefoot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
 .suitefoot a {
+  padding: 6px 9px;
   color: var(--dim);
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
