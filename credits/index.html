@@ -81,7 +81,7 @@ SOFTWARE.</pre>
 
       <section aria-labelledby="ai">
         <h2 id="ai">AI depth model and runtime</h2>
-        <p>The Normal Map Generator's <strong>Generate depth</strong> button loads these from this site on first use: the fp16 model on GPUs with 16-bit shader support, the 8-bit quantized model otherwise. No request goes to another host, and the image itself is processed in your browser and never uploaded.</p>
+        <p>The Normal Map Generator's <strong>Generate depth</strong> button loads these on first use: the fp16 model on GPUs with 16-bit shader support, the 8-bit quantized model otherwise. They come from this site when it carries its own copies, and from jsDelivr and Hugging Face otherwise. Either way the image itself is processed in your browser and never uploaded.</p>
         <dl>
           <dt><a href="https://huggingface.co/depth-anything/Depth-Anything-V2-Small" rel="noopener">Depth Anything V2 Small</a> <span class="mono-label">Apache License 2.0</span></dt>
           <dd>Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng and Hengshuang Zhao, <cite>Depth Anything V2</cite>, arXiv:2406.09414, 2024. Served from this site as the ONNX conversion <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" rel="noopener">onnx-community/depth-anything-v2-small</a>, also Apache License 2.0.</dd>

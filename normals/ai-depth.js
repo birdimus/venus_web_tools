@@ -1,19 +1,37 @@
-// Depth Anything V2 Small through transformers.js: runtime from jsDelivr, model from
-// Hugging Face, both fetched on first use; the image never leaves the tab. V2 Small
-// rather than a newer release because it runs reliably in phone browsers.
-const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
+// Depth Anything V2 Small through Transformers.js, fetched on first use. V2 Small rather
+// than a newer release because it runs reliably in phone browsers.
+//
+// Local first, the public CDNs as the fallback: a deployment that carries
+// /normals/vendor/ and /normals/models/ makes no third-party request, and one that does
+// not still works, pulling the runtime from jsDelivr and the model from Hugging Face.
+// That is what lets the vendored copies land whenever they are ready rather than being
+// a precondition for the feature. Transformers.js already does this for the model (it
+// tries env.localModelPath, then env.remoteHost, when both allow* flags are on); only
+// the runtime import needs the fallback spelled out.
+const LOCAL_RUNTIME_URL = '/normals/vendor/transformers/transformers.min.js';
+const REMOTE_RUNTIME_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
+const ORT_DIR = '/normals/vendor/onnxruntime-web/';
+const MODEL_PATH = '/normals/models/';
 const DEPTH_MODEL_ID = 'onnx-community/depth-anything-v2-small';
 const MODEL_INPUT_SIZE = 518;
 
+// Transformers.js picks the non-asyncify ONNX Runtime build on Safari; this mirrors its test.
+function isSafari() {
+  const ua = navigator.userAgent, vendor = navigator.vendor || '';
+  return vendor.includes('Apple') && !/CriOS|FxiOS|EdgiOS|OPiOS|mercury|brave/i.test(ua) &&
+    !ua.includes('Chrome') && !ua.includes('Android');
+}
+
 // onStatus(text) receives progress lines for the UI.
 export function createDepthEstimator({ onStatus }) {
-  let model = null, processor = null, RawImage = null, backend = '';
+  let model = null, processor = null, RawImage = null, device = '', dtype = '';
+  const label = () => `${device.toUpperCase()} · ${dtype.toUpperCase()}`;
 
   function onProgress(info) {
     if (!info) return;
     if (info.status === 'progress' && Number.isFinite(info.progress)) {
       const pct = info.progress <= 1 ? info.progress * 100 : info.progress;
-      onStatus(`DOWNLOADING MODEL · ${Math.max(0, Math.min(100, pct)).toFixed(0)}%`);
+      onStatus(`LOADING MODEL · ${Math.max(0, Math.min(100, pct)).toFixed(0)}%`);
     } else if (info.status === 'ready') {
       onStatus('MODEL READY');
     } else if (info.status) {
@@ -21,36 +39,54 @@ export function createDepthEstimator({ onStatus }) {
     }
   }
 
-  // WebGPU (fp16 when the adapter has shader-f16, else fp32); WASM q8 if
-  // WebGPU is missing or fails to initialize.
+  // fp16 on WebGPU when the adapter has shader-f16; otherwise the q8 model on WASM. WebGPU
+  // without f16 gains nothing from q8 (its integer matmuls are not GPU-accelerated), and the
+  // fp32 model is not shipped.
   async function load() {
     if (model) return;
     onStatus('LOADING AI RUNTIME');
-    const mod = await import(TRANSFORMERS_URL);
+    let mod, vendored = true;
+    try {
+      mod = await import(LOCAL_RUNTIME_URL);
+    } catch (_) {
+      vendored = false;
+      mod = await import(REMOTE_RUNTIME_URL);
+    }
     RawImage = mod.RawImage;
-    let options;
+    const env = mod.env;
+    env.allowLocalModels = true;
+    env.allowRemoteModels = true;
+    env.localModelPath = MODEL_PATH;
+    // Only point ONNX Runtime at our copy when the rest of the vendor directory is there
+    // too; otherwise leave the runtime's own default, which resolves against the CDN.
+    if (vendored) {
+      const ort = isSafari() ? 'ort-wasm-simd-threaded' : 'ort-wasm-simd-threaded.asyncify';
+      env.backends.onnx.wasm.wasmPaths = { wasm: `${ORT_DIR}${ort}.wasm`, mjs: `${ORT_DIR}${ort}.mjs` };
+    }
+
+    let f16 = false;
     if (navigator.gpu) {
-      let dtype = 'fp32';
       try {
         const adapter = await navigator.gpu.requestAdapter();
-        if (adapter && adapter.features.has('shader-f16')) dtype = 'fp16';
+        f16 = !!(adapter && adapter.features.has('shader-f16'));
       } catch (_) {}
-      options = { device: 'webgpu', dtype, progress_callback: onProgress };
-    } else {
-      options = { device: 'wasm', dtype: 'q8', progress_callback: onProgress };
     }
-    try {
-      model = await mod.AutoModel.from_pretrained(DEPTH_MODEL_ID, options);
-      backend = options.device;
-    } catch (err) {
-      if (options.device !== 'webgpu') throw err;
-      onStatus('WEBGPU FAILED · TRYING CPU');
+    if (f16) {
+      try {
+        model = await mod.AutoModel.from_pretrained(DEPTH_MODEL_ID, { device: 'webgpu', dtype: 'fp16', progress_callback: onProgress });
+        device = 'webgpu'; dtype = 'fp16';
+      } catch (err) {
+        console.warn('WebGPU depth model failed, falling back to WASM', err);
+        onStatus('WEBGPU FAILED · TRYING CPU');
+      }
+    }
+    if (!model) {
       model = await mod.AutoModel.from_pretrained(DEPTH_MODEL_ID, { device: 'wasm', dtype: 'q8', progress_callback: onProgress });
-      backend = 'wasm';
+      device = 'wasm'; dtype = 'q8';
     }
     processor = await mod.AutoProcessor.from_pretrained(DEPTH_MODEL_ID, { progress_callback: onProgress });
     if (processor.feature_extractor) processor.feature_extractor.size = { width: MODEL_INPUT_SIZE, height: MODEL_INPUT_SIZE };
-    onStatus(`MODEL READY · ${backend.toUpperCase()}`);
+    onStatus(`MODEL READY · ${label()}`);
   }
 
   // image: anything drawImage accepts. Returns the raw prediction { data, ow, oh };
@@ -58,7 +94,9 @@ export function createDepthEstimator({ onStatus }) {
   async function estimate(image) {
     await load();
     onStatus('ESTIMATING DEPTH');
-    await new Promise(r => requestAnimationFrame(r));
+    // Let the status paint first. Hidden tabs get no animation frames, so a timeout runs the
+    // model anyway rather than waiting for the tab to be shown again.
+    await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 100); });
     const c = document.createElement('canvas');
     c.width = MODEL_INPUT_SIZE; c.height = MODEL_INPUT_SIZE;
     const cx = c.getContext('2d', { willReadFrequently: true });
@@ -71,5 +109,5 @@ export function createDepthEstimator({ onStatus }) {
     return { data: predicted_depth.data, ow: dims[dims.length - 1], oh: dims[dims.length - 2] };
   }
 
-  return { load, estimate, get loaded() { return !!model; }, get backend() { return backend; } };
+  return { load, estimate, get loaded() { return !!model; }, get backend() { return device; }, get label() { return label(); } };
 }

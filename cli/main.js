@@ -1,4 +1,4 @@
-// nyx — the four icosahedra.com tools on the command line.
+// nyx — the icosahedra.com tools on the command line.
 //
 //   ./nyx.sh <tool> [options]         from anywhere (the launcher finds the repo)
 //   jsc -m cli/main.js -- <tool> ...  from the repo root

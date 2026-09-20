@@ -2,7 +2,7 @@
 //
 // The whole repo is served, so the CLI needs no package and no build: the
 // files below are live URLs under the site root. This walks the import graph
-// from the four tools rather than listing modules by hand, because a hand list
+// from the tools rather than listing modules by hand, because a hand list
 // is exactly the kind of copy that goes stale (cli/README.md, "nothing is
 // copied"). tests/manifest.js writes the result to cli/manifest.txt, and the
 // golden suite fails when the two disagree.

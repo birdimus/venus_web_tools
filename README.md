@@ -15,7 +15,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `ad/` — the sponsored slot (CSS, canonical markup, photo); not linked from any page at the moment
 - `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
 - `normals/vendor/`, `normals/models/` — the self-hosted AI depth runtime (Transformers.js, ONNX Runtime) and model (Depth Anything V2 Small, fp16 and q8), loaded on first use
-- `cli/`, `nyx.sh` — the same four tools on the command line: `cli/` imports the pages' `lib/` modules and drives the same wasm, so nothing is copied (see `cli/README.md`)
+- `cli/`, `nyx.sh` — the same tools on the command line: `cli/` imports the pages' `lib/` modules and drives the same wasm, so nothing is copied (see `cli/README.md`)
 - `tests/` — golden-output tests for the `lib/` modules, the wasm binaries and `cli/`; `bench.js` timings
 - `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`, `core/font`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
 
@@ -35,7 +35,7 @@ No Node needed; macOS ships a JavaScript shell:
 ```
 
 ## Command line
-The four tools also run headless, on jsc (or Node), for batch work and agents:
+The tools also run headless, on jsc (or Node), for batch work and agents:
 
 ```sh
 ./nyx.sh --help                            # the tools and their flags
