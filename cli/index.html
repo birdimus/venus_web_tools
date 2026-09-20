@@ -107,42 +107,144 @@ sh install.sh ./nyx
       <section aria-labelledby="tools">
         <h2 id="tools">The tools</h2>
         <dl class="cli-tools">
-          <dt><code>nyx normals</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
+          <dt><code>nyx normals</code> <code>nyx.normals()</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
           <dd>
             <p>A height or depth image becomes normal, height and cavity-AO maps. Five-band detail EQ,
               levels, unsharp, GL or DirectX green, 8- or 16-bit out.</p>
             <pre class="cli-code"><code>nyx normals height.png --all --out-dir out/
 nyx normals rock.png --smooth 2 --eq 3,2.5,2,1.5,1 --convention dx</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx normals arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;depth.png&gt;</code></th><td>required</td><td>height or depth image; a 16-bit PNG keeps full precision, anything else is 8-bit luminance</td></tr>
+              <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where the default names land</td></tr>
+              <tr><th scope="row"><code>--normal &lt;path&gt;</code></th><td>—</td><td>write the 8-bit normal map here</td></tr>
+              <tr><th scope="row"><code>--normal16 &lt;path&gt;</code></th><td>—</td><td>write the 16-bit normal map here (recomputed from the float normals, like the page)</td></tr>
+              <tr><th scope="row"><code>--height &lt;path&gt;</code></th><td>—</td><td>write the 8-bit processed height view here</td></tr>
+              <tr><th scope="row"><code>--height16 &lt;path&gt;</code></th><td>—</td><td>write the input depth as a 16-bit grey PNG (needs 16-bit input)</td></tr>
+              <tr><th scope="row"><code>--ao &lt;path&gt;</code></th><td>—</td><td>write the cavity AO map here</td></tr>
+              <tr><th scope="row"><code>--all</code></th><td>off</td><td>write normal, height and AO (and the 16-bit height when the input has it) under the page&#x27;s names</td></tr>
+              <tr><th scope="row"><code>--black &lt;n&gt;</code></th><td>0</td><td>black point, % (0–99)</td></tr>
+              <tr><th scope="row"><code>--white &lt;n&gt;</code></th><td>100</td><td>white point, % (1–100)</td></tr>
+              <tr><th scope="row"><code>--gamma &lt;n&gt;</code></th><td>1</td><td>height gamma (0.25–4)</td></tr>
+              <tr><th scope="row"><code>--sharpen &lt;n&gt;</code></th><td>0</td><td>unsharp amount (0–2)</td></tr>
+              <tr><th scope="row"><code>--smooth &lt;n&gt;</code></th><td>1</td><td>gaussian smoothing sigma, px (0–8)</td></tr>
+              <tr><th scope="row"><code>--[no-]invert</code></th><td>off</td><td>dark pixels become high</td></tr>
+              <tr><th scope="row"><code>--power &lt;n&gt;</code></th><td>1</td><td>overall height, as the page&#x27;s ×gain (0–100)</td></tr>
+              <tr><th scope="row"><code>--eq &lt;list&gt;</code></th><td>2,2,2,2,2</td><td>five band gains, finest to low (×2 is the page&#x27;s reference) (0–100)</td></tr>
+              <tr><th scope="row"><code>--convention &lt;name&gt;</code></th><td>gl</td><td>OpenGL +Y or DirectX −Y (gl | dx)</td></tr>
+              <tr><th scope="row"><code>--[no-]dither</code></th><td>on</td><td>4×4 Bayer dither on the normal map</td></tr>
+              <tr><th scope="row"><code>--ao-intensity &lt;n&gt;</code></th><td>1</td><td>cavity AO strength (0–4)</td></tr>
+              <tr><th scope="row"><code>--[no-]simd</code></th><td>on</td><td>use heightfield-simd.wasm where the engine runs it</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress on stderr</td></tr>
+              </tbody>
+            </table>
           </dd>
 
-          <dt><code>nyx dxt</code> <a class="cli-page-link" href="/dxt/">BCn Texture Exporter</a></dt>
+          <dt><code>nyx dxt</code> <code>nyx.dxt()</code> <a class="cli-page-link" href="/dxt/">BCn Texture Exporter</a></dt>
           <dd>
             <p>Pack up to four sources into RGBA channels and compress to BC1, BC3, BC4, BC5 or BC7.
               Writes a DDS with mips and an sRGB tag; <code>--psnr</code> decodes it back and measures
               the damage.</p>
             <pre class="cli-code"><code>nyx dxt -a albedo.png --preset passthrough --psnr
 nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx dxt arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>-a &lt;png&gt;</code></th><td>—</td><td>source slot A</td></tr>
+              <tr><th scope="row"><code>-b &lt;png&gt;</code></th><td>—</td><td>source slot B</td></tr>
+              <tr><th scope="row"><code>-c &lt;png&gt;</code></th><td>—</td><td>source slot C</td></tr>
+              <tr><th scope="row"><code>-d &lt;png&gt;</code></th><td>—</td><td>source slot D</td></tr>
+              <tr><th scope="row"><code>--preset &lt;name&gt;</code></th><td>custom</td><td>channel layout, format and colour space in one (custom | ue-orm | unity-mask | bc5-normal | passthrough)</td></tr>
+              <tr><th scope="row"><code>--map &lt;spec&gt;</code></th><td>—</td><td>one output channel, e.g. R=A.LUMA or G=B.R,invert,black=12,white=240,gamma=1.7 or A=ONE. Repeatable; overrides the preset</td></tr>
+              <tr><th scope="row"><code>--format &lt;name&gt;</code></th><td>bc7</td><td>block format (bc1 | bc3 | bc4 | bc5 | bc7)</td></tr>
+              <tr><th scope="row"><code>--quality &lt;name&gt;</code></th><td>high</td><td>encoder tier (fast | high)</td></tr>
+              <tr><th scope="row"><code>--[no-]srgb</code></th><td>off</td><td>tag the DXGI format sRGB and filter mips in linear light (BC1, BC3 and BC7 only)</td></tr>
+              <tr><th scope="row"><code>--[no-]mips</code></th><td>on</td><td>write the whole mip chain</td></tr>
+              <tr><th scope="row"><code>--width &lt;n&gt;</code></th><td>—</td><td>output width; the first slot in use sets it by default (1–16384)</td></tr>
+              <tr><th scope="row"><code>--height &lt;n&gt;</code></th><td>—</td><td>output height (1–16384)</td></tr>
+              <tr><th scope="row"><code>--dds &lt;path&gt;</code></th><td>—</td><td>output DDS (default &lt;source&gt;-&lt;format&gt;.dds in --out-dir)</td></tr>
+              <tr><th scope="row"><code>--png &lt;path&gt;</code></th><td>—</td><td>also write the packed RGBA as a PNG</td></tr>
+              <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where the default names land</td></tr>
+              <tr><th scope="row"><code>--psnr</code></th><td>off</td><td>decode the base level back and report PSNR over the channels the format stores</td></tr>
+              <tr><th scope="row"><code>--list-presets</code></th><td>off</td><td>print the preset table and exit</td></tr>
+              <tr><th scope="row"><code>--[no-]simd</code></th><td>on</td><td>use bcn-simd.wasm where the engine runs it</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress on stderr</td></tr>
+              </tbody>
+            </table>
           </dd>
 
-          <dt><code>nyx sdf</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
+          <dt><code>nyx sdf</code> <code>nyx.sdf()</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
           <dd>
             <p>A shape image becomes a 1-channel distance field, a 2-channel convex-corner field, or a
               3-channel MSDF that keeps corners sharp under magnification.</p>
             <pre class="cli-code"><code>nyx sdf logo.png --chan 3 --size 256 --spread 8</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx sdf arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;input.png&gt;</code></th><td>required</td><td>the shape: alpha when it has any, otherwise luminance</td></tr>
+              <tr><th scope="row"><code>--out &lt;path&gt;</code></th><td>—</td><td>output PNG (default sdf-&lt;chan&gt;ch-&lt;w&gt;x&lt;h&gt;.png in --out-dir)</td></tr>
+              <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where the default name lands</td></tr>
+              <tr><th scope="row"><code>--chan &lt;n&gt;</code></th><td>1</td><td>1 standard, 2 convex corners (Green 2007), 3 MSDF (1–3)</td></tr>
+              <tr><th scope="row"><code>--size &lt;n&gt;</code></th><td>64</td><td>output size on the long edge, in texels (8–4096)</td></tr>
+              <tr><th scope="row"><code>--spread &lt;n&gt;</code></th><td>16</td><td>distance range in output pixels (1–256)</td></tr>
+              <tr><th scope="row"><code>--pad &lt;n&gt;</code></th><td>0</td><td>padding in output pixels; negative crops in</td></tr>
+              <tr><th scope="row"><code>--threshold &lt;n&gt;</code></th><td>128</td><td>alpha or luminance cutoff (1–254)</td></tr>
+              <tr><th scope="row"><code>--sign &lt;name&gt;</code></th><td>inside</td><td>which side is positive (inside | outside)</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress on stderr</td></tr>
+              </tbody>
+            </table>
           </dd>
 
-          <dt><code>nyx font</code> <a class="cli-page-link" href="/font/">Font Atlas Generator</a></dt>
+          <dt><code>nyx font</code> <code>nyx.font()</code> <a class="cli-page-link" href="/font/">Font Atlas Generator</a></dt>
           <dd>
             <p>A TTF, OTF or TTC becomes an SDF, MSDF or MTSDF glyph atlas with metrics and kerning,
               plus msdf-atlas-gen JSON that most engine importers already read.</p>
             <pre class="cli-code"><code>nyx font Inter.ttf --mode msdf --em 48
 nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx font arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;font.ttf&gt;</code></th><td>required</td><td>TrueType, OpenType or a TrueType collection (WOFF is not supported)</td></tr>
+              <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where the default names land</td></tr>
+              <tr><th scope="row"><code>--png &lt;path&gt;</code></th><td>—</td><td>atlas PNG (default &lt;font&gt;-&lt;mode&gt;-&lt;em&gt;px.png)</td></tr>
+              <tr><th scope="row"><code>--json &lt;path&gt;</code></th><td>—</td><td>layout JSON (default &lt;font&gt;-&lt;mode&gt;-&lt;em&gt;px.json)</td></tr>
+              <tr><th scope="row"><code>--font &lt;path&gt;</code></th><td>—</td><td>venus .font bytes (SDF mode only)</td></tr>
+              <tr><th scope="row"><code>--all</code></th><td>off</td><td>also write the .font when the mode is sdf</td></tr>
+              <tr><th scope="row"><code>--mode &lt;name&gt;</code></th><td>msdf</td><td>1, 3 or 4 channels (sdf | msdf | mtsdf)</td></tr>
+              <tr><th scope="row"><code>--em &lt;n&gt;</code></th><td>48</td><td>glyph size, pixels per em (4–512)</td></tr>
+              <tr><th scope="row"><code>--px-range &lt;n&gt;</code></th><td>8</td><td>distance range in texels (the shader&#x27;s pxRange) (1–64)</td></tr>
+              <tr><th scope="row"><code>--padding &lt;n&gt;</code></th><td>1</td><td>texels between glyph boxes (0–16)</td></tr>
+              <tr><th scope="row"><code>--atlas-max &lt;n&gt;</code></th><td>2048</td><td>largest atlas edge (64–16384)</td></tr>
+              <tr><th scope="row"><code>--[no-]pot</code></th><td>off</td><td>power-of-two atlas height (otherwise a multiple of 32)</td></tr>
+              <tr><th scope="row"><code>--outline &lt;name&gt;</code></th><td>curves</td><td>evaluate the outline exactly, or rasterize it first (curves | raster)</td></tr>
+              <tr><th scope="row"><code>--raster-factor &lt;name&gt;</code></th><td>8</td><td>raster upscale, and the curve path&#x27;s fallback (4 | 8 | 12 | 16)</td></tr>
+              <tr><th scope="row"><code>--y-origin &lt;name&gt;</code></th><td>bottom</td><td>atlas bounds origin (bottom | top)</td></tr>
+              <tr><th scope="row"><code>--charset &lt;ids&gt;</code></th><td>latin</td><td>comma-separated presets; ASCII is always included</td></tr>
+              <tr><th scope="row"><code>--chars &lt;text&gt;</code></th><td></td><td>extra characters, literally</td></tr>
+              <tr><th scope="row"><code>--ranges &lt;spec&gt;</code></th><td></td><td>extra code points, e.g. &quot;U+2190-21FF,20AC&quot;</td></tr>
+              <tr><th scope="row"><code>--face &lt;n&gt;</code></th><td>0</td><td>face index in a collection (0–255)</td></tr>
+              <tr><th scope="row"><code>--info</code></th><td>off</td><td>print the face, its metrics and the charset coverage, and stop</td></tr>
+              <tr><th scope="row"><code>--list-charsets</code></th><td>off</td><td>print the charset presets and exit</td></tr>
+              <tr><th scope="row"><code>--json-summary</code></th><td>off</td><td>print the run summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress on stderr</td></tr>
+              </tbody>
+            </table>
           </dd>
         </dl>
         <p class="note">
-          Every tool has <code>--help</code> with its full flag table and defaults,
-          <code>--json</code> for a summary you can parse, and exit codes: 0 success, 1 usage error,
-          2 runtime failure.
+          Every argument each tool takes is below, with its default. The same tables come back from
+          <code>nyx &lt;tool&gt; --help</code>, and <a href="/llms.txt">/llms.txt</a> carries them as
+          plain text for agents. In a browser an argument is an option —
+          <code>--atlas-max 4096</code> is <code>atlasMax: 4096</code>, <code>--no-simd</code> is
+          <code>simd: false</code>. Exit codes: 0 success, 1 usage error, 2 runtime failure.
         </p>
       </section>
 

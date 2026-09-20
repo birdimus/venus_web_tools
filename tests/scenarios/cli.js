@@ -313,21 +313,30 @@ export async function run(api) {
     face.close();
   }
 
-  // ---------- llms.txt ----------
-  // Its flag tables are what an agent reads instead of --help, so one that has
-  // fallen behind is a wrong answer, not a stale document.
+  // ---------- the flag tables ----------
+  // llms.txt and the /cli/ page both write out every flag a tool takes. One
+  // that has fallen behind is a wrong answer, not a stale document.
   {
-    const text = api.llms();
+    const section = (text, from, to) => {
+      const rest = text.slice(text.indexOf(from));
+      return rest.slice(0, rest.indexOf(to, from.length));
+    };
+    const sources = {
+      llms: (tool) => section(api.llms(), `## nyx ${tool} `, '```').slice(0, -3) +
+        section(api.llms().slice(api.llms().indexOf(`## nyx ${tool} `)), '```', '```'),
+      page: (tool) => section(api.page(), `<dt><code>nyx ${tool}</code>`, '</dd>'),
+    };
+    const pattern = { llms: /^\s+-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/gm, page: /<code>-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/g };
     for (const tool of api.toolNames()) {
-      const rest = text.slice(text.indexOf(`## nyx ${tool} `));
-      const table = rest.slice(0, rest.indexOf('```', rest.indexOf('```') + 3));
-      const listed = new Set([...table.matchAll(/^\s+-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/gm)].map(m => m[1]));
       const expected = Object.keys((await api.toolSpec(tool)).options);
-      const missing = expected.filter(f => !listed.has(f));
-      const unknown = [...listed].filter(f => !expected.includes(f));
-      out[`llms.flags.${tool}`] = missing.length || unknown.length
-        ? `OUT OF DATE — missing: ${missing.join(', ') || 'none'}; unknown: ${unknown.join(', ') || 'none'}`
-        : `${expected.length} flags`;
+      for (const where of ['llms', 'page']) {
+        const listed = new Set([...sources[where](tool).matchAll(pattern[where])].map(m => m[1]));
+        const missing = expected.filter(f => !listed.has(f));
+        const unknown = [...listed].filter(f => !expected.includes(f));
+        out[`${where}.flags.${tool}`] = missing.length || unknown.length
+          ? `OUT OF DATE — missing: ${missing.join(', ') || 'none'}; unknown: ${unknown.join(', ') || 'none'}`
+          : `${expected.length} flags`;
+      }
     }
   }
 

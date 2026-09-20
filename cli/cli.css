@@ -100,6 +100,38 @@
 }
 .cli-tools dd { margin: 8px 0 0; color: var(--muted); }
 
+/* Every argument a tool takes, under that tool. */
+.flags {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+  text-align: left;
+}
+.flags th,
+.flags td {
+  padding: 5px 14px 5px 0;
+  border-top: 1px solid var(--line-faint);
+  font-weight: 400;
+  vertical-align: baseline;
+}
+.flags thead th {
+  border-top: 0;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-caps);
+  text-transform: uppercase;
+}
+.flags tbody th,
+.flags td:first-of-type { white-space: nowrap; }
+.flags tbody th code { color: var(--ink); }
+.flags code {
+  padding: 0;
+  background: none;
+  font-size: var(--fs-xs);
+}
+
 .cli-claim-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -125,4 +157,15 @@
 @media (max-width: 700px) {
   .cli-claim-grid { grid-template-columns: minmax(0, 1fr); }
   .cli h1 { font-size: var(--fs-xl); }
+  /* Three columns do not fit a phone: one block per argument instead. */
+  .flags,
+  .flags tbody,
+  .flags tr,
+  .flags th,
+  .flags td { display: block; }
+  .flags thead { display: none; }
+  .flags tr { padding: 6px 0; border-top: 1px solid var(--line-faint); }
+  .flags th,
+  .flags td { padding: 0; border-top: 0; white-space: normal; }
+  .flags td:first-of-type::before { content: 'default '; color: var(--dim); }
 }

@@ -68,8 +68,9 @@ export const api = {
     const tool = await import(`../../cli/${name}.js`);
     return helpText(tool.spec);
   },
-  // What an agent reads instead of --help.
+  // The two places every flag is written out for a reader.
   llms: () => read('llms.txt'),
+  page: () => read('cli/index.html'),
 
   // The install manifest: what it should say, and what is committed.
   manifest: () => manifestText((path) => read(path)),
