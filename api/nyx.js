@@ -178,7 +178,9 @@ function toFlags(options = {}, table = { options: {} }) {
     const option = table.options[key];
     const flag = option ? option.flag : (key.length === 1 ? `-${key}` : '--' + key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
     if (value === true) argv.push(flag);
-    else if (value === false) argv.push(flag.startsWith('--') ? `--no-${flag.slice(2)}` : flag);
+    // false is the --no- form where there is one, and otherwise the absence of
+    // the flag: writing out a default that is already off must not be an error.
+    else if (value === false) { if (option && option.neg) argv.push(`--no-${flag.slice(2)}`); }
     else if (Array.isArray(value) && !(option && option.repeat)) argv.push(flag, value.join(','));
     else for (const one of Array.isArray(value) ? value : [value]) argv.push(flag, String(one));
   }

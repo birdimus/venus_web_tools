@@ -408,6 +408,11 @@ export async function run(api) {
     out['browser.spec.keys'] = Object.fromEntries(await Promise.all(
       api.toolNames().map(async (t) => [t, Object.keys((await api.browserSpec(t)).options).join(' ')])));
     out['browser.flat.negated'] = (await api.browserTool('normals', heightPNG, { simd: false, normal: 'n.png', quiet: true })).ok;
+    // Writing out a default that is already off is a no-op, not an error: only
+    // a flag with a --no- form has one to send.
+    const offByHand = await api.browserTool('sdf', shapePNG, { size: 32, spread: 6, json: false, quiet: true });
+    out['browser.flat.falseIsOff'] = offByHand.ok && api.toBytes(offByHand.file).length === shell.written[name].length
+      ? 'as if unset' : `DIFFERS — ${offByHand.stderr}`;
     out['browser.flat.badInputKey'] = await (async () => {
       try { await api.browserTool('sdf', { a: shapePNG }); return 'NO THROW'; } catch (e) { return e.message; }
     })();
