@@ -357,7 +357,13 @@ class LE {
 //                       not sum to 1, and a rotated, translated TransformLink
 //   hierarchy: true     the mesh's Model with a translation, pre-rotation and
 //                       pivot under a rotated, scaled parent, plus GlobalSettings
-export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false } = {}) {
+// `geometries: 2` adds a second cube, moved +3 in x, with its own Model and,
+// when skinned, its own Skin and two clusters (root2, tip2): the picker's
+// fixture, and the proof that a geometry takes only its own skin's clusters.
+// `oddities` gives the mesh's Model a RotationOrder the bake does not apply
+// and adds two Null models that are each other's parent: the reader's
+// warnings, on a geometry that stays the plain cube.
+export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false } = {}) {
   const w = new LE();
   w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
   // node(name, attrs, children): attrs are [type, value]; children functions.
@@ -388,8 +394,9 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     () => node(dataName, [['d', data]]),
     ...(indices ? [() => node(indexName, [['i', indices]])] : []),
   ]);
-  // A Properties70 block of P nodes: name, type, label, flags, then f64 values.
-  const P = (name, type, label, flags, ...values) => () => node('P', [['S', name], ['S', type], ['S', label], ['S', flags], ...values.map(v => ['D', v])]);
+  // A Properties70 block of P nodes: name, type, label, flags, then f64 values (an
+  // integer value is written as ['I', v]).
+  const P = (name, type, label, flags, ...values) => () => node('P', [['S', name], ['S', type], ['S', label], ['S', flags], ...values.map(v => Array.isArray(v) ? v : ['D', v])]);
   const props = (ps) => () => node('Properties70', [], ps);
   const model = (id, name, subclass, ps = []) => () => node('Model', [['L', id], ['S', `${name}\0\x01Model`], ['S', subclass]], [
     () => node('Version', [['I', 232]]),
@@ -413,15 +420,27 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   const objects = [() => node('Geometry', [['L', 1000], ['S', 'cube\0\x01Geometry'], ['S', 'Mesh']], geometry)];
   const conns = [];
   const C = (child, parent) => conns.push(() => node('C', [['S', 'OO'], ['L', child], ['L', parent]]));
-  if (skinned || hierarchy) {
+  if (geometries > 1) {
+    const geometry2 = geometry.map((g, i) => (i === 0 ? () => node('Vertices', [['d', positions.map((v, k) => (k % 3 === 0 ? v + 3 : v))]]) : g));
+    objects.push(() => node('Geometry', [['L', 1001], ['S', 'cube2\0\x01Geometry'], ['S', 'Mesh']], geometry2));
+    objects.push(model(2002, 'cube2', 'Mesh'));
+    C(1001, 2002);
+    C(2002, 0);
+  }
+  if (skinned || hierarchy || oddities) {
     // The mesh's own Model; with a hierarchy it carries a transform and sits under a parent.
     objects.push(model(2000, 'cube', 'Mesh', hierarchy ? [
       P('Lcl Translation', 'Lcl Translation', '', 'A', 1, 2, 3),
       P('PreRotation', 'Vector3D', 'Vector', '', 90, 0, 0),
       P('RotationPivot', 'Vector3D', 'Vector', '', 0, 0.5, 0),
-    ] : []));
+    ] : oddities ? [P('RotationOrder', 'enum', '', '', ['I', 3])] : []));
     C(1000, 2000);
     C(2000, hierarchy ? 2001 : 0);
+  }
+  if (oddities) {
+    objects.push(model(2005, 'loopA', 'Null'), model(2006, 'loopB', 'Null'));
+    C(2005, 2006);
+    C(2006, 2005);
   }
   if (hierarchy) {
     objects.push(model(2001, 'rig', 'Null', [
@@ -449,6 +468,15 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     C(4000, 1000); C(4001, 4000); C(4002, 4000);
     C(3001, 4001); C(3002, 4002);
     C(3002, 3001); C(3001, 0);
+    if (geometries > 1) {
+      objects.push(model(3011, 'root2', 'LimbNode'), model(3012, 'tip2', 'LimbNode'));
+      objects.push(() => node('Deformer', [['L', 4010], ['S', 'skin2\0\x01Deformer'], ['S', 'Skin']], [() => node('Version', [['I', 101]])]));
+      objects.push(cluster(4011, 'root2', [0, 1, 2, 3, 4, 5, 6, 7], [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5], identity));
+      objects.push(cluster(4012, 'tip2', [4, 5, 6, 7], [0.5, 0.5, 0.5, 0.5], tipLink));
+      C(4010, 1001); C(4011, 4010); C(4012, 4010);
+      C(3011, 4011); C(3012, 4012);
+      C(3012, 3011); C(3011, 0);
+    }
   }
 
   node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);

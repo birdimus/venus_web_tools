@@ -14,6 +14,8 @@ const FIXTURES = {
   'tiny-sets.fbx': () => tinyFBX({ uvSets: 2, colors: true }),
   'tiny-rig.fbx': () => tinyFBX({ hierarchy: true }),
   'tiny-nonormals.fbx': () => tinyFBX({ normals: false }),
+  'tiny-two.fbx': () => tinyFBX({ geometries: 2, skinned: true }),
+  'tiny-odd.fbx': () => tinyFBX({ oddities: true }),
   'tiny.glb': () => tinyGLB(),
   'tiny.obj': null, // text: filled below
   'tiny-nonormals.obj': null,
@@ -92,6 +94,35 @@ export async function run(api) {
     out['export.tiny-nonormals.fbx.noNormals'] = exportSummary(source.export({ generateNormals: false }));
     out['export.tiny-nonormals.fbx.noNormals.bytes'] = source.export({ generateNormals: false }).bytes;
     source.free();
+  }
+
+  // The geometry pick and the transform bake (venus core/mesh_import Source):
+  // mesh 1 of the two-geometry file, its own skin only; the rig's model chain
+  // baked; an identity bake changes nothing; the odd file only warns.
+  // engine/mesh_export/tests/fixtures.rs pins the same digests.
+  {
+    const two = mod.open('tiny-two.fbx', bytesOf['tiny-two.fbx']);
+    const mesh1 = two.export({ mesh: 1 });
+    out['export.tiny-two.fbx.mesh1'] = mesh1.bytes;
+    out['export.tiny-two.fbx.mesh1.report'] = exportSummary(mesh1);
+    out['export.tiny-two.fbx.mesh1.skeleton'] = api.fileSummary(mod.openFile(mesh1.bytes)).skeleton;
+    out['export.tiny-two.fbx.mesh0.isSkinned'] = same(exported['tiny-two.fbx'].bytes, exported['tiny-skinned.fbx'].bytes);
+    out['errors.badIndexOfTwo'] = caught(() => two.export({ mesh: 2 }));
+    two.free();
+    const rig = mod.open('tiny-rig.fbx', bytesOf['tiny-rig.fbx']);
+    const baked = rig.export({ bakeTransform: true });
+    out['export.tiny-rig.fbx.bakeTransform'] = baked.bytes;
+    out['export.tiny-rig.fbx.bakeTransform.report'] = exportSummary(baked);
+    out['export.tiny-rig.fbx.bakeTransform.bounds'] = api.fileSummary(mod.openFile(baked.bytes)).bounds;
+    out['export.tiny-rig.fbx.bakeTransform.moves'] = same(baked.bytes, exported['tiny-rig.fbx'].bytes).startsWith('DIFFERS') ? 'differs' : 'SAME?!';
+    rig.free();
+    const skinned = mod.open('tiny-skinned.fbx', bytesOf['tiny-skinned.fbx']);
+    out['export.tiny-skinned.fbx.bakeIdentity'] = same(skinned.export({ bakeTransform: true }).bytes, exported['tiny-skinned.fbx'].bytes);
+    // The bind poses follow the axis map as the positions do (venus #387).
+    out['export.tiny-skinned.fbx.zup'] = skinned.export({ axes: 'x z -y' }).bytes;
+    out['export.tiny-skinned.fbx.unreal'] = skinned.export({ axes: '-y z -x', scale: 0.01, flipWinding: true, flipV: true }).bytes;
+    skinned.free();
+    out['export.tiny-odd.fbx.isPlain'] = same(exported['tiny-odd.fbx'].bytes, exported['tiny.fbx'].bytes);
   }
 
   // The skinned cube read back: the file agrees with the report.

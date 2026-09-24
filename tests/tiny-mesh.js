@@ -13,6 +13,8 @@ const files = {
   'tiny-sets.fbx': tinyFBX({ uvSets: 2, colors: true }),
   'tiny-rig.fbx': tinyFBX({ hierarchy: true }),
   'tiny-nonormals.fbx': tinyFBX({ normals: false }),
+  'tiny-two.fbx': tinyFBX({ geometries: 2, skinned: true }),
+  'tiny-odd.fbx': tinyFBX({ oddities: true }),
   'tiny.glb': tinyGLB(),
   'tiny.obj': ascii(tinyOBJ()),
   'tiny-nonormals.obj': ascii(tinyOBJ({ normals: false })),

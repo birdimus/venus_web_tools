@@ -315,7 +315,7 @@ nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></
               <tr><th scope="row"><code>--flip-v</code></th><td>off</td><td>v → 1 − v on every UV set: OBJ and FBX store V up, venus samples V down; glTF stores V down already</td></tr>
               <tr><th scope="row"><code>--[no-]generate-normals</code></th><td>on</td><td>flat normals where the file has none</td></tr>
               <tr><th scope="row"><code>--mesh &lt;name|index&gt;</code></th><td>0</td><td>which FBX geometry, by index or by name</td></tr>
-              <tr><th scope="row"><code>--bake-transform</code></th><td>off</td><td>apply the owner model&#x27;s world transform to an FBX geometry (accepted and ignored until the venus reader applies model transforms)</td></tr>
+              <tr><th scope="row"><code>--bake-transform</code></th><td>off</td><td>apply the owner model&#x27;s world transform to an FBX geometry (its model chain with pivots and pre/post rotation, then the geometric transform)</td></tr>
               <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
               <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no mesh warnings on stderr</td></tr>
               </tbody>

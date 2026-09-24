@@ -272,10 +272,17 @@ function showResult(size) {
       li.querySelector('.health-text').textContent = item.text;
       ul.append(li);
     }
+    // The tool's own warning lines: what the importer and the writer dropped.
     for (const w of r.warnings) {
       const li = $('healthItem').content.cloneNode(true);
       li.querySelector('li').classList.add('is-warn');
       li.querySelector('.health-text').textContent = w.replace(/^warning: /, '');
+      ul.append(li);
+    }
+    if (!ul.childElementCount) {
+      const li = $('healthItem').content.cloneNode(true);
+      li.querySelector('li').classList.add('is-info');
+      li.querySelector('.health-text').textContent = 'No problems found.';
       ul.append(li);
     }
   }

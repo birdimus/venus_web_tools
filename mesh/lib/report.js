@@ -62,7 +62,11 @@ export function summaryRows({ report, file, source, bytes, elapsed }) {
 
 // The health list: { level: 'info' | 'warn' | 'error', text }, worst first.
 // The figures are venus's health report on the imported mesh and the
-// export report; the wording follows venus-mesh-tool's where it has one.
+// tangent report, worded as venus-mesh-tool words them. What the importer
+// and the writer dropped or defaulted (sets beyond the format's, layer
+// lookups, the skinned tail, long bone names, another geometry's clusters)
+// comes as the tool's own warning lines (`warnings`), which the page lists
+// after these, so it is not repeated here.
 export function healthItems(health, report) {
   const items = [];
   const h = health, t = report.triangles || h.triangles;
@@ -78,16 +82,9 @@ export function healthItems(health, report) {
   if (h.uvChecked && h.outsideUnitSquare) add('warn', `UVs outside 0–1 on ${pct(h.outsideUnitSquare, h.triangles)} of triangles.`);
   if (h.degenerate) add('warn', `${count(h.degenerate)} degenerate triangles.`);
   if (h.uvChecked && h.zeroUvArea && h.zeroUvArea !== h.triangles) add('warn', `${count(h.zeroUvArea)} triangles with no UV area.`);
-  if (report.droppedUvSets) add('warn', `${report.droppedUvSets} UV sets beyond the format's six were dropped.`);
-  if (report.droppedColorSets) add('warn', `${report.droppedColorSets} colour sets beyond the format's two were dropped.`);
-  if (report.droppedUv45.length) add('warn', `Skinned: the vertex tail holds bones, so ${report.droppedUv45.join(' and ')} were dropped.`);
-  if (report.defaultedLookups) add('warn', `${count(report.defaultedLookups)} layer lookups fell outside their arrays and took the default.`);
-  if (report.truncatedBoneNames) add('warn', `${count(report.truncatedBoneNames)} bone names longer than 30 bytes were truncated.`);
-  if (report.clustersIgnored) add('info', `${count(report.clustersIgnored)} skin clusters bind another geometry and were ignored.`);
   if (report.split) add('info', `MikkTSpace: ${count(report.split)} vertices split where corners disagree.`);
   if (report.normalsGenerated) add('info', `${count(report.normalsGenerated)} triangles had no normals; flat ones were generated.`);
   if (h.uvChecked && h.uvIslands) add('info', `${count(h.uvIslands)} UV island${h.uvIslands === 1 ? '' : 's'}.`);
-  if (!items.length) add('info', 'No problems found.');
   return items;
 }
 

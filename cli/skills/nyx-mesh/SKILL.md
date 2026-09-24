@@ -29,7 +29,12 @@ nyx mesh --help             # the full flag table with defaults
 - `--flip-winding`: reverse every triangle. `--flip-v`: v → 1 − v on every UV
   set. `--no-generate-normals`: leave zero normals where the file has none.
 - `--mesh <name|index>`: which FBX geometry when the file has several (default
-  the first). `--bake-transform`: apply its owner model's world transform.
+  the first); it takes only the clusters of the skin bound to it.
+  `--bake-transform`: apply its owner model's world transform (the model chain
+  with pivots and pre/post rotation, then the geometric transform) in f64
+  before scale and axes; a mirroring transform reverses the triangles, bind
+  poses stay as stored. Without it the geometry comes out in its own space,
+  as `venus-mesh-tool` always wrote it.
 - `--json` prints the run summary (counts, index width, split and reversed
   triangles, dropped sets, the health report, bounds, bytes) on stdout.
 

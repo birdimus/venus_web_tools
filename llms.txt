@@ -251,7 +251,7 @@ nyx mesh <file> [options]
   --flip-v                  off      v → 1 − v on every UV set
   --[no-]generate-normals   on       flat normals where the file has none
   --mesh <name|index>       0        which FBX geometry, by index or by name
-  --bake-transform          off      apply the owner model's world transform to an FBX geometry (accepted and ignored until the venus reader applies model transforms)
+  --bake-transform          off      apply the owner model's world transform to an FBX geometry (its model chain with pivots and pre/post rotation, then the geometric transform)
   --json                    off      print the summary as JSON on stdout
   --quiet                   off      no mesh warnings on stderr
 ```

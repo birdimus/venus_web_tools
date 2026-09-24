@@ -28,7 +28,7 @@ export const spec = {
     'flip-v': { type: 'flag', def: false, help: 'v → 1 − v on every UV set' },
     'generate-normals': { type: 'flag', def: true, neg: true, help: 'flat normals where the file has none' },
     mesh: { type: 'string', def: '0', value: 'name|index', help: 'which FBX geometry, by index or by name' },
-    'bake-transform': { type: 'flag', def: false, help: 'apply the owner model\'s world transform to an FBX geometry' },
+    'bake-transform': { type: 'flag', def: false, help: 'apply the owner model\'s world transform to an FBX geometry (its model chain with pivots and pre/post rotation, then the geometric transform)' },
     json: { type: 'flag', def: false, help: 'print the summary as JSON on stdout' },
     quiet: { type: 'flag', def: false, help: 'no mesh warnings on stderr' },
   },
@@ -36,7 +36,7 @@ export const spec = {
     'Axes: "x z -y" means venus.x = in.x, venus.y = in.z, venus.z = -in.y; each of x, y and z once, "-" for a flip.',
     'OBJ and FBX store V up and venus samples V down: --flip-v for sources not already in venus space. glTF stores V down already. Unreal FBX is meant with --scale 0.01 --flip-winding --flip-v.',
     'Tangents are always MikkTSpace on uv0, vertices split where corners disagree. uv2–uv5 are stored as f16; a skinned mesh drops uv4 and uv5.',
-    'Byte-identical to venus-mesh-tool for the same file and settings. --bake-transform takes effect once the venus reader applies model transforms; until then it is accepted and ignored.',
+    'Byte-identical to venus-mesh-tool for the same file and settings. --bake-transform applies the owner model\'s world transform (pivots, pre- and post-rotation, the geometric transform) in f64 before scale and axes; a mirroring transform reverses the triangles. Bind poses are left as stored.',
   ],
   examples: [
     'nyx mesh dog.fbx --scale 0.1',
