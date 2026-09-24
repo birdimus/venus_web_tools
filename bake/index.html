@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Texture Baker · NYX Graphics</title>
-  <meta name="description" content="Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, with MikkTSpace tangents and an optional cage. OBJ, glTF and FBX. Nothing is uploaded." />
+  <meta name="description" content="Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, with MikkTSpace tangents and an optional cage. OBJ, glTF, FBX or a venus .mesh. Nothing is uploaded." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -38,18 +38,18 @@
           <div class="section-heading"><span>01</span><h2 id="meshHeading">Meshes</h2></div>
           <div class="drop-stack">
             <label class="drop" id="highDrop">
-              <input id="highInput" type="file" accept=".obj,.gltf,.glb,.fbx" aria-label="Choose the high-poly mesh" />
+              <input id="highInput" type="file" accept=".obj,.gltf,.glb,.fbx,.mesh" aria-label="Choose the high-poly mesh" />
               <span class="drop-art" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 8v8l8 5 8-5V8l-8-5Zm0 0v18M4 8l16 8M20 8 4 16" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
               </span>
               <span class="drop-copy">
                 <strong>High poly</strong>
-                <small class="mesh-file" id="highFile">OBJ, glTF, GLB or FBX · the detail</small>
+                <small class="mesh-file" id="highFile">OBJ, glTF, GLB, FBX or .mesh · the detail</small>
                 <small class="mesh-health" id="highHealth"></small>
               </span>
             </label>
             <label class="drop" id="lowDrop">
-              <input id="lowInput" type="file" accept=".obj,.gltf,.glb,.fbx" aria-label="Choose the low-poly mesh" />
+              <input id="lowInput" type="file" accept=".obj,.gltf,.glb,.fbx,.mesh" aria-label="Choose the low-poly mesh" />
               <span class="drop-art" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 8v8l8 5 8-5V8l-8-5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
               </span>
@@ -60,7 +60,7 @@
               </span>
             </label>
             <label class="drop" id="cageDrop">
-              <input id="cageInput" type="file" accept=".obj,.gltf,.glb,.fbx" aria-label="Choose a cage mesh" disabled />
+              <input id="cageInput" type="file" accept=".obj,.gltf,.glb,.fbx,.mesh" aria-label="Choose a cage mesh" disabled />
               <span class="drop-art" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7.5v9L12 22l9-5.5v-9L12 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="2.5 2.5"/><path d="M12 6 7 9v6l5 3 5-3V9l-5-3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
               </span>

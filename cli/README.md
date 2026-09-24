@@ -104,7 +104,7 @@ passed to the CLI separately so the wasm is found either way.
 | `nyx dxt -a <src.png> …` | `/dxt/` | a DDS (BC1/3/4/5/7, mips, sRGB tag) and the packed PNG |
 | `nyx sdf <shape.png>` | `/sdf/` | a 1-, 2- or 3-channel distance field PNG |
 | `nyx font <font.ttf>` | `/font/` | an SDF/MSDF/MTSDF atlas PNG, the layout JSON, and venus `.font` bytes |
-| `nyx bake <high> <low>` | `/bake/` | normal, height, AO, thickness and bent-normal PNGs, 8- or 16-bit, from OBJ, glTF or FBX meshes |
+| `nyx bake <high> <low>` | `/bake/` | normal, height, AO, thickness and bent-normal PNGs, 8- or 16-bit, from OBJ, glTF, FBX or venus `.mesh` meshes |
 | `nyx mesh <file>` | `/mesh/` | a venus `.mesh` from an OBJ, FBX, glTF or GLB: MikkTSpace tangents, the engine's vertex format, byte-identical to `venus-mesh-tool` |
 
 Every tool takes `--json` (a machine-readable summary on stdout; `--json-summary`

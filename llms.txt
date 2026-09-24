@@ -184,15 +184,17 @@ nyx font <font.ttf> [options]
 ## nyx bake · nyx.bake({ high, low, cage }, options)
 
 Normal, height, ambient occlusion, thickness and bent-normal maps of a high
-mesh, on a low mesh's UVs. Meshes are OBJ, glTF, GLB or FBX; in a browser each
-is bytes, or { 'rock_low.obj': bytes } to name the outputs (<low>-<map>.png).
+mesh, on a low mesh's UVs. Meshes are OBJ, glTF, GLB, FBX or a venus .mesh (nyx
+mesh's output, its v flipped back up on the way in: venus stores v down, the
+baker works v up); in a browser each is bytes, or { 'rock_low.obj': bytes } to
+name the outputs (<low>-<map>.png).
 Distances are fractions of the low mesh's bounding diagonal unless --units.
 Tangent space is MikkTSpace: decode with B = sign · cross(N, T) from the
 interpolated, unnormalised N and T.
 
 ```
 nyx bake <high> <low> [options]
-  high                  the detailed mesh: OBJ, glTF, GLB or FBX
+  high                  the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh
   low                   the mesh the maps are for, with UVs; names the outputs
 
   --cage <file>             —        cage mesh: the low mesh's triangles, in order, pushed out

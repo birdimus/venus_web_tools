@@ -6,7 +6,8 @@
 // writes the bytes the page's Normal download writes. venus-mesh-tool bake
 // (venus_engine mesh_tool) takes the same flags natively, on every core.
 
-import { createBake, createImporter, runBakeJob, isFBX, MAP_NAMES, CHANNELS } from '../bake/lib/bake-job.js';
+import { createBake, createImporter, loadMesh, runBakeJob, MAP_NAMES, CHANNELS } from '../bake/lib/bake-job.js';
+import { createMesh } from '../mesh/lib/mesh-job.js';
 import { parseArgs, UsageError } from './lib/args.js';
 import { writePNG8, writePNG16 } from './lib/pngio.js';
 import { joinPath, baseName } from './lib/runtime.js';
@@ -15,7 +16,7 @@ export const spec = {
   usage: 'nyx bake <high> <low> [options]',
   summary: 'Normal, height, ambient occlusion, thickness and bent-normal maps of a high mesh, on a low mesh\'s UVs.',
   positional: [
-    { name: 'high', required: true, help: 'the detailed mesh: OBJ, glTF, GLB or FBX' },
+    { name: 'high', required: true, help: 'the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh' },
     { name: 'low', required: true, help: 'the mesh the maps are for, with UVs; names the outputs' },
   ],
   options: {
@@ -54,6 +55,7 @@ export const spec = {
   notes: [
     'Distances are fractions of the low mesh\'s bounding-box diagonal unless --units: 0.02 is 2%, the page\'s default. With a cage, rays start front beyond the cage and run in past the low surface by back.',
     'Tangent space is MikkTSpace on the low mesh as loaded; a renderer decodes with B = sign · cross(N, T) from the interpolated, unnormalised N and T.',
+    'A venus .mesh (nyx mesh\'s output) bakes as the engine loads it, its v flipped back up on the way in: venus stores v down, the baker works v up.',
     'glTF\'s UVs are flipped on import so every format bakes with v up: PNG row 0 is v = 1.',
   ],
   examples: [
@@ -95,21 +97,16 @@ export async function run(io, argv) {
   const say = (text) => { if (!opts.quiet) io.err(text); };
 
   const bake = await createBake(io.readBinary(joinPath(io.root, 'bake/bake.wasm')));
-  let importer = null;
+  // import.wasm (FBX) and mesh/mesh.wasm (a venus .mesh) are read when a file needs them.
+  let importer = null, reader = null;
+  const modules = {
+    importer: async () => (importer ??= await createImporter(io.readBinary(joinPath(io.root, 'bake/import.wasm')))),
+    reader: async () => (reader ??= await createMesh(io.readBinary(joinPath(io.root, 'mesh/mesh.wasm')))),
+  };
   const load = async (path) => {
     const bytes = io.readBinary(path);
-    let mesh;
-    try {
-      if (!isFBX(path, bytes)) mesh = bake.importMesh(path, bytes);
-      else {
-        importer = importer || await createImporter(io.readBinary(joinPath(io.root, 'bake/import.wasm')));
-        const fbx = importer.importMesh(path, bytes);
-        try { mesh = bake.meshFrom(fbx.arrays()); } finally { fbx.free(); }
-      }
-    } catch (e) { throw new Error(`${path}: ${String(e.message || e).replace(/^bake: /, '')}`); }
-    // An unknown file reads as an OBJ with nothing in it.
-    if (!mesh.triangles) { mesh.free(); throw new Error(`${path}: no triangles (not a mesh, or an empty one)`); }
-    return mesh;
+    try { return (await loadMesh(bake, path, bytes, modules)).mesh; }
+    catch (e) { throw new Error(`${path}: ${String(e.message || e).replace(/^(?:bake|mesh): /, '')}`); }
   };
 
   const started = Date.now();

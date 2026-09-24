@@ -8,7 +8,8 @@
 // The geometry is drawn unindexed, because the baker's MikkTSpace frames are
 // per corner (a .mesh file's are per vertex; both are accepted). Maps upload
 // as baked, row 0 first, and are sampled at (u, 1 − v) for the baker (row 0
-// is v = 1) or at (u, v) for a .mesh (venus stores v down).
+// is v = 1) or at (u, v) for a .mesh (venus stores v down). `setMarker` puts
+// a dot on a point of the mesh (the importer's vertex inspector), on top.
 import { createOrbit, program, bounds } from './orbit.js';
 import { tokenRGB } from './ui.js';
 
@@ -21,19 +22,22 @@ layout(location=4) in vec4 aCol;
 layout(location=5) in vec4 aBone;
 layout(location=6) in vec4 aWeight;
 uniform mat4 uMVP;
+uniform float uPointSize;
 out vec3 vPos; out vec3 vN; out vec4 vT; out vec2 vUV; out vec4 vCol; out vec4 vBone; out vec4 vWeight;
 void main() {
   vPos = aPos; vN = aNrm; vT = aTan; vUV = aUV; vCol = aCol; vBone = aBone; vWeight = aWeight;
   gl_Position = uMVP * vec4(aPos, 1.0);
+  gl_PointSize = uPointSize;
 }`;
 
 // uMode: 0 lit, 1 normals, 2 tangents, 3 uv, 4 colour, 5 weights.
+// uWire: 0 the fill, 1 the wireframe's lines, 2 the marker (a point sprite).
 const FS = `#version 300 es
 precision highp float;
 in vec3 vPos; in vec3 vN; in vec4 vT; in vec2 vUV; in vec4 vCol; in vec4 vBone; in vec4 vWeight;
 uniform sampler2D uNormal, uAO, uView;
 uniform int uHasNormal, uHasAO, uObjectSpace, uDirectX, uTexture, uViewGrey, uVDown, uMode, uWire, uCull, uHasColor, uHasWeights;
-uniform vec3 uEye, uLight, uBase, uWireColor, uAccent;
+uniform vec3 uEye, uLight, uBase, uWireColor, uAccent, uRim;
 uniform float uRoughness;
 out vec4 fragColor;
 const float PI = 3.14159265359;
@@ -52,6 +56,12 @@ vec3 hsv(float h, float s, float v) {
 void main() {
   vec2 st = uVDown == 1 ? vUV : vec2(vUV.x, 1. - vUV.y);
   if (uWire == 1) { fragColor = vec4(uWireColor, 1.); return; }
+  if (uWire == 2) {
+    float r = length(gl_PointCoord - .5);
+    if (r > .5) discard;
+    fragColor = vec4(r > .34 ? uRim : uAccent, 1.);
+    return;
+  }
   if (uMode == 1) { fragColor = vec4(normalize(vN) * .5 + .5, 1.); return; }
   if (uMode == 2) { fragColor = vec4((normalize(vT.xyz) * .5 + .5) * (vT.w < 0. ? .55 : 1.), 1.); return; }
   if (uMode == 3) {
@@ -114,13 +124,21 @@ const STRIDE = 24;
 // `available` is false without WebGL2.
 export function createMeshPreview(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
-  if (!gl) return { available: false, setMesh() {}, setMaps() {}, setView() {}, render() {}, setZUp() {}, clear() {} };
+  if (!gl) return { available: false, setMesh() {}, setMaps() {}, setView() {}, setMarker() {}, render() {}, setZUp() {}, clear() {} };
   const prog = program(gl, VS, FS);
   const back = tokenRGB('--well').map(c => c / 255);
   const wireColor = tokenRGB('--accent').map(c => c / 255);
   let requested = 0, count = 0, meshReady = false, vDown = false, hasColor = false, hasWeights = false;
   const orbit = createOrbit(canvas, () => request());
   const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ebo = gl.createBuffer();
+  // The marker: one position through the same program, its other attributes constant.
+  const markerVao = gl.createVertexArray(), markerVbo = gl.createBuffer();
+  let marker = null;
+  gl.bindVertexArray(markerVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, markerVbo);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
   const texNormal = gl.createTexture(), texAO = gl.createTexture(), texView = gl.createTexture();
   for (const t of [texNormal, texAO, texView]) blank(t);
   let maps = { normal: null, ao: null, view: null, objectSpace: false, directx: false };
@@ -179,6 +197,7 @@ export function createMeshPreview(canvas) {
     gl.bindVertexArray(null);
     count = corners;
     vDown = down;
+    marker = null;
     meshReady = true;
     orbit.cam.zUp = zUp;
     orbit.frame(bounds(m.positions));
@@ -190,6 +209,13 @@ export function createMeshPreview(canvas) {
   function setMaps(next) {
     maps = { normal: null, ao: null, view: null, objectSpace: false, directx: false, ...next };
     for (const [t, m] of [[texNormal, maps.normal], [texAO, maps.ao], [texView, maps.view]]) if (m) upload(t, m.w, m.h, m.channels, m.u8);
+    request();
+  }
+
+  // A point of the mesh to mark, or null. It moves with the camera, not the mesh.
+  function setMarker(position) {
+    marker = position ? Float32Array.from(position) : null;
+    if (marker) { gl.bindBuffer(gl.ARRAY_BUFFER, markerVbo); gl.bufferData(gl.ARRAY_BUFFER, marker, gl.DYNAMIC_DRAW); }
     request();
   }
 
@@ -221,6 +247,7 @@ export function createMeshPreview(canvas) {
     gl.uniform3fv(u.uBase, NEUTRAL);
     gl.uniform3fv(u.uWireColor, wireColor);
     gl.uniform3fv(u.uAccent, wireColor);
+    gl.uniform3fv(u.uRim, back);
     gl.uniform1f(u.uRoughness, params.roughness);
     gl.uniform1i(u.uHasNormal, maps.normal ? 1 : 0);
     gl.uniform1i(u.uHasAO, maps.ao ? 1 : 0);
@@ -245,15 +272,22 @@ export function createMeshPreview(canvas) {
       gl.uniform1i(u.uWire, 1);
       gl.drawElements(gl.LINES, count * 2, gl.UNSIGNED_INT, 0);
     }
+    if (marker) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform1i(u.uWire, 2);
+      gl.uniform1f(u.uPointSize, 13 * Math.min(devicePixelRatio || 1, 2));
+      gl.bindVertexArray(markerVao);
+      gl.drawArrays(gl.POINTS, 0, 1);
+    }
     gl.bindVertexArray(null);
   }
   function request() { if (!requested) requested = requestAnimationFrame(render); }
 
   return {
-    available: true, orbit, setMesh, setMaps, setView,
+    available: true, orbit, setMesh, setMaps, setView, setMarker,
     // { roughness, light (degrees), texture (show the view map unlit) }
     render(next) { if (next) params = { ...params, ...next }; request(); },
     setZUp(z) { orbit.setZUp(z); orbit.frame(); request(); },
-    clear() { meshReady = false; request(); },
+    clear() { meshReady = false; marker = null; request(); },
   };
 }

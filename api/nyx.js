@@ -8,7 +8,7 @@
 // See cli/README.md; the goldens compare a job run through here with the same
 // job run through the shell.
 
-import { WASM } from '../cli/lib/manifest.js';
+import { WASM, wasmFor } from '../cli/lib/manifest.js';
 import { memoryIO } from '../cli/lib/runtime.js';
 import { main } from '../cli/lib/router.js';
 
@@ -27,9 +27,9 @@ const loaded = new Map(); // path -> Promise<Uint8Array>
 
 // The tools read their wasm synchronously, so it has to be in hand before a
 // run starts. The list is the install manifest's, so the two routes cannot
-// disagree about what is needed; a run fetches its own tool's (each tool's
-// wasm lives in its directory) and keeps them, and preload() with no list
-// fetches all nine, ~2.3 MB, early.
+// disagree about what is needed; a run fetches its own tool's (wasmFor: the
+// tool's directory, plus the Mesh Importer's reader for bake) and keeps them,
+// and preload() with no list fetches all nine, ~2.3 MB, early.
 export async function preload(load = fetchBinary, paths = WASM) {
   const files = new Map();
   await Promise.all(paths.map(async (path) => {
@@ -49,7 +49,7 @@ export async function preload(load = fetchBinary, paths = WASM) {
 export async function run(command, inputs = {}, { binary = false, load } = {}) {
   const argv = typeof command === 'string' ? tokenize(command) : Array.from(command, String);
   if (argv[0] === 'nyx') argv.shift();
-  const files = await preload(load, WASM.filter((path) => path.startsWith(`${argv[0]}/`)));
+  const files = await preload(load, wasmFor(argv[0]));
   for (const [path, value] of Object.entries(inputs)) files.set(path, toBytes(value));
   const io = memoryIO({ argv, root: '.', files });
   await main(io);

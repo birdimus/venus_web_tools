@@ -13,7 +13,8 @@ export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli
 
 // Loaded by path at run time, so the import walk cannot see them: every tool
 // picks its wasm from a string, the -simd twins depend on the engine, and
-// bake reads import.wasm only when an FBX arrives.
+// bake reads import.wasm only when an FBX arrives and mesh/mesh.wasm only
+// when a venus .mesh does.
 export const WASM = [
   'bake/bake.wasm', 'bake/import.wasm',
   'dxt/bcn.wasm', 'dxt/bcn-simd.wasm',
@@ -22,6 +23,12 @@ export const WASM = [
   'normals/heightfield.wasm', 'normals/heightfield-simd.wasm',
   'sdf/sdf.wasm',
 ];
+
+// What one tool can ask for: its own directory's, and for bake the Mesh
+// Importer's reader as well. api/nyx.js fetches this before a run.
+export function wasmFor(tool) {
+  return WASM.filter((path) => path.startsWith(`${tool}/`) || (tool === 'bake' && path === 'mesh/mesh.wasm'));
+}
 
 // The launcher, and the one document an agent should read before running it.
 export const EXTRAS = ['nyx.sh', 'cli/README.md'];

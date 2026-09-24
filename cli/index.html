@@ -248,7 +248,7 @@ nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pr
           </dd>
           <dt><code>nyx bake</code> <code>nyx.bake()</code> <a class="cli-page-link" href="/bake/">Texture Baker</a></dt>
           <dd>
-            <p>A high-poly and a low-poly mesh (OBJ, glTF, GLB or FBX) become normal, height, ambient
+            <p>A high-poly and a low-poly mesh (OBJ, glTF, GLB, FBX or a venus .mesh) become normal, height, ambient
               occlusion, thickness and bent-normal maps on the low mesh&#x27;s UVs, with MikkTSpace
               tangents and an optional cage. In a browser the meshes go in as
               <code>{ high, low, cage }</code>.</p>
@@ -258,7 +258,7 @@ nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits
               <caption class="visually-hidden">nyx bake arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
-              <tr><th scope="row"><code>&lt;high&gt;</code></th><td>required</td><td>the detailed mesh: OBJ, glTF, GLB or FBX</td></tr>
+              <tr><th scope="row"><code>&lt;high&gt;</code></th><td>required</td><td>the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh</td></tr>
               <tr><th scope="row"><code>&lt;low&gt;</code></th><td>required</td><td>the mesh the maps are for, with UVs; names the outputs</td></tr>
               <tr><th scope="row"><code>--cage &lt;file&gt;</code></th><td>—</td><td>cage mesh: the low mesh&#x27;s triangles, in order, pushed out</td></tr>
               <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where &lt;low&gt;-&lt;map&gt;.png land</td></tr>

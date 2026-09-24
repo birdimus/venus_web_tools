@@ -2,7 +2,8 @@
 // through every map (both spaces, both conventions, 8 and 16 bits, AO-class
 // maps at a few rays), coverage, dilation, supersampling, seeds,
 // cancellation, the cage, import of an OBJ, a GLB
-// and an FBX (the latter in import.wasm and moved across), health, and the
+// and an FBX (the latter in import.wasm and moved across), a venus .mesh
+// through the Mesh Importer's reader, health, and the
 // PNG writers. The numbers behind them (the heightfield's angular error, the
 // cube's frames, wasm == native) are venus core/bake's tests.
 import { tinyFBX, tinyGLB, tinyOBJ, randomBytes } from '../lib/harness.js';
@@ -156,7 +157,35 @@ export async function run(api) {
   // An imported mesh bakes: the GLB cube inside the test sphere.
   const glbLow = mod.low(glb);
   out['import.glb.bake'] = bakeSummary((await api.run(mod, cubeHigh, glbLow, { width: 32, height: 32, units: true, front: 1, back: 3, padding: 1 })).res);
-  for (const m of [obj, flat, glb, fbx, moved, glbLow]) m.free();
+
+  // loadMesh: the one loader the worker and the CLI share, each file through
+  // the module that reads it. A venus .mesh is the OBJ cube exported by
+  // mesh/mesh.wasm with Flip V (venus stores v down), read back by the
+  // engine's loader and flipped up again, so its positions and UVs are the
+  // OBJ's own (its normals come back octahedral, so they are not compared).
+  const modules = { importer: () => api.importer(), reader: () => api.reader() };
+  const cubeMesh = api.runMeshJob(await api.reader(), 'cube.obj', api.utf8Encode(tinyOBJ()), { flipV: true }).bytes;
+  const loaded = {};
+  for (const [name, bytes] of [['cube.obj', api.utf8Encode(tinyOBJ())], ['cube.glb', tinyGLB()], ['cube.fbx', tinyFBX()], ['cube.mesh', cubeMesh]]) {
+    loaded[name] = await api.loadMesh(mod, name, bytes, modules);
+  }
+  out['load.formats'] = Object.fromEntries(Object.entries(loaded).map(([n, l]) => [n, l.format]));
+  out['load.mesh'] = meshSummary(loaded['cube.mesh'].mesh);
+  out['load.mesh.health'] = loaded['cube.mesh'].mesh.health(true);
+  const placed = (m) => {
+    const p = m.positions(), t = m.uvs(), keys = new Set();
+    for (let v = 0; v < m.vertices; v++) keys.add([p[v * 3], p[v * 3 + 1], p[v * 3 + 2], t[v * 2], t[v * 2 + 1]].map(x => x.toFixed(6)).join(','));
+    return [...keys].sort().join(' ');
+  };
+  out['load.mesh.uvsAreTheOBJs'] = placed(loaded['cube.mesh'].mesh) === placed(loaded['cube.obj'].mesh) ? 'the OBJ\'s positions and UVs' : 'DIFFER';
+  // Sniffed by its bytes: the browser's flat call passes a mesh without a name.
+  out['load.mesh.sniffed'] = (await api.loadMesh(mod, '', cubeMesh, modules)).format;
+  out['load.mesh.v1'] = await caught(() => api.loadMesh(mod, 'old.mesh', api.utf8Encode('MESH\0\0\0\0'), modules));
+  out['load.garbage'] = await caught(() => api.loadMesh(mod, 'x.glb', randomBytes(64, 5), modules));
+  out['load.empty'] = await caught(() => api.loadMesh(mod, 'x.obj', new Uint8Array(0), modules));
+  const meshLow = mod.low(loaded['cube.mesh'].mesh);
+  out['load.mesh.bake'] = bakeSummary((await api.run(mod, cubeHigh, meshLow, { width: 32, height: 32, units: true, front: 1, back: 3, padding: 1 })).res);
+  for (const m of [obj, flat, glb, fbx, moved, glbLow, meshLow, ...Object.values(loaded).map(l => l.mesh)]) m.free();
 
   // PNGs of a map (stored zlib under jsc).
   const n = hfAll.maps.normal, h = hfAll.maps.height;

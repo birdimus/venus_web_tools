@@ -65,6 +65,15 @@ export function createOrbit(canvas, onChange) {
   // World units per CSS pixel at the target's depth.
   const worldPerPixel = () => 2 * cam.dist * Math.tan(FOV / 2) / Math.max(1, canvas.clientHeight);
 
+  // The world ray from the eye through CSS pixel (x, y) of the canvas.
+  function ray(x, y) {
+    const m = matrices(canvas.width, canvas.height);
+    const nx = 2 * x / Math.max(1, canvas.clientWidth) - 1, ny = 1 - 2 * y / Math.max(1, canvas.clientHeight);
+    const t = Math.tan(FOV / 2), aspect = canvas.width / Math.max(1, canvas.height);
+    const dir = unit([0, 1, 2].map(i => m.right[i] * nx * t * aspect + m.up[i] * ny * t - m.back[i]));
+    return { origin: m.eye, dir };
+  }
+
   // Pointer handling. `grab(e)` (optional) may claim a pointerdown for
   // editing; it gets the CSS position and returns true to take the drag.
   const pointers = new Map();
@@ -132,7 +141,7 @@ export function createOrbit(canvas, onChange) {
   }, { passive: false });
 
   return {
-    cam, hooks, matrices, worldPerPixel, frame,
+    cam, hooks, matrices, worldPerPixel, ray, frame,
     setZUp(z) { cam.zUp = !!z; onChange(); },
     // Fit the canvas's backing store to its CSS box; true when it changed.
     fit() {

@@ -343,6 +343,16 @@ export async function run(api) {
     // FBX goes through import.wasm.
     const fbx = await api.cli(['bake', 'cube.fbx', 'cube.fbx', '--size', '16', '--json', '--quiet'], { 'cube.fbx': tinyFBX() });
     out['bake.fbx'] = { exit: fbx.exit, stdout: fbx.stdout, paths: fbx.paths };
+    // A venus .mesh (the OBJ cube through nyx mesh, v flipped down as venus
+    // stores it) goes through mesh/mesh.wasm's reader, in the shell and in
+    // the browser, where the run has to fetch that wasm for bake.
+    const cubeMesh = runMeshJob(await createMesh(readFile('mesh/mesh.wasm', 'binary')), 'cube.obj', utf8Encode(tinyOBJ()), { flipV: true }).bytes;
+    const viaMesh = await api.cli(['bake', 'cube.mesh', 'cube.mesh', '--size', '16', '--json', '--quiet'], { 'cube.mesh': cubeMesh });
+    out['bake.mesh'] = { exit: viaMesh.exit, stdout: viaMesh.stdout, paths: viaMesh.paths };
+    for (const [path, bytes] of Object.entries(viaMesh.written)) out[`bake.mesh.file.${path}`] = bytes;
+    const webMesh = await api.browser(['bake', 'cube.mesh', 'cube.mesh', '--size', '16', '--quiet'], { 'cube.mesh': cubeMesh });
+    out['browser.bake.mesh'] = { ok: webMesh.ok, paths: Object.keys(webMesh.files), stderr: webMesh.stderr };
+    out['browser.bake.mesh.parity'] = same(api.toBytes(webMesh.file), viaMesh.written['cube-normal.png']);
 
     out['bake.missingLow'] = await api.cli(['bake', 'hf-high.obj'], meshes);
     out['bake.badSize'] = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--size', '9000'], meshes);

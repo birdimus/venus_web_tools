@@ -2,8 +2,9 @@
 // memory here: the high mesh with its BVH, the low mesh with its MikkTSpace
 // frames. Messages run one at a time; a bake yields between row strips so a
 // `cancel` lands within one. bake.wasm (OBJ, glTF and the baker) is fetched
-// once, here; import.wasm (FBX) only when an FBX arrives, and its mesh is
-// moved into bake.wasm. Protocol:
+// once, here; import.wasm (FBX) only when an FBX arrives and mesh/mesh.wasm
+// (the Mesh Importer's reader) only when a venus .mesh does, and either one's
+// mesh is moved into bake.wasm. Protocol:
 //   in  { type:'load', jobId, slot:'high'|'low'|'cage', name, bytes }    bytes transferred
 //       { type:'testPair', jobId, which:'heightfield'|'cube', n }
 //       { type:'cage', jobId, op:'generate', distance, relax }           distance in mesh units
@@ -21,16 +22,18 @@
 //       { type:'progress', jobId, done, total }
 //       { type:'result', jobId, width, height, maps:{ name:{u16, u8, channels} }, coverage, stats, elapsed }
 //       { type:'error', jobId, message }
-import { createBake, createImporter, runBakeJob, runSplitJob, isFBX } from './lib/bake-job.js';
+import { createBake, createImporter, loadMesh, runBakeJob, runSplitJob } from './lib/bake-job.js';
+import { createMesh } from '../mesh/lib/mesh-job.js';
 import { yieldToEvents } from '../shared/wasm.js';
 
-const fetchWasm = (file) => fetch(new URL(`./${file}`, import.meta.url))
+const fetchWasm = (file) => fetch(new URL(file, import.meta.url))
   .then(r => { if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`); return r.arrayBuffer(); })
   .then(buf => new Uint8Array(buf));
-const bakePromise = fetchWasm('bake.wasm').then(createBake);
+const bakePromise = fetchWasm('./bake.wasm').then(createBake);
 bakePromise.catch(() => {}); // surfaces per job, as an error message
-let importerPromise = null;
-const importer = () => (importerPromise ??= fetchWasm('import.wasm').then(createImporter));
+let importerPromise = null, readerPromise = null;
+const importer = () => (importerPromise ??= fetchWasm('./import.wasm').then(createImporter));
+const reader = () => (readerPromise ??= fetchWasm('../mesh/mesh.wasm').then(createMesh));
 
 // The loaded meshes: high { mesh, obj } (obj is the BVH), low { mesh, obj }.
 const held = { high: null, low: null };
@@ -39,19 +42,9 @@ let queue = Promise.resolve();
 const liveJobs = new Set(); // bake jobs not yet finished: { cancelled }
 const stripWaiters = new Map(); // jobId -> resolve(planes | null) of the strip the page is filling
 
-// A file into bake.wasm, through import.wasm when it is an FBX.
-async function importFile(bake, name, buffer) {
-  const bytes = new Uint8Array(buffer);
-  let mesh, format;
-  if (!isFBX(name, bytes)) { mesh = bake.importMesh(name, bytes); format = mesh.format; }
-  else {
-    const fbx = (await importer()).importMesh(name, bytes);
-    try { mesh = bake.meshFrom(fbx.arrays()); format = 'fbx'; } finally { fbx.free(); }
-  }
-  // An unknown file reads as an OBJ with nothing in it.
-  if (!mesh.triangles) { mesh.free(); throw new Error('no triangles: not a mesh, or an empty one'); }
-  return { mesh, format };
-}
+// A file into bake.wasm, through import.wasm when it is an FBX and the Mesh
+// Importer's reader when it is a venus .mesh.
+const importFile = (bake, name, buffer) => loadMesh(bake, name, new Uint8Array(buffer), { importer, reader });
 
 function release(slot) {
   const h = held[slot];
@@ -181,6 +174,6 @@ self.onmessage = (e) => {
     liveJobs.add(job);
   }
   queue = queue.then(() => handle(msg, job)).catch(err => {
-    postMessage({ type: 'error', jobId: msg.jobId, message: String(err && err.message || err).replace(/^bake: /, '') });
+    postMessage({ type: 'error', jobId: msg.jobId, message: String(err && err.message || err).replace(/^(?:bake|mesh): /, '') });
   }).finally(() => { liveJobs.delete(job); });
 };

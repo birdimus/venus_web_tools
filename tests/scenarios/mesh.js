@@ -201,5 +201,24 @@ export async function run(api) {
     out['report.formatBytes'] = [0, 1023, 1024, 1536, 1048576, 708144].map(api.formatBytes);
     out['report.sig'] = [0, 1, 1.732, 123.456, 0.00123, NaN].map(api.sig);
   }
+  // The vertex inspector's picking over the exported cube's decoded arrays
+  // (mesh/lib/pick.js): a ray at the +x face lands on it, and the corner
+  // nearest the hit is one of three vertices the file keeps at that point,
+  // split on normal and tangent (the cube's faces share one UV quad); a ray
+  // beside the cube, or one pointing away, misses. The skinned and two-set
+  // cubes carry their lanes into the records.
+  {
+    const cube = api.fileSummary(mod.openFile(exported['tiny.obj'].bytes)).arrays;
+    const face = api.pick(cube, [3, 0.6, 0.7], [-1, 0, 0]);
+    out['pick.face'] = face;
+    out['pick.coincident'] = api.coincident(cube.positions, face.vertex);
+    out['pick.corner'] = api.pick(cube, [3, 0.99, 0.99], [-1, 0, 0]).records.map(r => [r.index, r.differs]);
+    out['pick.miss'] = [api.pick(cube, [3, 5, 0], [-1, 0, 0]), api.pick(cube, [3, 0, 0], [1, 0, 0])];
+    const lanes = (name) => api.pick(api.fileSummary(mod.openFile(exported[name].bytes)).arrays, [3, 0.6, 0.7], [-1, 0, 0]).records
+      .map(({ index, uv1, colour, bones, weights, differs }) => ({ index, uv1, colour, bones, weights, differs }));
+    out['pick.skinned'] = lanes('tiny-skinned.fbx');
+    out['pick.sets'] = lanes('tiny-sets.fbx');
+  }
+
   return out;
 }

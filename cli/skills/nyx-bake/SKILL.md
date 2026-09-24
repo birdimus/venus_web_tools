@@ -1,6 +1,6 @@
 ---
 name: nyx-bake
-description: Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, headless, with the nyx CLI. Reads OBJ, glTF, GLB and FBX; MikkTSpace tangents; optional cage. Use whenever a detailed mesh has to become texture maps for a game-ready one.
+description: Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, headless, with the nyx CLI. Reads OBJ, glTF, GLB, FBX and venus .mesh; MikkTSpace tangents; optional cage. Use whenever a detailed mesh has to become texture maps for a game-ready one.
 ---
 
 # nyx bake
@@ -8,7 +8,8 @@ description: Bake normal, height, ambient occlusion, thickness and bent-normal m
 High-to-low texture baking with the same baker as the Texture Baker on
 icosahedra.com: `bake.wasm` (venus-bake: a SAH BVH, a MikkTSpace port bit-exact
 to the reference, Sobol-sampled occlusion) driven by `bake/lib/bake-job.js`,
-with `import.wasm` for FBX. The defaults are the page's controls, and the same
+with `import.wasm` for FBX and `mesh/mesh.wasm` (the Mesh Importer's reader)
+for a venus `.mesh`. The defaults are the page's controls, and the same
 flags work natively as `venus-mesh-tool bake` in the venus engine.
 
 ## Command

@@ -25,6 +25,21 @@
 /* A view the file cannot show (no colours, no bones). */
 .tabs input:disabled + span { opacity: .35; }
 
+/* The vertex inspector: a tap on the mesh lists every vertex the file keeps
+   at that point; the columns follow the file's lanes, the cells that differ
+   from the picked vertex take the accent. */
+.preview-stage.is-inspecting > canvas { cursor: crosshair; }
+.inspector { padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--panel-2); max-height: 200px; overflow: auto; }
+.inspector-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin-bottom: 6px; font-size: var(--fs-sm); }
+.inspector-head strong { flex: none; white-space: nowrap; }
+.inspector-head .mono-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspect-table { white-space: nowrap; }
+.inspect-table td:nth-child(n + 3) { text-align: left; }
+.inspect-table [data-col="uv1"], .inspect-table [data-col="colour"], .inspect-table [data-col="bones"] { display: none; }
+.inspect-table.has-uv1 [data-col="uv1"], .inspect-table.has-colour [data-col="colour"], .inspect-table.has-bones [data-col="bones"] { display: table-cell; }
+.inspect-table tr.is-picked th { color: var(--accent); }
+.inspect-table td.is-diff { color: var(--accent); }
+
 /* Report: four sections, the tabs pick one. */
 .report-body { padding: 12px; max-height: calc(100vh - var(--suitebar-h) - 120px); overflow: auto; }
 .report-section { display: none; }

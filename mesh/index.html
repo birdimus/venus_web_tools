@@ -112,6 +112,7 @@
           <div class="pane-title"><strong>Preview</strong><span class="mono-label" id="previewInfo">the exported .mesh, as venus loads it</span></div>
           <label class="check"><input type="checkbox" id="wireframe" /><span>Wireframe</span></label>
           <label class="check"><input type="checkbox" id="cull" /><span>Cull</span></label>
+          <label class="check"><input type="checkbox" id="inspect" /><span>Inspect</span></label>
           <select id="upAxis" aria-label="Up axis"><option value="y">Y up</option><option value="z">Z up</option></select>
         </div>
         <div class="tabs view-tabs" role="radiogroup" aria-label="Preview view">
@@ -132,12 +133,27 @@
             </div>
           </div>
         </div>
+        <div class="inspector" id="inspector" hidden aria-live="polite">
+          <div class="inspector-head"><strong id="inspectTitle">Vertex</strong><span class="mono-label" id="inspectNote"></span></div>
+          <table class="attr-table inspect-table" id="inspectTable">
+            <caption class="visually-hidden">The vertices the file keeps at the picked point</caption>
+            <thead><tr>
+              <th scope="col">Vertex</th><th scope="col" data-col="position">Position</th><th scope="col" data-col="normal">Normal</th>
+              <th scope="col" data-col="tangent">Tangent · sign</th><th scope="col" data-col="uv">UV (v down)</th><th scope="col" data-col="uv1">UV1</th>
+              <th scope="col" data-col="colour">Colour</th><th scope="col" data-col="bones">Bones · weights</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
         <progress class="progress" id="progress" max="100" value="0" aria-label="Import progress"></progress>
         <div class="statusbar">
           <span id="status" role="status">Waiting for a mesh</span>
           <span id="fileInfo">—</span>
         </div>
-        <div class="pane-foot"><span>Drag to orbit · right- or shift-drag to pan · wheel to zoom · double-click to frame</span></div>
+        <div class="pane-foot">
+          <span id="orbitHint">Drag to orbit · right- or shift-drag to pan · wheel to zoom · double-click to frame</span>
+          <span id="inspectHint" hidden>Tap a vertex to list every vertex the file keeps at that point · drag still orbits</span>
+        </div>
       </section>
 
       <aside class="panel pane report-pane" aria-label="Report">
@@ -176,6 +192,7 @@
 
   <template id="attrRow"><tr><th scope="row"></th><td></td><td></td><td></td></tr></template>
   <template id="healthItem"><li><span class="health-dot" aria-hidden="true"></span><span class="health-text"></span></li></template>
+  <template id="inspectRow"><tr><th scope="row"></th><td data-col="position"></td><td data-col="normal"></td><td data-col="tangent"></td><td data-col="uv"></td><td data-col="uv1"></td><td data-col="colour"></td><td data-col="bones"></td></tr></template>
 
   <!-- shared:footer -->
   <footer class="suitefoot"><a href="/cli/">CLI</a><a href="/credits/">Credits &amp; licenses</a></footer>

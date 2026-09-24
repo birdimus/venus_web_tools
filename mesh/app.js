@@ -1,6 +1,7 @@
 import { defaultParams, isMeshFile } from './lib/mesh-job.js';
 import { PRESETS, parseAxes, formatAxes, presetFor, axesToWords } from './lib/axes.js';
 import { geometryLabel, sourceRows, summaryRows, healthItems, statusLine, outputName, formatBytes } from './lib/report.js';
+import { pick } from './lib/pick.js';
 import { createMeshPreview } from '../shared/mesh-preview.js';
 import { downloadBlob, setupDrop } from '../shared/ui.js';
 
@@ -15,6 +16,7 @@ const state = {
   viewing: false,        // a dropped .mesh: the reader only
   result: null,          // the last export or view: { bytes, report, warnings, health, problem, file, elapsed }
   timer: 0, busy: false,
+  inspecting: false,     // taps on the preview pick a vertex
 };
 let preview = null;
 try { preview = createMeshPreview($('previewCanvas')); } catch (e) { preview = null; console.error(e); }
@@ -319,6 +321,71 @@ function showResult(size) {
     $('previewStage').classList.add('is-ready');
   }
   $('previewStage').classList.remove('is-stale');
+  $('inspector').hidden = true; // the vertices are new
+}
+
+// ---------- the vertex inspector ----------
+function setInspect(on) {
+  state.inspecting = on;
+  $('previewStage').classList.toggle('is-inspecting', on);
+  $('orbitHint').hidden = on;
+  $('inspectHint').hidden = !on;
+  if (!on) {
+    $('inspector').hidden = true;
+    if (preview && preview.available) preview.setMarker(null);
+  }
+}
+
+const fix = (v, d = 4) => { const s = v.toFixed(d).replace(/\.?0+$/, ''); return s === '-0' || s === '' ? '0' : s; };
+const vec = (a, d) => a.map(v => fix(v, d)).join(', ');
+
+// A tap on the canvas (CSS pixels): the vertex under it, and every vertex the
+// file keeps at that point, as the exported bytes store them.
+function inspectAt(p) {
+  if (!state.inspecting || !state.result || !preview || !preview.available) return;
+  const { origin, dir } = preview.orbit.ray(p[0], p[1]);
+  const hit = pick(state.result.file.arrays, origin, dir);
+  const box = $('inspector'), table = $('inspectTable'), tbody = table.querySelector('tbody');
+  box.hidden = false;
+  tbody.replaceChildren();
+  preview.setMarker(hit ? hit.position : null);
+  if (!hit) {
+    $('inspectTitle').textContent = 'No vertex';
+    $('inspectNote').textContent = 'tap on the mesh';
+    return;
+  }
+  // The vertex format always carries uv1 and a colour; the columns show when
+  // the source has them (or the file is all there is), as the views do.
+  const arrays = state.result.file.arrays;
+  const g = state.source && state.source.info.geometries[geometryIndex()];
+  table.classList.toggle('has-uv1', !!arrays.uvs1 && (state.viewing || !!(g && g.uvSets > 1)));
+  table.classList.toggle('has-colour', !!arrays.colors && (state.viewing || !!(g && g.colorSets)));
+  table.classList.toggle('has-bones', !!(arrays.boneIndices && arrays.boneWeights));
+  const n = hit.vertices.length;
+  const split = new Set(hit.records.flatMap(r => r.differs));
+  $('inspectTitle').textContent = `Vertex ${count(hit.vertex)}`;
+  $('inspectNote').textContent = n === 1 ? `triangle ${count(hit.tri)} · one vertex at this point`
+    : `triangle ${count(hit.tri)} · ${n} vertices at this point, split on ${[...split].join(', ')}`;
+  for (const r of hit.records) {
+    const row = $('inspectRow').content.cloneNode(true);
+    const tr = row.querySelector('tr');
+    tr.classList.toggle('is-picked', r.index === hit.vertex);
+    tr.querySelector('th').textContent = count(r.index);
+    const cell = (col, text) => { const td = tr.querySelector(`[data-col="${col}"]`); td.textContent = text; td.classList.toggle('is-diff', r.differs.includes(col)); };
+    cell('position', vec(r.position));
+    cell('normal', vec(r.normal, 3));
+    cell('tangent', `${vec(r.tangent.slice(0, 3), 3)} · ${r.tangent[3] < 0 ? '−' : '+'}`);
+    cell('uv', vec(r.uv));
+    if (r.uv1) cell('uv1', vec(r.uv1));
+    if (r.colour) cell('colour', vec(r.colour, 3));
+    if (r.bones) {
+      const pairs = [];
+      for (let k = 0; k < 4; k++) if (r.weights[k] > 0) pairs.push(`${r.bones[k]} · ${fix(r.weights[k], 3)}`);
+      cell('bones', pairs.join('  ') || '—');
+      if (r.differs.includes('weights')) tr.querySelector('[data-col="bones"]').classList.add('is-diff');
+    }
+    tbody.append(row);
+  }
 }
 
 function applyView() {
@@ -363,8 +430,12 @@ for (const r of document.querySelectorAll('input[name="viewMode"]')) r.addEventL
 $('wireframe').addEventListener('change', applyView);
 $('cull').addEventListener('change', applyView);
 $('upAxis').addEventListener('change', () => { if (preview && preview.available) preview.setZUp($('upAxis').value === 'z'); });
-if (preview && preview.available) new ResizeObserver(() => preview.render()).observe($('previewStage'));
-else {
+$('inspect').addEventListener('change', () => setInspect($('inspect').checked));
+if (preview && preview.available) {
+  new ResizeObserver(() => preview.render()).observe($('previewStage'));
+  preview.orbit.hooks.tap = inspectAt;
+} else {
+  $('inspect').disabled = true;
   $('previewStage').classList.add('is-unsupported');
   $('previewTitle').textContent = 'No WebGL2';
   $('previewNote').textContent = 'This browser cannot draw the preview; importing, the report and the download still work.';

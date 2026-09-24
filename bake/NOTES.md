@@ -23,6 +23,17 @@ plan, the text below says so and **Status** lists it. Sections:
 
 Done: V1–V4, G1, G2, W0–W2, C, S. Everything is uncommitted, in both repos.
 
+**`.mesh` input (2026-09-24, the first §9 item done)**: a venus `.mesh` loads
+into any of the three slots. The worker fetches `mesh/mesh.wasm` (the Mesh
+Importer's reader) the way it fetches `import.wasm` for FBX, reads the file
+with the engine's own loader and moves the decoded arrays across; venus
+stores v down and §2 has the baker v up, so v is flipped on the way in as
+glTF's is (`meshFromVenus`). `loadMesh` in `lib/bake-job.js` is now the one
+loader the worker, `nyx bake` and `nyx.bake()` share; the goldens hold a
+`.mesh` cube's positions and UVs to the OBJ it came from (the normals come
+back octahedral, so a bake from a `.mesh` is not bit-identical to one from
+its source). No venus change.
+
 **G2, as built**: not "the worker returns a G-buffer instead of maps" (§5.2)
 but a *split job*: the wasm bakes each strip's one-ray maps as always and
 leaves its samples in a G-buffer (16 f32 each), `kernels.wgsl` runs the
@@ -510,7 +521,6 @@ Three tracks; V and G can start now, W after V4.
 - Swizzle (channel permutation and sign) as an export option.
 - Curvature and cavity from the high mesh; vertex colour and position maps;
   several high meshes; a bake queue.
-- venus `.mesh` as an input (`engine/mesh/src/loader.rs` reads it).
 - A native GPU bake through the venus renderer.
 
 ---

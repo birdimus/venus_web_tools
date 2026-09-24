@@ -1,7 +1,8 @@
 // Flat view of bake/lib plus wrappers for the scenarios. The baker is
-// bake.wasm, the FBX importer import.wasm, loaded from the files like the
-// worker does.
-import { createBake, createImporter, runBakeJob, runSplitJob, defaultParams, mapBits, utf8Encode, utf8Decode, MAP_NAMES, CHANNELS, FORMATS, COVERAGE, CAGE_STATUS, GSAMPLE } from '../../bake/lib/bake-job.js';
+// bake.wasm, the FBX importer import.wasm, the .mesh reader mesh/mesh.wasm,
+// loaded from the files like the worker does.
+import { createBake, createImporter, loadMesh, runBakeJob, runSplitJob, defaultParams, mapBits, utf8Encode, utf8Decode, MAP_NAMES, CHANNELS, FORMATS, COVERAGE, CAGE_STATUS, GSAMPLE } from '../../bake/lib/bake-job.js';
+import { createMesh, runMeshJob } from '../../mesh/lib/mesh-job.js';
 import { encodePNG8, encodePNG16 } from '../../shared/png.js';
 import { concatBytes, inflateStored } from '../lib/harness.js';
 
@@ -9,13 +10,16 @@ const noYield = () => Promise.resolve();
 const mods = {};
 
 export const api = {
-  defaultParams, mapBits, utf8Encode, utf8Decode, MAP_NAMES, CHANNELS, FORMATS, COVERAGE, CAGE_STATUS, GSAMPLE,
+  defaultParams, mapBits, loadMesh, runMeshJob, utf8Encode, utf8Decode, MAP_NAMES, CHANNELS, FORMATS, COVERAGE, CAGE_STATUS, GSAMPLE,
   wasmBytes: (name) => readFile(`bake/${name}.wasm`, 'binary'),
   async bake() {
     return mods.bake || (mods.bake = await createBake(readFile('bake/bake.wasm', 'binary')));
   },
   async importer() {
     return mods.imp || (mods.imp = await createImporter(readFile('bake/import.wasm', 'binary')));
+  },
+  async reader() {
+    return mods.reader || (mods.reader = await createMesh(readFile('mesh/mesh.wasm', 'binary')));
   },
   // A whole job. cancelAt: cancel after the first progress report at or past this fraction.
   async run(mod, high, low, params, { cancelAt = null, stepRows = undefined, dither = true } = {}) {

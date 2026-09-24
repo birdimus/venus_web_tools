@@ -1,16 +1,19 @@
 // The texture baker as a wasm job: bake/bake.wasm is venus-bake (venus_engine
 // core/bake) behind the C ABI of core/bake_wasm, with OBJ and glTF import;
 // bake/import.wasm has the same import exports with FBX, and is fetched only
-// when an FBX arrives. No fetch here: the caller supplies the module bytes,
-// so the same code runs under jsc.
+// when an FBX arrives; a venus .mesh comes in through the Mesh Importer's
+// reader (mesh/mesh.wasm, mesh/lib/mesh-job.js), fetched only when one does.
+// `loadMesh` is the one loader the worker and `nyx bake` share. No fetch
+// here: the caller supplies the module bytes, so the same code runs under jsc.
 //
 // A mesh is a handle over positions, normals, UVs (v up: glTF is flipped on
-// import) and triangles. A high mesh is its BVH; a low mesh its MikkTSpace
+// import, and so is a .mesh, because venus stores v down) and triangles. A high mesh is its BVH; a low mesh its MikkTSpace
 // frames and projection normals, and optionally a cage. A job bakes STEP_ROWS
 // rows per step; its last step dilates and fills. Results are 16-bit planes
 // and, on request, 8-bit ones with /normals/' 4×4 Bayer dither.
 
 import { instantiateCABI, utf8Encode, utf8Decode } from '../../shared/cabi.js';
+import { isMeshFile } from '../../mesh/lib/mesh-job.js';
 
 export const PARAMS_SIZE = 64;
 export const MAP_NAMES = ['normal', 'height', 'ao', 'thickness', 'bent'];
@@ -70,6 +73,31 @@ export function isFBX(name, bytes) {
   if (!bytes || bytes.length < magic.length) return false;
   for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic.charCodeAt(i)) return false;
   return true;
+}
+
+// A file into a bake module: OBJ and glTF directly, an FBX through
+// import.wasm, a venus .mesh through mesh/mesh.wasm's reader. `importer()`
+// and `reader()` give those modules (createImporter here, createMesh in
+// mesh/lib/mesh-job.js) when first asked, so neither loads until its file
+// arrives. { mesh, format }: one of FORMATS, or 'mesh'.
+export async function loadMesh(bake, name, bytes, { importer, reader }) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let mesh, format;
+  if (isMeshFile(name, u)) {
+    const file = (await reader()).openFile(u);
+    try { mesh = bake.meshFromVenus(file.arrays()); } finally { file.free(); }
+    format = 'mesh';
+  } else if (isFBX(name, u)) {
+    const fbx = (await importer()).importMesh(name, u);
+    try { mesh = bake.meshFrom(fbx.arrays()); } finally { fbx.free(); }
+    format = 'fbx';
+  } else {
+    mesh = bake.importMesh(name, u);
+    format = mesh.format;
+  }
+  // An unknown file reads as an OBJ with nothing in it.
+  if (!mesh.triangles) { mesh.free(); throw new Error('bake: no triangles: not a mesh, or an empty one'); }
+  return { mesh, format };
 }
 
 // The shared part of both modules: memory, errors (shared/cabi.js) and the
@@ -136,7 +164,16 @@ async function instantiate(wasmBytes) {
     return wrapMesh(handle);
   }
 
-  return { ...m, wrapMesh, importMesh, meshFrom };
+  // A venus .mesh's decoded arrays (mesh/lib/mesh-job.js `arrays()`) into
+  // this module. Venus stores v down and the baker works v up, so v becomes
+  // 1 − v on the way in, as glTF's does on import.
+  function meshFromVenus({ positions, normals, uvs, indices }) {
+    const up = uvs ? Float32Array.from(uvs) : null;
+    if (up) for (let i = 1; i < up.length; i += 2) up[i] = 1 - up[i];
+    return meshFrom({ positions, normals, uvs: up, indices });
+  }
+
+  return { ...m, wrapMesh, importMesh, meshFrom, meshFromVenus };
 }
 
 // bake/import.wasm: the import exports alone (with FBX).
