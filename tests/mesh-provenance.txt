@@ -1,3 +1,3 @@
-mesh/mesh.wasm  sha256 faa6b82fc6b81015e57b1429c4cc21408c7d705c2815c0b291cdea21d3ee114e  580043 bytes
-venus_engine cdb91703 (engine/mesh_export + engine/mesh_export_wasm; rebuild with engine/mesh_export_wasm/build.sh)
+mesh/mesh.wasm  sha256 f6a23ed0bfe7e0cd2b50adb6f0231c56ac8302df1eb91dfe3d9dc6ad494484c8  610762 bytes
+venus_engine 6dff721e (engine/mesh_export + engine/mesh_export_wasm; rebuild with engine/mesh_export_wasm/build.sh)
 rustc 1.97.1 (8bab26f4f 2026-07-14)
