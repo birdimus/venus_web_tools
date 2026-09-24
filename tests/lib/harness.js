@@ -334,7 +334,7 @@ class LE {
   u8(v) { this.b.push(v & 255); return this; }
   u32(v) { for (let k = 0; k < 4; k++) this.b.push((v >>> (8 * k)) & 255); return this; }
   i32(v) { return this.u32(v >>> 0); }
-  i64(v) { this.u32(v >>> 0); return this.u32(v < 0 ? 0xffffffff : 0); }
+  i64(v) { this.u32(v >>> 0); return this.u32(v < 0 ? 0xffffffff : Math.floor(v / 4294967296)); }
   f32(v) { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v, true); for (let k = 0; k < 4; k++) this.b.push(d.getUint8(k)); return this; }
   f64(v) { const d = new DataView(new ArrayBuffer(8)); d.setFloat64(0, v, true); for (let k = 0; k < 8; k++) this.b.push(d.getUint8(k)); return this; }
   str(s) { for (let i = 0; i < s.length; i++) this.b.push(s.charCodeAt(i)); return this; }
@@ -363,7 +363,7 @@ class LE {
 // `oddities` gives the mesh's Model a RotationOrder the bake does not apply
 // and adds two Null models that are each other's parent: the reader's
 // warnings, on a geometry that stays the plain cube.
-export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false } = {}) {
+export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false, animated = false } = {}) {
   const w = new LE();
   w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
   // node(name, attrs, children): attrs are [type, value]; children functions.
@@ -379,6 +379,8 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
       else if (t === 'S') { w.u32(v.length); w.str(v); }
       else if (t === 'd') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.f64(x); }
       else if (t === 'i') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.i32(x); }
+      else if (t === 'l') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.i64(x); }
+      else if (t === 'f') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.f32(x); }
     }
     w.at(start + 8, w.length - a0);
     for (const c of children) c();
@@ -420,6 +422,7 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   const objects = [() => node('Geometry', [['L', 1000], ['S', 'cube\0\x01Geometry'], ['S', 'Mesh']], geometry)];
   const conns = [];
   const C = (child, parent) => conns.push(() => node('C', [['S', 'OO'], ['L', child], ['L', parent]]));
+  const CP = (child, parent, prop) => conns.push(() => node('C', [['S', 'OP'], ['L', child], ['L', parent], ['S', prop]]));
   if (geometries > 1) {
     const geometry2 = geometry.map((g, i) => (i === 0 ? () => node('Vertices', [['d', positions.map((v, k) => (k % 3 === 0 ? v + 3 : v))]]) : g));
     objects.push(() => node('Geometry', [['L', 1001], ['S', 'cube2\0\x01Geometry'], ['S', 'Mesh']], geometry2));
@@ -479,8 +482,34 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     }
   }
 
+  if (animated) {
+    // One take, one second at 30 fps: the tip (a LimbNode of the skinned
+    // rig, or a bone of its own) turns 0 -> 90 degrees about Z, two linear
+    // keys. KTime is 46 186 158 000 per second.
+    const SECOND = 46186158000;
+    if (!skinned) objects.push(model(3002, 'tip', 'LimbNode'), model(3001, 'root', 'LimbNode')), C(3002, 3001), C(3001, 0);
+    objects.push(() => node('AnimationStack', [['L', 5000], ['S', 'Take 001\0\x01AnimStack'], ['S', '']], [
+      props([P('LocalStart', 'KTime', 'Time', '', ['L', 0]), P('LocalStop', 'KTime', 'Time', '', ['L', SECOND]), P('ReferenceStart', 'KTime', 'Time', '', ['L', 0]), P('ReferenceStop', 'KTime', 'Time', '', ['L', SECOND])]),
+    ]));
+    objects.push(() => node('AnimationLayer', [['L', 5001], ['S', 'BaseLayer\0\x01AnimLayer'], ['S', '']]));
+    objects.push(() => node('AnimationCurveNode', [['L', 5002], ['S', 'R\0\x01AnimCurveNode'], ['S', '']], [
+      props([P('d|X', 'Number', '', 'A', 0), P('d|Y', 'Number', '', 'A', 0), P('d|Z', 'Number', '', 'A', 0)]),
+    ]));
+    objects.push(() => node('AnimationCurve', [['L', 5003], ['S', '\0\x01AnimCurve'], ['S', '']], [
+      () => node('Default', [['D', 0]]),
+      () => node('KeyVer', [['I', 4009]]),
+      () => node('KeyTime', [['l', [0, SECOND]]]),
+      () => node('KeyValueFloat', [['f', [0, 90]]]),
+      () => node('KeyAttrFlags', [['i', [4]]]),
+      () => node('KeyAttrDataFloat', [['f', [0, 0, 0, 0]]]),
+      () => node('KeyAttrRefCount', [['i', [2]]]),
+    ]));
+    C(5001, 5000); C(5002, 5001);
+    CP(5003, 5002, 'd|Z'); CP(5002, 3002, 'Lcl Rotation');
+  }
   node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
   if (hierarchy) node('GlobalSettings', [], [props([P('UnitScaleFactor', 'double', 'Number', '', 1)])]);
+  else if (animated) node('GlobalSettings', [], [props([P('TimeMode', 'enum', '', '', ['I', 6])])]);
   node('Objects', [], objects);
   node('Connections', [], conns);
   for (let k = 0; k < 13; k++) w.u8(0);
