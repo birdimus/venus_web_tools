@@ -6,7 +6,7 @@
 // page's lib modules, compared with what the CLI wrote. That is the claim the
 // CLI makes — a default run writes what the page's download button writes —
 // and it is checked here rather than asserted in a README.
-import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, concatBytes } from '../lib/harness.js';
+import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, tinyFBX, concatBytes } from '../lib/harness.js';
 
 // --- the page paths the CLI has to reproduce ---
 import { createSdf, runSdfJob } from '../../sdf/lib/sdf-job.js';
@@ -19,6 +19,7 @@ import { buildDDS } from '../../dxt/lib/dds.js';
 import { createBCn, encodeLevels, QUALITY_HIGH } from '../../dxt/lib/bcn-codec.js';
 import { createFont, runFontJob, MODE } from '../../font/lib/font-job.js';
 import { resolve } from '../../font/lib/charset.js';
+import { createBake, runBakeJob, defaultParams, utf8Encode } from '../../bake/lib/bake-job.js';
 
 const noYield = () => Promise.resolve();
 const same = (a, b) => {
@@ -313,6 +314,54 @@ export async function run(api) {
     face.close();
   }
 
+  // ---------- bake ----------
+  // The heightfield pair as OBJ files, written by the wasm's own OBJ writer.
+  const bakeWasm = await createBake(readFile('bake/bake.wasm', 'binary'));
+  const pair = bakeWasm.testPair('heightfield', 24);
+  const asOBJ = (m) => utf8Encode(bakeWasm.cageOBJ(m, m.positions()));
+  const hfHigh = asOBJ(pair.high), hfLow = asOBJ(pair.low);
+  const meshes = { 'hf-high.obj': hfHigh, 'hf-low.obj': hfLow };
+  {
+    const run = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--size', '32', '--front', '0.15', '--quiet'], meshes);
+    out['bake.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`bake.file.${path}`] = bytes;
+
+    const all = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--all', '--size', '24x16', '--aa', '2', '--front', '0.15',
+      '--ao-rays', '4', '--bits', '16', '--convention', 'dx', '--out-dir', 'maps', '--json', '--quiet'], meshes);
+    out['bake.all'] = { exit: all.exit, stdout: all.stdout, paths: all.paths };
+    for (const [path, bytes] of Object.entries(all.written)) out[`bake.all.file.${path}`] = bytes;
+
+    // A cage: the low quad lifted 0.3, so a short front distance still reaches the field.
+    const lifted = pair.low.positions().map((v, i) => (i % 3 === 2 ? v + 0.3 : v));
+    const cageOBJ = utf8Encode(bakeWasm.cageOBJ(pair.low, lifted));
+    const caged = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--cage', 'cage.obj', '--size', '16', '--front', '0.01', '--json', '--quiet'],
+      { ...meshes, 'cage.obj': cageOBJ });
+    out['bake.cage'] = { exit: caged.exit, stdout: caged.stdout, paths: caged.paths };
+    for (const [path, bytes] of Object.entries(caged.written)) out[`bake.cage.file.${path}`] = bytes;
+
+    // FBX goes through import.wasm.
+    const fbx = await api.cli(['bake', 'cube.fbx', 'cube.fbx', '--size', '16', '--json', '--quiet'], { 'cube.fbx': tinyFBX() });
+    out['bake.fbx'] = { exit: fbx.exit, stdout: fbx.stdout, paths: fbx.paths };
+
+    out['bake.missingLow'] = await api.cli(['bake', 'hf-high.obj'], meshes);
+    out['bake.badSize'] = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--size', '9000'], meshes);
+    out['bake.notAMesh'] = await api.cli(['bake', 'shape.png', 'hf-low.obj', '--quiet'], { ...meshes, 'shape.png': shapePNG });
+
+    // Parity: the same job off bake/lib with the page's controls, 8-bit
+    // normals against the written PNG, and the CLI's defaults against the page's.
+    const high = bakeWasm.high(bakeWasm.importMesh('hf-high.obj', hfHigh));
+    const low = bakeWasm.low(bakeWasm.importMesh('hf-low.obj', hfLow));
+    const result = await runBakeJob(bakeWasm, high, low, { ...defaultParams(), width: 32, height: 32, front: 0.15 }, { yieldFn: noYield });
+    const png = api.decodePNG(run.written['hf-low-normal.png'], api.inflate);
+    const rgb = new Uint8Array(32 * 32 * 3);
+    for (let i = 0; i < 32 * 32; i++) { rgb[i * 3] = png.rgba[i * 4]; rgb[i * 3 + 1] = png.rgba[i * 4 + 1]; rgb[i * 3 + 2] = png.rgba[i * 4 + 2]; }
+    out['bake.parity.normal'] = same(rgb, result.maps.normal.u8);
+    const { spec, paramsFrom } = await import('../../cli/bake.js');
+    const cliDefaults = paramsFrom(api.parseArgs(spec, ['h', 'l']).opts);
+    out['bake.parity.defaults'] = JSON.stringify(cliDefaults) === JSON.stringify(defaultParams())
+      ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
+  }
+
   // ---------- the flag tables ----------
   // llms.txt and the /cli/ page both write out every flag a tool takes. One
   // that has fallen behind is a wrong answer, not a stale document.
@@ -386,6 +435,14 @@ export async function run(api) {
     out['browser.flat.dxt'] = { ok: flatDxt.ok, paths: Object.keys(flatDxt.files) };
     const flatFont = await api.browserTool('font', tinyTTF(), { mode: 'sdf', em: 16, charset: 'ascii', quiet: true });
     out['browser.flat.font'] = { ok: flatFont.ok, paths: Object.keys(flatFont.files) };
+    // nyx.bake takes named meshes; the low one's name is the output's.
+    const bakeShell = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--size', '32', '--front', '0.15', '--quiet'], meshes);
+    const flatBake = await api.browserTool('bake', { high: hfHigh, low: { 'hf-low.obj': hfLow } }, { size: '32', front: 0.15, quiet: true });
+    out['browser.flat.bake'] = { ok: flatBake.ok, paths: Object.keys(flatBake.files) };
+    out['browser.flat.bake.parity'] = same(api.toBytes(flatBake.file), bakeShell.written['hf-low-normal.png']);
+    out['browser.flat.bake.badInput'] = await (async () => {
+      try { await api.browserTool('bake', hfHigh); return 'NO THROW'; } catch (e) { return e.message; }
+    })();
 
     // What an array means is the tool's table's business: --eq is one
     // comma-separated value, --map is the flag again.

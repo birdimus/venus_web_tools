@@ -1,7 +1,7 @@
 // PNG reader and writers, by hand: browsers decode PNGs through an 8-bit canvas, and
 // canvas.toBlob premultiplies alpha. 16-bit for the Normal Map Generator, 8-bit for the
-// Font Atlas Generator. DOM-free (runs under jsc); the encoders return the file as a
-// list of byte chunks for new Blob(parts, {type: 'image/png'}).
+// Font Atlas Generator, both for the Texture Baker. DOM-free (runs under jsc); the
+// encoders return the file as a list of byte chunks for new Blob(parts, {type: 'image/png'}).
 //
 // The reader takes its inflate and the writers their deflate and, optionally, a
 // row filter, so a caller off the browser can supply its own: under jsc there
@@ -193,5 +193,28 @@ export async function encodePNG8(w, h, channels, bytes, compress = deflate, filt
   const ihdr = new Uint8Array(13);
   writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
   ihdr[8] = 8; ihdr[9] = colorType; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return [PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', compressed), pngChunk('IEND', new Uint8Array())];
+}
+
+// 16-bit PNG (grey, RGB or RGBA) from interleaved row-major 16-bit samples
+// (the Texture Baker's maps, already quantised: no rounding here).
+export async function encodePNG16(w, h, channels, values, compress = deflate, filter = null) {
+  const colorType = channels === 1 ? 0 : channels === 3 ? 2 : channels === 4 ? 6 : -1;
+  if (colorType < 0 || values.length !== w * h * channels) throw new Error('encodePNG16: bad channel count or length');
+  const rowBytes = w * channels * 2, stride = 1 + rowBytes, raw = new Uint8Array(stride * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * stride; raw[row] = 0;
+    const src = y * w * channels;
+    for (let i = 0; i < w * channels; i++) {
+      const v = values[src + i];
+      raw[row + 1 + i * 2] = v >>> 8; raw[row + 2 + i * 2] = v & 255;
+    }
+    if ((y & 255) === 255) await new Promise(r => setTimeout(r, 0));
+  }
+  if (filter) filter(raw, h, stride, channels * 2);
+  const compressed = await compress(raw);
+  const ihdr = new Uint8Array(13);
+  writeU32(ihdr, 0, w); writeU32(ihdr, 4, h);
+  ihdr[8] = 16; ihdr[9] = colorType; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   return [PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', compressed), pngChunk('IEND', new Uint8Array())];
 }

@@ -9,11 +9,13 @@
 //
 // Pure: it takes a `readText(path)` callback and touches nothing itself.
 
-export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js'];
+export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js', 'cli/bake.js'];
 
 // Loaded by path at run time, so the import walk cannot see them: every tool
-// picks its wasm from a string, and the -simd twins depend on the engine.
+// picks its wasm from a string, the -simd twins depend on the engine, and
+// bake reads import.wasm only when an FBX arrives.
 export const WASM = [
+  'bake/bake.wasm', 'bake/import.wasm',
   'dxt/bcn.wasm', 'dxt/bcn-simd.wasm',
   'font/font.wasm',
   'normals/heightfield.wasm', 'normals/heightfield-simd.wasm',

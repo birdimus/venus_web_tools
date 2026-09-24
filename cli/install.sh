@@ -4,8 +4,8 @@
 #   curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
 #   sh install.sh [target-dir]            # default: ./nyx
 #
-# It fetches https://icosahedra.com/cli/manifest.txt and the ~37 files it
-# lists (about 1 MB, mostly wasm), mirroring the site's paths. There is no
+# It fetches https://icosahedra.com/cli/manifest.txt and the ~41 files it
+# lists (about 1.9 MB, mostly wasm), mirroring the site's paths. There is no
 # build step and no package manager: the site serves the source as-is, so an
 # install is a copy.
 #

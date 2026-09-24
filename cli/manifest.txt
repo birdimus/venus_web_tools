@@ -8,6 +8,8 @@ nyx.sh
 cli/README.md
 
 # modules (the CLI, and the page libraries it drives)
+bake/lib/bake-job.js
+cli/bake.js
 cli/dxt.js
 cli/font.js
 cli/lib/args.js
@@ -39,6 +41,8 @@ shared/png.js
 shared/wasm.js
 
 # wasm (the same binaries the pages load)
+bake/bake.wasm
+bake/import.wasm
 dxt/bcn.wasm
 dxt/bcn-simd.wasm
 font/font.wasm

@@ -1,12 +1,13 @@
 # NYX Graphics — icosahedra.com
 
-> Normal maps, BCn/DDS texture compression, signed distance fields and
-> SDF/MSDF font atlases. Everything runs locally — the pages in a tab, the same
-> tools in a headless browser or a shell. Nothing is uploaded.
+> Normal maps, BCn/DDS texture compression, signed distance fields, SDF/MSDF
+> font atlases and high-to-low mesh baking. Everything runs locally — the pages
+> in a tab, the same tools in a headless browser or a shell. Nothing is uploaded.
 
 ## Agents: do not automate the tool pages
 
-/normals/, /dxt/, /sdf/ and /font/ only give results back as browser downloads.
+/normals/, /dxt/, /sdf/, /font/ and /bake/ only give results back as browser
+downloads.
 Use one of the two routes below; both run the pages' own modules and the same
 wasm, so the bytes are identical to what the download buttons produce.
 
@@ -25,7 +26,7 @@ From your own page or worker, any origin:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx          # 37 files, ~1 MB, no build step
+sh install.sh ./nyx          # 41 files, ~1.9 MB, no build step
 ./nyx/nyx.sh sdf logo.png --chan 3 --size 256
 ```
 
@@ -37,6 +38,7 @@ nyx.<tool>(input, options) -> { ok, file, files, json, stdout, stderr, exitCode 
 input       base64 | data: URL | Uint8Array | ArrayBuffer
             { 'logo.png': bytes } when the name matters — nyx dxt names its DDS after it
             nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
+            nyx.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
             an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
@@ -50,7 +52,7 @@ stderr      progress and errors, as the shell would have printed them
 nyx.spec('sdf')      every option of one tool, with its default, range and help,
                      keyed the way you would write it — ask rather than guess
 nyx.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
-nyx.preload()                                         fetch the ~900 KB of wasm early
+nyx.preload()                                         fetch every tool's wasm (~1.7 MB) early
 
 An option a tool does not have comes back as exitCode 1 and a stderr naming
 every option it does have, so a wrong guess costs one call, not a lookup.
@@ -177,12 +179,60 @@ nyx font <font.ttf> [options]
   --quiet                 off     no progress on stderr
 ```
 
+## nyx bake · nyx.bake({ high, low, cage }, options)
+
+Normal, height, ambient occlusion, thickness and bent-normal maps of a high
+mesh, on a low mesh's UVs. Meshes are OBJ, glTF, GLB or FBX; in a browser each
+is bytes, or { 'rock_low.obj': bytes } to name the outputs (<low>-<map>.png).
+Distances are fractions of the low mesh's bounding diagonal unless --units.
+Tangent space is MikkTSpace: decode with B = sign · cross(N, T) from the
+interpolated, unnormalised N and T.
+
+```
+nyx bake <high> <low> [options]
+  high                  the detailed mesh: OBJ, glTF, GLB or FBX
+  low                   the mesh the maps are for, with UVs; names the outputs
+
+  --cage <file>             —        cage mesh: the low mesh's triangles, in order, pushed out
+  --out-dir <dir>           .        where <low>-<map>.png land
+  --normal                  off      bake the normal map (the one baked when no map is named)
+  --height                  off      bake the height map: -back to +front as 0 to 1
+  --ao                      off      bake ambient occlusion
+  --thickness               off      bake thickness: occlusion cast inward
+  --bent                    off      bake the bent normal: the mean unoccluded direction
+  --all                     off      bake every map
+  --size <n|WxH>            1024     output size in texels, up to 8192
+  --aa <name>               1        samples per texel axis (1|2|4)
+  --padding <n>             12       texels the islands are dilated by (0..256)
+  --bits <name>             8        PNG bit depth (8|16)
+  --[no-]dither             on       ordered 4×4 dither for 8-bit output
+  --front <n>               0.02     how far outside the low surface a ray starts
+  --back <n>                0.02     how far inside the low surface a ray still finds the high mesh
+  --units                   off      front, back, --ao-bias and --ao-limit in mesh units, not fractions of the low mesh's diagonal
+  --space <name>            tangent  normal and bent-normal space (tangent|object)
+  --convention <name>       gl       tangent-space green: up (OpenGL) or down (DirectX) (gl|dx)
+  --[no-]smooth-projection  on       cast along normals averaged across hard edges
+  --[no-]conservative       on       bake every texel a UV triangle touches, not only covered centres
+  --ignore-backface         off      rays pass through high triangles facing away from them
+  --ao-rays <n>             64       hemisphere rays per sample, for AO, thickness and bent normals (1..4096)
+  --ao-uniform              off      uniform directions instead of cosine-weighted
+  --ao-cone <n>             162      full angle the rays spread over, in degrees (1..180)
+  --ao-bias <n>             0        ray origin offset along the normal
+  --ao-limit <n>            0.1      longest occluding ray; 0 for the whole scene
+  --ao-atten <list>         1,0,0    an occluder at distance d weighs 1 / (a0 + a1 d + a2 d²), at most 1
+  --ao-allow-100            off      let a texel reach black (off keeps one ray's worth of light)
+  --seed <n>                0        sampling seed; 0 derives one from the other settings (0..4294967295)
+  --json                    off      print the summary as JSON on stdout
+  --quiet                   off      no progress or mesh warnings on stderr
+```
+
 ## Pages
 
 - <https://icosahedra.com/normals/> — normal, height and cavity-AO maps, five-band EQ, 16-bit, optional on-device AI depth (browser only)
 - <https://icosahedra.com/dxt/> — channel packing, BC1/3/4/5/7, DDS with mips, decode and PSNR
 - <https://icosahedra.com/sdf/> — 1-, 2- or 3-channel distance fields
 - <https://icosahedra.com/font/> — SDF/MSDF/MTSDF atlases, msdf-atlas-gen JSON, venus .font
+- <https://icosahedra.com/bake/> — normal, height, AO, thickness and bent-normal maps from a high mesh onto a low mesh, cage editor, lit preview
 - <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.nyx`
 - <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
 - <https://icosahedra.com/credits/> — third-party notices and licenses
@@ -190,6 +240,6 @@ nyx font <font.ttf> [options]
 ## Notes
 
 - Nothing is uploaded by any route: every request is for this site's own files.
-- The compression, distance-field and font code is compiled Rust (the venus
-  engine) shipped as WebAssembly, used unchanged by the pages, the browser
+- The compression, distance-field, font and baking code is compiled Rust (the
+  venus engine) shipped as WebAssembly, used unchanged by the pages, the browser
   route and the CLI.

@@ -24,6 +24,7 @@
       <a href="/dxt/">BCn Export</a>
       <a href="/sdf/">SDF</a>
       <a href="/font/">Fonts</a>
+      <a href="/bake/">Bake</a>
     </nav>
   </header>
   <!-- /shared:header -->
@@ -82,8 +83,8 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the four miss</c
         <p class="note">
           Your own page or worker can import it directly instead, from any origin:
           <code>const { sdf } = await import('https://icosahedra.com/api/nyx.js')</code>. The first
-          call fetches about 900 KB of wasm and keeps it for the life of the page;
-          <code>nyx.preload()</code> does that ahead of time. The work runs on the calling thread,
+          call to each tool fetches that tool's wasm (up to 750 KB, for bake) and keeps it for the
+          life of the page; <code>nyx.preload()</code> fetches all of it, about 1.7 MB, ahead of time. The work runs on the calling thread,
           so a large atlas holds the tab still while it goes — put it in a worker if that matters.
         </p>
       </section>
@@ -95,7 +96,7 @@ sh install.sh ./nyx
 ./nyx/nyx.sh --help</code></pre>
         <p class="note">
           Faster than the browser route, scriptable, and the only way to work on files in place.
-          37 files, about 1 MB. No build step, no package manager, no repository to clone: this site
+          41 files, about 1.9 MB. No build step, no package manager, no repository to clone: this site
           serves the source as it is, so installing is copying. Read
           <a href="/cli/install.sh">install.sh</a> first if you would rather not run a script you have
           not seen — it fetches <a href="/cli/manifest.txt">manifest.txt</a> and the files it lists,
@@ -239,6 +240,54 @@ nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pr
               <tr><th scope="row"><code>--list-charsets</code></th><td>off</td><td>print the charset presets and exit</td></tr>
               <tr><th scope="row"><code>--json-summary</code></th><td>off</td><td>print the run summary as JSON on stdout</td></tr>
               <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress on stderr</td></tr>
+              </tbody>
+            </table>
+          </dd>
+          <dt><code>nyx bake</code> <code>nyx.bake()</code> <a class="cli-page-link" href="/bake/">Texture Baker</a></dt>
+          <dd>
+            <p>A high-poly and a low-poly mesh (OBJ, glTF, GLB or FBX) become normal, height, ambient
+              occlusion, thickness and bent-normal maps on the low mesh&#x27;s UVs, with MikkTSpace
+              tangents and an optional cage. In a browser the meshes go in as
+              <code>{ high, low, cage }</code>.</p>
+            <pre class="cli-code"><code>nyx bake rock_high.obj rock_low.obj --all --size 2048
+nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx bake arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;high&gt;</code></th><td>required</td><td>the detailed mesh: OBJ, glTF, GLB or FBX</td></tr>
+              <tr><th scope="row"><code>&lt;low&gt;</code></th><td>required</td><td>the mesh the maps are for, with UVs; names the outputs</td></tr>
+              <tr><th scope="row"><code>--cage &lt;file&gt;</code></th><td>—</td><td>cage mesh: the low mesh&#x27;s triangles, in order, pushed out</td></tr>
+              <tr><th scope="row"><code>--out-dir &lt;dir&gt;</code></th><td>.</td><td>where &lt;low&gt;-&lt;map&gt;.png land</td></tr>
+              <tr><th scope="row"><code>--normal</code></th><td>off</td><td>bake the normal map (the one baked when no map is named)</td></tr>
+              <tr><th scope="row"><code>--height</code></th><td>off</td><td>bake the height map: -back to +front as 0 to 1</td></tr>
+              <tr><th scope="row"><code>--ao</code></th><td>off</td><td>bake ambient occlusion</td></tr>
+              <tr><th scope="row"><code>--thickness</code></th><td>off</td><td>bake thickness: occlusion cast inward</td></tr>
+              <tr><th scope="row"><code>--bent</code></th><td>off</td><td>bake the bent normal: the mean unoccluded direction</td></tr>
+              <tr><th scope="row"><code>--all</code></th><td>off</td><td>bake every map</td></tr>
+              <tr><th scope="row"><code>--size &lt;n|WxH&gt;</code></th><td>1024</td><td>output size in texels, up to 8192</td></tr>
+              <tr><th scope="row"><code>--aa &lt;name&gt;</code></th><td>1</td><td>samples per texel axis (1 | 2 | 4)</td></tr>
+              <tr><th scope="row"><code>--padding &lt;n&gt;</code></th><td>12</td><td>texels the islands are dilated by (0–256)</td></tr>
+              <tr><th scope="row"><code>--bits &lt;name&gt;</code></th><td>8</td><td>PNG bit depth (8 | 16)</td></tr>
+              <tr><th scope="row"><code>--[no-]dither</code></th><td>on</td><td>ordered 4×4 dither for 8-bit output</td></tr>
+              <tr><th scope="row"><code>--front &lt;n&gt;</code></th><td>0.02</td><td>how far outside the low surface a ray starts</td></tr>
+              <tr><th scope="row"><code>--back &lt;n&gt;</code></th><td>0.02</td><td>how far inside the low surface a ray still finds the high mesh</td></tr>
+              <tr><th scope="row"><code>--units</code></th><td>off</td><td>front, back, --ao-bias and --ao-limit in mesh units, not fractions of the low mesh&#x27;s diagonal</td></tr>
+              <tr><th scope="row"><code>--space &lt;name&gt;</code></th><td>tangent</td><td>normal and bent-normal space (tangent | object)</td></tr>
+              <tr><th scope="row"><code>--convention &lt;name&gt;</code></th><td>gl</td><td>tangent-space green: up (OpenGL) or down (DirectX) (gl | dx)</td></tr>
+              <tr><th scope="row"><code>--[no-]smooth-projection</code></th><td>on</td><td>cast along normals averaged across hard edges</td></tr>
+              <tr><th scope="row"><code>--[no-]conservative</code></th><td>on</td><td>bake every texel a UV triangle touches, not only covered centres</td></tr>
+              <tr><th scope="row"><code>--ignore-backface</code></th><td>off</td><td>rays pass through high triangles facing away from them</td></tr>
+              <tr><th scope="row"><code>--ao-rays &lt;n&gt;</code></th><td>64</td><td>hemisphere rays per sample, for AO, thickness and bent normals (1–4096)</td></tr>
+              <tr><th scope="row"><code>--ao-uniform</code></th><td>off</td><td>uniform directions instead of cosine-weighted</td></tr>
+              <tr><th scope="row"><code>--ao-cone &lt;n&gt;</code></th><td>162</td><td>full angle the rays spread over, in degrees (1–180)</td></tr>
+              <tr><th scope="row"><code>--ao-bias &lt;n&gt;</code></th><td>0</td><td>ray origin offset along the normal</td></tr>
+              <tr><th scope="row"><code>--ao-limit &lt;n&gt;</code></th><td>0.1</td><td>longest occluding ray; 0 for the whole scene</td></tr>
+              <tr><th scope="row"><code>--ao-atten &lt;list&gt;</code></th><td>1,0,0</td><td>an occluder at distance d weighs 1 / (a0 + a1 d + a2 d²), at most 1</td></tr>
+              <tr><th scope="row"><code>--ao-allow-100</code></th><td>off</td><td>let a texel reach black (off keeps one ray&#x27;s worth of light)</td></tr>
+              <tr><th scope="row"><code>--seed &lt;n&gt;</code></th><td>0</td><td>sampling seed; 0 derives one from the other settings (0–4294967295)</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no progress or mesh warnings on stderr</td></tr>
               </tbody>
             </table>
           </dd>

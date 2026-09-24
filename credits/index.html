@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Credits &amp; licenses · NYX Graphics</title>
-  <meta name="description" content="Third-party notices and licenses for the NYX Graphics image tools: the msdfgen port, the depth model and runtime, papers and fonts." />
+  <meta name="description" content="Third-party notices and licenses for the NYX Graphics tools: the msdfgen and MikkTSpace ports, the FBX reader, the depth model and runtime, papers and fonts." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -24,6 +24,7 @@
       <a href="/dxt/">BCn Export</a>
       <a href="/sdf/">SDF</a>
       <a href="/font/">Fonts</a>
+      <a href="/bake/">Bake</a>
     </nav>
   </header>
   <!-- /shared:header -->
@@ -64,18 +65,80 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</pre>
             </details>
           </dd>
+          <dt><a href="https://github.com/mmikk/MikkTSpace" rel="noopener">MikkTSpace</a> <span class="mono-label">zlib License, and MIT License</span></dt>
+          <dd>
+            The Texture Baker's tangent frames are an altered port of Morten S. Mikkelsen's reference <code>mikktspace.c</code>, written against the <a href="https://github.com/gltf-rs/mikktspace" rel="noopener">mikktspace</a> crate's Rust translation of it and checked bit for bit against that crate (compiled into bake.wasm). It is the tangent space Blender, Unreal, Unity and glTF share, so a normal map baked here decodes the same way there. The method is from his thesis <cite>Simulation of Wrinkled Surfaces Revisited</cite> (University of Copenhagen, 2008).
+            <details>
+              <summary>License text</summary>
+              <pre>venus-mikktspace is an altered port of Morten S. Mikkelsen's reference
+implementation of the MikkTSpace tangent space algorithm (mikktspace.c and
+mikktspace.h), written against the Rust translation in the `mikktspace` crate
+(https://github.com/gltf-rs/mikktspace), which serves as its test oracle. Both
+notices follow.
+
+--- mikktspace.c / mikktspace.h ---
+
+Copyright (C) 2011 by Morten S. Mikkelsen
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+--- the mikktspace crate (MIT option of MIT/Apache-2.0) ---
+
+Copyright (c) 2017 The mikktspace Library Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.</pre>
+            </details>
+          </dd>
         </dl>
       </section>
 
       <section aria-labelledby="compiled">
         <h2 id="compiled">Compiled code</h2>
         <dl>
-          <dt>BCn codec (bcn.wasm, bcn-simd.wasm), heightfield pipeline (heightfield.wasm, heightfield-simd.wasm), SDF generator (sdf.wasm) and font atlas generator (font.wasm) <span class="mono-label">MIT License or Apache License 2.0</span></dt>
-          <dd>Original Rust code compiled to WebAssembly (the SDF and font generators' three-channel fields are the msdfgen port credited above, compiled in). The binaries link parts of the <a href="https://github.com/rust-lang/rust" rel="noopener">Rust standard library</a> and the <a href="https://github.com/alexcrichton/dlmalloc-rs" rel="noopener">dlmalloc-rs</a> allocator, both offered under either license.</dd>
+          <dt>BCn codec (bcn.wasm, bcn-simd.wasm), heightfield pipeline (heightfield.wasm, heightfield-simd.wasm), SDF generator (sdf.wasm), font atlas generator (font.wasm) and texture baker (bake.wasm, import.wasm) <span class="mono-label">MIT License or Apache License 2.0</span></dt>
+          <dd>Original Rust code compiled to WebAssembly (the SDF and font generators' three-channel fields are the msdfgen port credited above, compiled in, and the baker's tangent frames the MikkTSpace port). The binaries link parts of the <a href="https://github.com/rust-lang/rust" rel="noopener">Rust standard library</a> and the <a href="https://github.com/alexcrichton/dlmalloc-rs" rel="noopener">dlmalloc-rs</a> allocator, both offered under either license.</dd>
           <dt><a href="https://github.com/harfbuzz/ttf-parser" rel="noopener">ttf-parser</a> <span class="mono-label">MIT License or Apache License 2.0</span></dt>
           <dd>Yevhenii Reizner's TrueType and OpenType parser, compiled into font.wasm to read faces, metrics, outlines and the kerning table of the font you load. Version 0.25.1.</dd>
           <dt><a href="https://github.com/alexheretic/ab-glyph" rel="noopener">ab_glyph_rasterizer</a> <span class="mono-label">Apache License 2.0</span></dt>
           <dd>Alex Butler's coverage rasterizer, compiled into font.wasm to trace each glyph's outline at the raster factor before its distance field is built. Version 0.1.8.</dd>
+          <dt><a href="https://github.com/lo48576/fbxcel-dom" rel="noopener">fbxcel-dom</a> and <a href="https://github.com/lo48576/fbxcel" rel="noopener">fbxcel</a> <span class="mono-label">MIT License or Apache License 2.0</span></dt>
+          <dd>YOSHIOKA Takuma's FBX 7.4 reader, compiled into import.wasm, which the Texture Baker fetches only when you load an FBX. Versions 0.0.10 and 0.9.0, with their dependencies: libflate and libflate_lz77, indextree, mint and rgb (MIT License); adler32 (zlib License); anyhow, bytemuck, cfg-if, crc32fast, hashbrown, ahash, log, once_cell, rle-decode-fast and string-interner (MIT License or Apache License 2.0).</dd>
         </dl>
       </section>
 
@@ -108,7 +171,21 @@ SOFTWARE.</pre>
           <dt>Jukka Jylänki, <cite>A Thousand Ways to Pack the Bin: A Practical Approach to Two-Dimensional Rectangle Bin Packing</cite></dt>
           <dd>2010. The skyline bottom-left heuristic that packs the glyph boxes into the font atlas.</dd>
           <dt>Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, <cite>Microfacet Models for Refraction through Rough Surfaces</cite></dt>
-          <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the Normal Map Generator's lit preview.</dd>
+          <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the Normal Map Generator's and the Texture Baker's lit previews.</dd>
+          <dt>Tomas Möller and Ben Trumbore, <cite>Fast, Minimum Storage Ray-Triangle Intersection</cite></dt>
+          <dd><cite>Journal of Graphics Tools</cite> 2(1), 1997. Every ray the Texture Baker casts.</dd>
+          <dt>Ingo Wald, <cite>On fast Construction of SAH-based Bounding Volume Hierarchies</cite></dt>
+          <dd>IEEE Symposium on Interactive Ray Tracing, 2007. The binned surface-area heuristic that builds the baker's BVH.</dd>
+          <dt>Tom Duff, James Burgess, Per Christensen, Christophe Hery, Andrew Kensler, Max Liani and Ryusuke Villemin, <cite>Building an Orthonormal Basis, Revisited</cite></dt>
+          <dd><cite>Journal of Computer Graphics Techniques</cite> 6(1), 2017. The frame each occlusion hemisphere is sampled in.</dd>
+          <dt>Mark Jarzynski and Marc Olano, <cite>Hash Functions for GPU Rendering</cite></dt>
+          <dd><cite>Journal of Computer Graphics Techniques</cite> 9(3), 2020. The PCG hash that decorrelates each texel's occlusion samples.</dd>
+          <dt>I. M. Sobol', <cite>On the distribution of points in a cube and the approximate evaluation of integrals</cite></dt>
+          <dd><cite>USSR Computational Mathematics and Mathematical Physics</cite> 7(4), 1967. The two-dimensional low-discrepancy sequence the occlusion rays follow.</dd>
+          <dt>Christer Ericson, <cite>Real-Time Collision Detection</cite></dt>
+          <dd>Morgan Kaufmann, 2005, §5.1.5. The closest point on a triangle, which conservative coverage bakes island edges from.</dd>
+          <dt>Santiago Orgaz, <cite>xNormal</cite></dt>
+          <dd>The Texture Baker's option set follows the xNormal manual's: front and rear ray distances, cages, the occlusion spread, bias and attenuation. Its ideas only; no xNormal code is used.</dd>
         </dl>
       </section>
 
@@ -125,7 +202,7 @@ SOFTWARE.</pre>
 
       <section aria-labelledby="rest">
         <h2 id="rest">Everything else</h2>
-        <p>The BCn encoder and decoder, the normal-map and distance-field pipelines, the PNG and DDS writers and the page code are original work. The pages load no analytics, no third-party scripts and no third-party images.</p>
+        <p>The BCn encoder and decoder, the normal-map and distance-field pipelines, the texture baker and its OBJ and glTF readers, the PNG and DDS writers and the page code are original work. The pages load no analytics, no third-party scripts and no third-party images.</p>
       </section>
     </article>
   </main>

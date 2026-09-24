@@ -5,7 +5,7 @@
 
 import { decodePNG, lumaFromRGBA } from './png-read.js';
 import { inflate, deflate } from './zlib.js';
-import { decodePNG16, encodePNG8, encodeRGB16PNG, encodeGray16PNG } from '../../shared/png.js';
+import { decodePNG16, encodePNG8, encodePNG16, encodeRGB16PNG, encodeGray16PNG } from '../../shared/png.js';
 import { adaptiveFilter } from './png-filter.js';
 
 export const cliDeflate = (data) => deflate(data, 6);
@@ -36,6 +36,13 @@ export async function readDepth(io, path) {
 
 export async function writePNG8(io, path, w, h, channels, bytes) {
   const file = concat(await encodePNG8(w, h, channels, bytes, cliDeflate, adaptiveFilter));
+  io.writeBinary(path, file);
+  return file.length;
+}
+
+// Grey, RGB or RGBA from 16-bit samples (the baker's maps).
+export async function writePNG16(io, path, w, h, channels, values) {
+  const file = concat(await encodePNG16(w, h, channels, values, cliDeflate, adaptiveFilter));
   io.writeBinary(path, file);
   return file.length;
 }

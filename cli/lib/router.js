@@ -9,6 +9,7 @@ export const TOOLS = {
   dxt: { module: '../dxt.js', blurb: 'channel packing → BC1/3/4/5/7 → DDS' },
   sdf: { module: '../sdf.js', blurb: 'shape image → 1-, 2- or 3-channel distance field' },
   font: { module: '../font.js', blurb: 'TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas' },
+  bake: { module: '../bake.js', blurb: 'high + low mesh → normal, height, AO, thickness, bent-normal maps' },
 };
 
 export function topHelp() {
@@ -25,13 +26,15 @@ export function topHelp() {
     '',
     'Each tool runs the page\'s own modules and wasm, and its defaults are the',
     'page\'s controls, so a default run writes what the page\'s download button',
-    'writes. Input is PNG (any bit depth or colour type, non-interlaced).',
+    'writes. Input is PNG (any bit depth or colour type, non-interlaced); bake',
+    'reads meshes (OBJ, glTF, GLB, FBX).',
     '',
     'examples:',
     '  nyx normals height.png --out-dir out/',
     '  nyx dxt -a albedo.png --preset passthrough --format bc7',
     '  nyx sdf glyph.png --chan 3 --size 256',
     '  nyx font Inter.ttf --mode msdf --em 48',
+    '  nyx bake rock_high.obj rock_low.obj --all',
     '',
     'exit codes: 0 success · 1 usage error · 2 runtime failure',
   ].join('\n');

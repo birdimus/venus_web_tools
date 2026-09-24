@@ -1,6 +1,6 @@
 # Icosahedra Tool Suite
 
-Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everything runs in the browser; images never leave the tab.
+Static site for game-dev graphics tools (icosahedra.com, "NYX Graphics"). Everything runs in the browser; images and meshes never leave the tab.
 
 ## Routes
 - `/` — Suite landing
@@ -8,6 +8,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
 - `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
 - `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
+- `/bake/` — Texture Baker (high + low mesh as OBJ, glTF or FBX → normal, height, AO, thickness and bent-normal maps; MikkTSpace, cage editor, lit preview)
 - `/cli/` — the tools without their interface: `nyx.run` and `nyx.<tool>` on the page for a browser, install instructions for a shell
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 
@@ -19,7 +20,7 @@ Static site for game-dev image tools (icosahedra.com, "NYX Graphics"). Everythin
 - `cli/`, `nyx.sh` — the same tools on the command line: `cli/` imports the pages' `lib/` modules and drives the same wasm, so nothing is copied (see `cli/README.md`)
 - `api/nyx.js` — the same CLI in a browser tab: `fetch` and base64 where `cli/lib/runtime.js` has `readFile` and `writeFile`, so `cli/` itself stays DOM-free and network-free. Loaded by `/cli/`, importable from any origin
 - `tests/` — golden-output tests for the `lib/` modules, the wasm binaries and `cli/`; `bench.js` timings
-- `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`, `core/font`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
+- `dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm`, `bake/bake.wasm` + `bake/import.wasm` — compiled Rust (venus_engine `core/bcn`, `core/heightfield`, `core/sdf`, `core/font`, `core/bake` with `core/mesh_import` and `core/mikktspace`); each has a `tests/<name>-provenance.txt` and is rebuilt on purpose with `core/<name>_wasm/build.sh` in that repo
 
 ## Run
 Serve the directory over HTTP (the pages are ES modules with workers, so `file://` will not work):
@@ -61,6 +62,7 @@ In a shell:
 ./nyx.sh dxt -a albedo.png --preset passthrough --psnr
 ./nyx.sh sdf logo.png --chan 3 --size 256
 ./nyx.sh font Inter.ttf --mode msdf --em 48
+./nyx.sh bake rock_high.obj rock_low.obj --all --size 2048
 ```
 
 Each tool's defaults are its page's controls, and the golden suite checks that

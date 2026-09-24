@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <meta name="robots" content="noindex" />
+  <title>Baker backends check · NYX Graphics</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/bake/bake.css" />
+</head>
+<body class="check">
+  <main class="shell">
+    <h1>Baker backends</h1>
+    <p class="note">The test pairs baked by the wasm alone and by the wasm with the hemisphere maps on WebGPU. One-ray maps must be identical; AO, thickness and bent normals must agree within sampling noise.</p>
+    <p id="status" role="status">Running…</p>
+    <table class="check-table"><tbody id="results"></tbody></table>
+  </main>
+  <script type="module" src="./check.js"></script>
+</body>
+</html>

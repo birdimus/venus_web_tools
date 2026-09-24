@@ -316,3 +316,136 @@ export function tinyTTC(n = 2) {
   for (let i = 1; i < n; i++) faces.push(shared.map(([tag, b]) => [tag, tag === 'name' ? tinyName('Tiny', styles[i % styles.length]) : b]));
   return tinySfnt(faces);
 }
+
+// ---- Mesh fixtures for the baker: one unit cube as FBX, GLB and OBJ. ----
+
+// The cube's six outward quads over corners index = x + 2y + 4z (coordinates
+// ±1), each with uv (0,0) (1,0) (1,1) (0,1) and its face normal.
+const CUBE_FACES = [
+  [[1, 3, 7, 5], [1, 0, 0]], [[0, 4, 6, 2], [-1, 0, 0]],
+  [[2, 6, 7, 3], [0, 1, 0]], [[0, 1, 5, 4], [0, -1, 0]],
+  [[4, 5, 7, 6], [0, 0, 1]], [[0, 2, 3, 1], [0, 0, -1]],
+];
+const CUBE_CORNERS = Array.from({ length: 8 }, (_, i) => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1]);
+const QUAD_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+class LE {
+  constructor() { this.b = []; }
+  u8(v) { this.b.push(v & 255); return this; }
+  u32(v) { for (let k = 0; k < 4; k++) this.b.push((v >>> (8 * k)) & 255); return this; }
+  i32(v) { return this.u32(v >>> 0); }
+  i64(v) { this.u32(v >>> 0); return this.u32(v < 0 ? 0xffffffff : 0); }
+  f32(v) { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v, true); for (let k = 0; k < 4; k++) this.b.push(d.getUint8(k)); return this; }
+  f64(v) { const d = new DataView(new ArrayBuffer(8)); d.setFloat64(0, v, true); for (let k = 0; k < 8; k++) this.b.push(d.getUint8(k)); return this; }
+  str(s) { for (let i = 0; i < s.length; i++) this.b.push(s.charCodeAt(i)); return this; }
+  bytes(u) { for (const x of u) this.b.push(x); return this; }
+  at(offset, v) { for (let k = 0; k < 4; k++) this.b[offset + k] = (v >>> (8 * k)) & 255; }
+  get length() { return this.b.length; }
+  done() { return new Uint8Array(this.b); }
+}
+
+// A binary FBX 7.4 of the cube (8 control points, 6 quads), as fbxcel writes
+// one: magic, nodes with u32 end offsets, 13-byte end markers where a node has
+// children or no attributes, the implicit root's end, the standard footer.
+// Normals are per polygon vertex (Direct), UVs per polygon vertex through
+// UVIndex (IndexToDirect).
+export function tinyFBX() {
+  const w = new LE();
+  w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
+  // node(name, attrs, children): attrs are [type, value]; children functions.
+  const node = (name, attrs, children = []) => {
+    const start = w.length;
+    w.u32(0).u32(attrs.length).u32(0).u8(name.length).str(name);
+    const a0 = w.length;
+    for (const [t, v] of attrs) {
+      w.u8(t.charCodeAt(0));
+      if (t === 'L') w.i64(v);
+      else if (t === 'I') w.i32(v);
+      else if (t === 'S') { w.u32(v.length); w.str(v); }
+      else if (t === 'd') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.f64(x); }
+      else if (t === 'i') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.i32(x); }
+    }
+    w.at(start + 8, w.length - a0);
+    for (const c of children) c();
+    if (children.length || !attrs.length) for (let k = 0; k < 13; k++) w.u8(0);
+    w.at(start, w.length);
+  };
+  const positions = CUBE_CORNERS.flat();
+  const pvi = [], normals = [], uvIndex = [];
+  for (const [q, n] of CUBE_FACES) {
+    q.forEach((c, k) => { pvi.push(k === 3 ? ~c : c); normals.push(...n); uvIndex.push(k); });
+  }
+  node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
+  node('Objects', [], [() => node('Geometry', [['L', 1000], ['S', 'cube\0\x01Geometry'], ['S', 'Mesh']], [
+    () => node('Vertices', [['d', positions]]),
+    () => node('PolygonVertexIndex', [['i', pvi]]),
+    () => node('LayerElementNormal', [['I', 0]], [
+      () => node('Version', [['I', 101]]),
+      () => node('MappingInformationType', [['S', 'ByPolygonVertex']]),
+      () => node('ReferenceInformationType', [['S', 'Direct']]),
+      () => node('Normals', [['d', normals]]),
+    ]),
+    () => node('LayerElementUV', [['I', 0]], [
+      () => node('Version', [['I', 101]]),
+      () => node('Name', [['S', 'map1']]),
+      () => node('MappingInformationType', [['S', 'ByPolygonVertex']]),
+      () => node('ReferenceInformationType', [['S', 'IndexToDirect']]),
+      () => node('UV', [['d', QUAD_UV.flat()]]),
+      () => node('UVIndex', [['i', uvIndex]]),
+    ]),
+  ])]);
+  node('Connections', []);
+  for (let k = 0; k < 13; k++) w.u8(0);
+  w.bytes([0xf0, 0xb1, 0xa2, 0x03, 0xd4, 0xc5, 0xd6, 0x67, 0xb8, 0x79, 0xfa, 0x8b, 0x1c, 0xfd, 0x2e, 0x7f]);
+  while (w.length % 16) w.u8(0);
+  w.u32(0).u32(7400);
+  for (let k = 0; k < 120; k++) w.u8(0);
+  w.bytes([0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29, 0x0b]);
+  return w.done();
+}
+
+// The cube as a GLB: 24 vertices (4 per face) with normals and UVs (glTF's v
+// runs down: stored as 1 - v), 36 u16 indices, under a node scaled by 2 and
+// moved +1 in x.
+export function tinyGLB() {
+  const pos = [], nrm = [], uv = [], idx = [];
+  for (const [q, n] of CUBE_FACES) {
+    const base = pos.length / 3;
+    q.forEach((c, k) => { pos.push(...CUBE_CORNERS[c]); nrm.push(...n); uv.push(QUAD_UV[k][0], 1 - QUAD_UV[k][1]); });
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const bin = new LE();
+  const views = [];
+  const view = (fill) => { while (bin.length % 4) bin.u8(0); const o = bin.length; fill(); views.push(`{"buffer":0,"byteOffset":${o},"byteLength":${bin.length - o}}`); };
+  view(() => pos.forEach(x => bin.f32(x)));
+  view(() => nrm.forEach(x => bin.f32(x)));
+  view(() => uv.forEach(x => bin.f32(x)));
+  view(() => idx.forEach(x => { bin.u8(x & 255); bin.u8(x >> 8); }));
+  while (bin.length % 4) bin.u8(0);
+  const json = `{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],` +
+    `"nodes":[{"mesh":0,"scale":[2,2,2],"translation":[1,0,0]}],` +
+    `"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3}]}],` +
+    `"buffers":[{"byteLength":${bin.length}}],"bufferViews":[${views.join(',')}],` +
+    `"accessors":[{"bufferView":0,"componentType":5126,"count":24,"type":"VEC3"},` +
+    `{"bufferView":1,"componentType":5126,"count":24,"type":"VEC3"},` +
+    `{"bufferView":2,"componentType":5126,"count":24,"type":"VEC2"},` +
+    `{"bufferView":3,"componentType":5123,"count":36,"type":"SCALAR"}]}`;
+  const j = new LE().str(json);
+  while (j.length % 4) j.u8(0x20);
+  const out = new LE();
+  out.str('glTF').u32(2).u32(12 + 8 + j.length + 8 + bin.length);
+  out.u32(j.length).u32(0x4e4f534a).bytes(j.b);
+  out.u32(bin.length).u32(0x004e4942).bytes(bin.b);
+  return out.done();
+}
+
+// The cube as OBJ text: shared corners, one vt per quad corner, one vn per
+// face; `normals` false leaves the vn out (the importer makes flat ones).
+export function tinyOBJ({ normals = true } = {}) {
+  const lines = ['# cube'];
+  for (const c of CUBE_CORNERS) lines.push(`v ${c.join(' ')}`);
+  for (const t of QUAD_UV) lines.push(`vt ${t.join(' ')}`);
+  if (normals) for (const [, n] of CUBE_FACES) lines.push(`vn ${n.join(' ')}`);
+  CUBE_FACES.forEach(([q], f) => lines.push('f ' + q.map((c, k) => normals ? `${c + 1}/${k + 1}/${f + 1}` : `${c + 1}/${k + 1}`).join(' ')));
+  return lines.join('\n') + '\n';
+}

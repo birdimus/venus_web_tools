@@ -1,5 +1,6 @@
 // Timing harness (jsc): jsc -m tests/bench.js -- normals|sdf [sizes...]
 //                       jsc -m tests/bench.js -- font [path/to/font.ttf]
+//                       jsc -m tests/bench.js -- bake [sizes...]
 // Prints milliseconds per stage/mode at 512, 1024 and 2048 px (font: per
 // mode and em size on a real font, SourceCodePro from the venus checkout by
 // default). Numbers are the baseline any follow-up is measured against; not
@@ -112,7 +113,38 @@ async function benchFont() {
   face.close();
 }
 
+// The baker on the heightfield test pair at scale: the grid is n × n (1024
+// is 2.1 M triangles), baked at the given sizes (default 512 and 1024): BVH
+// build, the one-ray maps, and AO at 16 rays on a quarter-size map.
+async function benchBake() {
+  const { createBake, runBakeJob } = await import('../bake/lib/bake-job.js');
+  const bakeSizes = args.length ? args.map(Number) : [512, 1024];
+  const grid = 1024;
+  for (const file of ['bake/bake.wasm']) {
+    const mod = await createBake(readFile(file, 'binary'));
+    const { high, low } = mod.testPair('heightfield', grid);
+    let t0 = now();
+    const h = mod.high(high);
+    print(`${file} heightfield ${h.info.triangles} tris: BVH ${now() - t0}ms, depth ${h.info.depth}`);
+    const l = mod.low(low);
+    const base = { units: true, front: 0.5, back: 0.1, padding: 0 };
+    for (const size of bakeSizes) {
+      t0 = now();
+      let res = await runBakeJob(mod, h, l, { ...base, width: size, height: size, maps: ['normal', 'height'] }, { yieldFn: () => Promise.resolve() });
+      let ms = now() - t0;
+      print(`  normal+height ${size}²: ${ms}ms, ${(res.stats.rays / ms / 1000).toFixed(2)} M rays/s`);
+      const q = size / 4;
+      t0 = now();
+      res = await runBakeJob(mod, h, l, { ...base, width: q, height: q, maps: ['ao'], aoRays: 16, aoLimit: 0 }, { yieldFn: () => Promise.resolve() });
+      ms = now() - t0;
+      print(`  AO 16 rays ${q}²: ${ms}ms, ${(res.stats.rays / ms / 1000).toFixed(2)} M rays/s`);
+    }
+    for (const x of [h, l, high, low]) x.free();
+  }
+}
+
 if (page === 'normals') await benchNormals();
 else if (page === 'sdf') await benchSdf();
 else if (page === 'font') await benchFont();
+else if (page === 'bake') await benchBake();
 else throw new Error(`unknown page ${page}`);

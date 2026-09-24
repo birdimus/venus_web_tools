@@ -23,21 +23,24 @@ async function fetchBinary(path) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-let loading = null;
+const loaded = new Map(); // path -> Promise<Uint8Array>
 
 // The tools read their wasm synchronously, so it has to be in hand before a
-// run starts: six binaries, ~900 KB, fetched once and kept. The list is the
-// install manifest's, so the two routes cannot disagree about what is needed.
-export async function preload(load = fetchBinary) {
-  if (!loading) {
-    loading = (async () => {
-      const files = new Map();
-      await Promise.all(WASM.map(async (path) => { files.set(path, await load(path)); }));
-      return files;
-    })();
-    loading.catch(() => { loading = null; });  // a failed fetch must not poison the page
-  }
-  return loading;
+// run starts. The list is the install manifest's, so the two routes cannot
+// disagree about what is needed; a run fetches its own tool's (each tool's
+// wasm lives in its directory) and keeps them, and preload() with no list
+// fetches all eight, ~1.7 MB, early.
+export async function preload(load = fetchBinary, paths = WASM) {
+  const files = new Map();
+  await Promise.all(paths.map(async (path) => {
+    if (!loaded.has(path)) {
+      const pending = Promise.resolve().then(() => load(path));
+      loaded.set(path, pending);
+      pending.catch(() => loaded.delete(path)); // a failed fetch must not poison the page
+    }
+    files.set(path, await loaded.get(path));
+  }));
+  return files;
 }
 
 // One `nyx ...` invocation: `command` is the line you would type or the argv
@@ -46,7 +49,7 @@ export async function preload(load = fetchBinary) {
 export async function run(command, inputs = {}, { binary = false, load } = {}) {
   const argv = typeof command === 'string' ? tokenize(command) : Array.from(command, String);
   if (argv[0] === 'nyx') argv.shift();
-  const files = new Map(await preload(load));
+  const files = await preload(load, WASM.filter((path) => path.startsWith(`${argv[0]}/`)));
   for (const [path, value] of Object.entries(inputs)) files.set(path, toBytes(value));
   const io = memoryIO({ argv, root: '.', files });
   await main(io);
@@ -90,13 +93,16 @@ function parseJSON(stdout) {
 
 // One call per tool, returning what run() returns. `input` is the file the
 // tool reads, or `{ 'logo.png': bytes }` when the name matters — some outputs
-// are named after it; nyx dxt takes source slots, `{ a: bytes, b: bytes }`.
+// are named after it; nyx dxt takes source slots, `{ a: bytes, b: bytes }`,
+// and nyx bake its meshes, `{ high, low, cage }`, each bytes or a one-entry
+// `{ 'rock.obj': bytes }` (the low mesh's name is the maps').
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png' };
 
 export const normals = (input, options) => runTool('normals', input, options);
 export const sdf = (input, options) => runTool('sdf', input, options);
 export const dxt = (input, options) => runTool('dxt', input, options);
 export const font = (input, options) => runTool('font', input, options);
+export const bake = (input, options) => runTool('bake', input, options);
 
 async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
@@ -154,6 +160,7 @@ const looksLikeBytes = (v) =>
 
 function toolInputs(tool, input) {
   const files = {}, args = [];
+  if (tool === 'bake') return meshInputs(input);
   if (input === undefined || input === null) return { files, args };
   if (looksLikeBytes(input)) {
     files[INPUT_NAME[tool]] = input;
@@ -164,6 +171,31 @@ function toolInputs(tool, input) {
     if (tool === 'dxt' && /^[a-d]$/.test(key)) { files[`${key}.png`] = value; args.push(`-${key}`, `${key}.png`); }
     else if (key.includes('.')) { files[key] = value; args.push(...(tool === 'dxt' ? ['-a', key] : [key])); }
     else throw new Error(`nyx ${tool}: "${key}" is not a file name${tool === 'dxt' ? ' or a source slot (a to d)' : ''}`);
+  }
+  return { files, args };
+}
+
+// nyx bake's three meshes: high and low are the positionals, cage its flag.
+// A mesh without a name is sniffed, so bytes alone are enough.
+function meshInputs(input) {
+  const files = {}, args = [];
+  const bad = input === undefined || input === null || looksLikeBytes(input) || !input.high || !input.low;
+  if (bad) throw new Error('nyx bake: pass { high, low } and optionally cage: each bytes, or { "name.obj": bytes }');
+  for (const key of Object.keys(input)) {
+    if (!['high', 'low', 'cage'].includes(key)) throw new Error(`nyx bake: "${key}" is not a mesh (high, low or cage)`);
+  }
+  for (const slot of ['high', 'low', 'cage']) {
+    const value = input[slot];
+    if (value === undefined || value === null) continue;
+    let name = slot, bytes = value;
+    if (!looksLikeBytes(value)) {
+      const entries = Object.entries(value);
+      if (entries.length !== 1) throw new Error(`nyx bake: ${slot} wants bytes or one { "name": bytes }`);
+      [name, bytes] = entries[0];
+    }
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`nyx bake: two meshes are called "${name}"`);
+    files[name] = bytes;
+    args.push(...(slot === 'cage' ? ['--cage', name] : [name]));
   }
   return { files, args };
 }
@@ -227,5 +259,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.nyx ??= { normals, dxt, sdf, font, run, spec, preload, toBase64, toBytes };
+  globalThis.nyx ??= { normals, dxt, sdf, font, bake, run, spec, preload, toBase64, toBytes };
 }
