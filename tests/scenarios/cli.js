@@ -6,7 +6,7 @@
 // page's lib modules, compared with what the CLI wrote. That is the claim the
 // CLI makes — a default run writes what the page's download button writes —
 // and it is checked here rather than asserted in a README.
-import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, tinyFBX, concatBytes } from '../lib/harness.js';
+import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, tinyFBX, tinyGLB, tinyOBJ, concatBytes } from '../lib/harness.js';
 
 // --- the page paths the CLI has to reproduce ---
 import { createSdf, runSdfJob } from '../../sdf/lib/sdf-job.js';
@@ -20,6 +20,7 @@ import { createBCn, encodeLevels, QUALITY_HIGH } from '../../dxt/lib/bcn-codec.j
 import { createFont, runFontJob, MODE } from '../../font/lib/font-job.js';
 import { resolve } from '../../font/lib/charset.js';
 import { createBake, runBakeJob, defaultParams, utf8Encode } from '../../bake/lib/bake-job.js';
+import { createMesh, runMeshJob, defaultParams as defaultMeshParams } from '../../mesh/lib/mesh-job.js';
 
 const noYield = () => Promise.resolve();
 const same = (a, b) => {
@@ -362,6 +363,51 @@ export async function run(api) {
       ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
   }
 
+  // ---------- mesh ----------
+  // The fixture cube as FBX, OBJ and GLB through nyx mesh; the .mesh bytes
+  // pinned, the option set exercised, the refusals worded as venus words them.
+  {
+    const cube = { 'cube.fbx': tinyFBX() };
+    const run = await api.cli(['mesh', 'cube.fbx', '--quiet'], cube);
+    out['mesh.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`mesh.file.${path}`] = bytes;
+    const loud = await api.cli(['mesh', 'cube.fbx', '--json'], cube);
+    out['mesh.json'] = { exit: loud.exit, stdout: loud.stdout, stderr: loud.stderr };
+
+    const flatOBJ = { 'flat.obj': utf8Encode(tinyOBJ({ normals: false })) };
+    const options = await api.cli(['mesh', 'flat.obj', '--scale', '0.5', '--axes', 'x z -y', '--flip-winding', '--flip-v',
+      '--no-generate-normals', '--out', 'out/flat.mesh', '--json', '--quiet'], flatOBJ);
+    out['mesh.options'] = { exit: options.exit, stdout: options.stdout, paths: options.paths };
+    for (const [path, bytes] of Object.entries(options.written)) out[`mesh.options.file.${path}`] = bytes;
+    const glb = await api.cli(['mesh', 'cube.glb', '--quiet'], { 'cube.glb': tinyGLB() });
+    out['mesh.glb'] = { exit: glb.exit, stdout: glb.stdout, paths: glb.paths };
+    for (const [path, bytes] of Object.entries(glb.written)) out[`mesh.glb.file.${path}`] = bytes;
+
+    // --flip-yz is the "x z -y" preset, and refuses to sit beside --axes.
+    const byFlag = await api.cli(['mesh', 'cube.fbx', '--flip-yz', '--quiet'], cube);
+    const byAxes = await api.cli(['mesh', 'cube.fbx', '--axes', 'x z -y', '--quiet'], cube);
+    out['mesh.flipYz'] = same(byFlag.written['cube.mesh'], byAxes.written['cube.mesh']);
+    out['mesh.conflict'] = await api.cli(['mesh', 'cube.fbx', '--flip-yz', '--axes', '-y z -x'], cube);
+    for (const bad of ['x y', 'x y q', 'x x y']) out[`mesh.badAxes.${bad.replace(/ /g, '_')}`] = await api.cli(['mesh', 'cube.fbx', '--axes', bad], cube);
+    out['mesh.badScale'] = await api.cli(['mesh', 'cube.fbx', '--scale', '0'], cube);
+    out['mesh.notAMesh'] = await api.cli(['mesh', 'shape.png', '--quiet'], { 'shape.png': shapePNG });
+    out['mesh.badIndex'] = await api.cli(['mesh', 'cube.fbx', '--mesh', '3', '--quiet'], cube);
+    out['mesh.badName'] = await api.cli(['mesh', 'cube.fbx', '--mesh', 'nope', '--quiet'], cube);
+    const byName = await api.cli(['mesh', 'cube.fbx', '--mesh', 'cube', '--quiet'], cube);
+    out['mesh.byName'] = same(byName.written['cube.mesh'], run.written['cube.mesh']);
+    out['mesh.help'] = (await api.cli(['mesh', '--help'])).stdout;
+
+    // Parity: the same job off the page's modules, and the CLI's defaults
+    // against the page's.
+    const meshWasm = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
+    const direct = runMeshJob(meshWasm, 'cube.fbx', tinyFBX(), defaultMeshParams());
+    out['mesh.parity'] = same(run.written['cube.mesh'], direct.bytes);
+    const { spec, paramsFrom } = await import('../../cli/mesh.js');
+    const cliDefaults = paramsFrom(api.parseArgs(spec, ['x']).opts);
+    out['mesh.parity.defaults'] = JSON.stringify(cliDefaults) === JSON.stringify(defaultMeshParams())
+      ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
+  }
+
   // ---------- the flag tables ----------
   // llms.txt and the /cli/ page both write out every flag a tool takes. One
   // that has fallen behind is a wrong answer, not a stale document.
@@ -443,6 +489,12 @@ export async function run(api) {
     out['browser.flat.bake.badInput'] = await (async () => {
       try { await api.browserTool('bake', hfHigh); return 'NO THROW'; } catch (e) { return e.message; }
     })();
+    // nyx.mesh takes one mesh; its name is the output's stem.
+    const meshShell = await api.cli(['mesh', 'cube.fbx', '--scale', '0.5', '--quiet'], { 'cube.fbx': tinyFBX() });
+    const flatMesh = await api.browserTool('mesh', { 'cube.fbx': tinyFBX() }, { scale: 0.5, quiet: true });
+    out['browser.flat.mesh'] = { ok: flatMesh.ok, paths: Object.keys(flatMesh.files) };
+    out['browser.flat.mesh.parity'] = same(api.toBytes(flatMesh.file), meshShell.written['cube.mesh']);
+    out['browser.flat.mesh.bare'] = Object.keys((await api.browserTool('mesh', tinyFBX(), { quiet: true })).files);
 
     // What an array means is the tool's table's business: --eq is one
     // comma-separated value, --map is the flag again.

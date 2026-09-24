@@ -1,6 +1,6 @@
 import { CHANNELS, COVERAGE } from './lib/bake-job.js';
 import { createCageModel } from './lib/cage.js';
-import { createMeshPreview } from './preview-gl.js';
+import { createMeshPreview } from '../shared/mesh-preview.js';
 import { createCageEditor } from './cage-editor.js';
 import { createGpuBaker } from './bake-gpu.js';
 import { encodePNG8, encodePNG16 } from '../shared/png.js';

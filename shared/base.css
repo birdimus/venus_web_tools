@@ -16,6 +16,8 @@ body {
 
 button, input, select, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
+/* A fieldset groups controls to disable them together; it draws nothing itself. */
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 h1, h2, h3, p { margin: 0; }
 strong { font-weight: 600; }
 

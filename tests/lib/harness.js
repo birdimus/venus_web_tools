@@ -348,8 +348,16 @@ class LE {
 // one: magic, nodes with u32 end offsets, 13-byte end markers where a node has
 // children or no attributes, the implicit root's end, the standard footer.
 // Normals are per polygon vertex (Direct), UVs per polygon vertex through
-// UVIndex (IndexToDirect).
-export function tinyFBX() {
+// UVIndex (IndexToDirect). The options grow the file around the same cube, so
+// every variant is the same 24 corners and their digests read across:
+//   normals: false      no normal layer (the importer makes flat ones)
+//   uvSets: 2           a second UV set, map2, the first's scaled by half
+//   colors: true        one colour set, a colour per face
+//   skinned: true       a two-bone skin (root, tip under it) whose weights do
+//                       not sum to 1, and a rotated, translated TransformLink
+//   hierarchy: true     the mesh's Model with a translation, pre-rotation and
+//                       pivot under a rotated, scaled parent, plus GlobalSettings
+export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false } = {}) {
   const w = new LE();
   w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
   // node(name, attrs, children): attrs are [type, value]; children functions.
@@ -361,6 +369,7 @@ export function tinyFBX() {
       w.u8(t.charCodeAt(0));
       if (t === 'L') w.i64(v);
       else if (t === 'I') w.i32(v);
+      else if (t === 'D') w.f64(v);
       else if (t === 'S') { w.u32(v.length); w.str(v); }
       else if (t === 'd') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.f64(x); }
       else if (t === 'i') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.i32(x); }
@@ -370,31 +379,82 @@ export function tinyFBX() {
     if (children.length || !attrs.length) for (let k = 0; k < 13; k++) w.u8(0);
     w.at(start, w.length);
   };
+  // A layer element: its data per polygon vertex, through an index array when given.
+  const layer = (kind, index, name, reference, dataName, data, indexName = null, indices = null) => () => node(kind, [['I', index]], [
+    () => node('Version', [['I', 101]]),
+    ...(name ? [() => node('Name', [['S', name]])] : []),
+    () => node('MappingInformationType', [['S', 'ByPolygonVertex']]),
+    () => node('ReferenceInformationType', [['S', reference]]),
+    () => node(dataName, [['d', data]]),
+    ...(indices ? [() => node(indexName, [['i', indices]])] : []),
+  ]);
+  // A Properties70 block of P nodes: name, type, label, flags, then f64 values.
+  const P = (name, type, label, flags, ...values) => () => node('P', [['S', name], ['S', type], ['S', label], ['S', flags], ...values.map(v => ['D', v])]);
+  const props = (ps) => () => node('Properties70', [], ps);
+  const model = (id, name, subclass, ps = []) => () => node('Model', [['L', id], ['S', `${name}\0\x01Model`], ['S', subclass]], [
+    () => node('Version', [['I', 232]]),
+    ...(ps.length ? [props(ps)] : []),
+  ]);
+
   const positions = CUBE_CORNERS.flat();
-  const pvi = [], normals = [], uvIndex = [];
-  for (const [q, n] of CUBE_FACES) {
-    q.forEach((c, k) => { pvi.push(k === 3 ? ~c : c); normals.push(...n); uvIndex.push(k); });
-  }
-  node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
-  node('Objects', [], [() => node('Geometry', [['L', 1000], ['S', 'cube\0\x01Geometry'], ['S', 'Mesh']], [
+  const pvi = [], faceNormals = [], uvIndex = [], faceColors = [];
+  CUBE_FACES.forEach(([q, n], f) => {
+    q.forEach((c, k) => { pvi.push(k === 3 ? ~c : c); faceNormals.push(...n); uvIndex.push(k); faceColors.push(f / 5, 1 - f / 5, 0.5, 1); });
+  });
+  const geometry = [
     () => node('Vertices', [['d', positions]]),
     () => node('PolygonVertexIndex', [['i', pvi]]),
-    () => node('LayerElementNormal', [['I', 0]], [
-      () => node('Version', [['I', 101]]),
-      () => node('MappingInformationType', [['S', 'ByPolygonVertex']]),
-      () => node('ReferenceInformationType', [['S', 'Direct']]),
-      () => node('Normals', [['d', normals]]),
-    ]),
-    () => node('LayerElementUV', [['I', 0]], [
-      () => node('Version', [['I', 101]]),
-      () => node('Name', [['S', 'map1']]),
-      () => node('MappingInformationType', [['S', 'ByPolygonVertex']]),
-      () => node('ReferenceInformationType', [['S', 'IndexToDirect']]),
-      () => node('UV', [['d', QUAD_UV.flat()]]),
-      () => node('UVIndex', [['i', uvIndex]]),
-    ]),
-  ])]);
-  node('Connections', []);
+  ];
+  if (normals) geometry.push(layer('LayerElementNormal', 0, null, 'Direct', 'Normals', faceNormals));
+  geometry.push(layer('LayerElementUV', 0, 'map1', 'IndexToDirect', 'UV', QUAD_UV.flat(), 'UVIndex', uvIndex));
+  if (uvSets > 1) geometry.push(layer('LayerElementUV', 1, 'map2', 'IndexToDirect', 'UV', QUAD_UV.flat().map(v => v * 0.5), 'UVIndex', uvIndex));
+  if (colors) geometry.push(layer('LayerElementColor', 0, 'colorSet1', 'Direct', 'Colors', faceColors));
+
+  const objects = [() => node('Geometry', [['L', 1000], ['S', 'cube\0\x01Geometry'], ['S', 'Mesh']], geometry)];
+  const conns = [];
+  const C = (child, parent) => conns.push(() => node('C', [['S', 'OO'], ['L', child], ['L', parent]]));
+  if (skinned || hierarchy) {
+    // The mesh's own Model; with a hierarchy it carries a transform and sits under a parent.
+    objects.push(model(2000, 'cube', 'Mesh', hierarchy ? [
+      P('Lcl Translation', 'Lcl Translation', '', 'A', 1, 2, 3),
+      P('PreRotation', 'Vector3D', 'Vector', '', 90, 0, 0),
+      P('RotationPivot', 'Vector3D', 'Vector', '', 0, 0.5, 0),
+    ] : []));
+    C(1000, 2000);
+    C(2000, hierarchy ? 2001 : 0);
+  }
+  if (hierarchy) {
+    objects.push(model(2001, 'rig', 'Null', [
+      P('Lcl Rotation', 'Lcl Rotation', '', 'A', 0, 0, 30),
+      P('Lcl Scaling', 'Lcl Scaling', '', 'A', 2, 2, 2),
+    ]));
+    C(2001, 0);
+  }
+  if (skinned) {
+    // Column-major, as FBX stores a matrix: the tip is turned 90° about X and moved up 1.
+    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const tipLink = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 1];
+    const cluster = (id, name, indexes, weights, link) => () => node('Deformer', [['L', id], ['S', `${name}\0\x01SubDeformer`], ['S', 'Cluster']], [
+      () => node('Version', [['I', 100]]),
+      () => node('Indexes', [['i', indexes]]),
+      () => node('Weights', [['d', weights]]),
+      () => node('Transform', [['d', identity]]),
+      () => node('TransformLink', [['d', link]]),
+    ]);
+    objects.push(model(3001, 'root', 'LimbNode'), model(3002, 'tip', 'LimbNode'));
+    objects.push(() => node('Deformer', [['L', 4000], ['S', 'skin\0\x01Deformer'], ['S', 'Skin']], [() => node('Version', [['I', 101]])]));
+    // Weights that do not sum to 1 (0.8 alone; 0.3 + 0.9): the importer normalises.
+    objects.push(cluster(4001, 'root', [0, 1, 2, 3, 4, 5, 6, 7], [0.8, 0.8, 0.8, 0.8, 0.3, 0.3, 0.3, 0.3], identity));
+    objects.push(cluster(4002, 'tip', [4, 5, 6, 7], [0.9, 0.9, 0.9, 0.9], tipLink));
+    C(4000, 1000); C(4001, 4000); C(4002, 4000);
+    C(3001, 4001); C(3002, 4002);
+    C(3002, 3001); C(3001, 0);
+  }
+
+  node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
+  if (hierarchy) node('GlobalSettings', [], [props([P('UnitScaleFactor', 'double', 'Number', '', 1)])]);
+  node('Objects', [], objects);
+  node('Connections', [], conns);
   for (let k = 0; k < 13; k++) w.u8(0);
   w.bytes([0xf0, 0xb1, 0xa2, 0x03, 0xd4, 0xc5, 0xd6, 0x67, 0xb8, 0x79, 0xfa, 0x8b, 0x1c, 0xfd, 0x2e, 0x7f]);
   while (w.length % 16) w.u8(0);

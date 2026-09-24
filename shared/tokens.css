@@ -47,6 +47,7 @@
 
   /* Meaning, not theme: these do not follow the palette hue. */
   --error: #ff8a70;
+  --warn: #e0b45c;
   --ok: #88b37d;
   --chan-r: #da6b54;
   --chan-g: #9bbf67;

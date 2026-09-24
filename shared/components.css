@@ -438,6 +438,20 @@ progress.progress::-webkit-progress-bar { background: var(--panel-3); }
 progress.progress::-webkit-progress-value { background: var(--accent); transition: width .2s ease; }
 progress.progress::-moz-progress-bar { background: var(--accent); }
 
+/* ---------- shared by two pages ---------- */
+/* A label/value grid: a source's facts, a result's summary. */
+.meta-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: var(--fs-sm); }
+.meta-grid dt { color: var(--dim); font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--ls-caps); font-family: var(--font-mono); align-self: baseline; }
+.meta-grid dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); }
+/* A dropzone that holds a file, before any result exists for it. */
+.drop.is-loaded { border-style: solid; }
+/* A stage whose result the controls have moved past. */
+.stage.is-stale > canvas { opacity: .45; }
+/* Tabs that may wrap: many views over one stage. */
+.view-tabs { flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.view-tabs > label { flex: 1 1 auto; }
+.view-tabs span { min-height: var(--control-h-sm); font-size: var(--fs-xs); }
+
 /* The ad's own stylesheet (/ad/ad.css) turns this back on, so a blocked
    stylesheet hides the slot instead of leaving an unstyled image. */
 .ad-wrap { display: none; }

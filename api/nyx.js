@@ -29,7 +29,7 @@ const loaded = new Map(); // path -> Promise<Uint8Array>
 // run starts. The list is the install manifest's, so the two routes cannot
 // disagree about what is needed; a run fetches its own tool's (each tool's
 // wasm lives in its directory) and keeps them, and preload() with no list
-// fetches all eight, ~1.7 MB, early.
+// fetches all nine, ~2.3 MB, early.
 export async function preload(load = fetchBinary, paths = WASM) {
   const files = new Map();
   await Promise.all(paths.map(async (path) => {
@@ -95,14 +95,17 @@ function parseJSON(stdout) {
 // tool reads, or `{ 'logo.png': bytes }` when the name matters — some outputs
 // are named after it; nyx dxt takes source slots, `{ a: bytes, b: bytes }`,
 // and nyx bake its meshes, `{ high, low, cage }`, each bytes or a one-entry
-// `{ 'rock.obj': bytes }` (the low mesh's name is the maps').
-const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png' };
+// `{ 'rock.obj': bytes }` (the low mesh's name is the maps'); nyx mesh one
+// mesh, bytes or `{ 'dog.fbx': bytes }` (the name picks the format and the
+// output's stem).
+const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
 
 export const normals = (input, options) => runTool('normals', input, options);
 export const sdf = (input, options) => runTool('sdf', input, options);
 export const dxt = (input, options) => runTool('dxt', input, options);
 export const font = (input, options) => runTool('font', input, options);
 export const bake = (input, options) => runTool('bake', input, options);
+export const mesh = (input, options) => runTool('mesh', input, options);
 
 async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
@@ -259,5 +262,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.nyx ??= { normals, dxt, sdf, font, bake, run, spec, preload, toBase64, toBytes };
+  globalThis.nyx ??= { normals, dxt, sdf, font, bake, mesh, run, spec, preload, toBase64, toBytes };
 }

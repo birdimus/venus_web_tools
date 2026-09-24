@@ -1,6 +1,7 @@
 // Timing harness (jsc): jsc -m tests/bench.js -- normals|sdf [sizes...]
 //                       jsc -m tests/bench.js -- font [path/to/font.ttf]
 //                       jsc -m tests/bench.js -- bake [sizes...]
+//                       jsc -m tests/bench.js -- mesh [grid]
 // Prints milliseconds per stage/mode at 512, 1024 and 2048 px (font: per
 // mode and em size on a real font, SourceCodePro from the venus checkout by
 // default). Numbers are the baseline any follow-up is measured against; not
@@ -143,8 +144,41 @@ async function benchBake() {
   }
 }
 
+// The importer on a generated OBJ grid (224 x 224 quads is 100 352
+// triangles): open (the scan), export (parse, MikkTSpace, the writer) and
+// the engine's reader on the result, as one run of the page or nyx mesh.
+async function benchMesh() {
+  const { createMesh, fileSummary } = await import('../mesh/lib/mesh-job.js');
+  const grid = args.length ? +args[0] : 224;
+  const lines = ['# grid'];
+  for (let y = 0; y <= grid; y++) for (let x = 0; x <= grid; x++) {
+    lines.push(`v ${x} ${Math.sin(x * 0.2) * Math.cos(y * 0.2)} ${y}`);
+    lines.push(`vt ${x / grid} ${y / grid}`);
+    lines.push('vn 0 1 0');
+  }
+  for (let y = 0; y < grid; y++) for (let x = 0; x < grid; x++) {
+    const a = y * (grid + 1) + x + 1, b = a + 1, c = a + grid + 2, d = a + grid + 1;
+    lines.push(`f ${a}/${a}/${a} ${b}/${b}/${b} ${c}/${c}/${c} ${d}/${d}/${d}`);
+  }
+  const text = lines.join('\n') + '\n', bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  const mod = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
+  let t0 = now();
+  const source = mod.open('grid.obj', bytes);
+  const open = now() - t0;
+  t0 = now();
+  const e = source.export();
+  const exp = now() - t0;
+  t0 = now();
+  const file = fileSummary(mod.openFile(e.bytes));
+  const read = now() - t0;
+  print(`mesh/mesh.wasm grid ${grid}x${grid} (${(bytes.length / 1048576).toFixed(1)} MB OBJ): open ${open}ms, export ${exp}ms, read back ${read}ms; ${e.report.vertices} vertices, ${e.report.triangles} triangles, ${(e.bytes.length / 1048576).toFixed(2)} MB .mesh, ${file.counts.indices} indices read`);
+  source.free();
+}
+
 if (page === 'normals') await benchNormals();
 else if (page === 'sdf') await benchSdf();
 else if (page === 'font') await benchFont();
 else if (page === 'bake') await benchBake();
+else if (page === 'mesh') await benchMesh();
 else throw new Error(`unknown page ${page}`);

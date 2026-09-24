@@ -10,6 +10,8 @@
 // rows per step; its last step dilates and fills. Results are 16-bit planes
 // and, on request, 8-bit ones with /normals/' 4×4 Bayer dither.
 
+import { instantiateCABI, utf8Encode, utf8Decode } from '../../shared/cabi.js';
+
 export const PARAMS_SIZE = 64;
 export const MAP_NAMES = ['normal', 'height', 'ao', 'thickness', 'bent'];
 export const MAP_BITS = { normal: 1, height: 2, ao: 4, thickness: 8, bent: 16 };
@@ -58,35 +60,8 @@ export function mapBits(maps) {
   return bits;
 }
 
-// jsc has no TextEncoder or TextDecoder.
-export function utf8Encode(str) {
-  const out = [];
-  for (const ch of str) {
-    const c = ch.codePointAt(0);
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
-    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-  }
-  return new Uint8Array(out);
-}
-
-export function utf8Decode(bytes) {
-  let out = '';
-  for (let i = 0; i < bytes.length;) {
-    const b = bytes[i];
-    let cp, n;
-    if (b < 0x80) { cp = b; n = 1; }
-    else if ((b & 0xe0) === 0xc0) { cp = b & 0x1f; n = 2; }
-    else if ((b & 0xf0) === 0xe0) { cp = b & 0x0f; n = 3; }
-    else if ((b & 0xf8) === 0xf0) { cp = b & 0x07; n = 4; }
-    else { i++; continue; }
-    for (let k = 1; k < n; k++) cp = (cp << 6) | (bytes[i + k] & 0x3f);
-    out += String.fromCodePoint(cp);
-    i += n;
-  }
-  return out;
-}
+// utf8Encode / utf8Decode live in shared/cabi.js; re-exported for the tests and the CLI.
+export { utf8Encode, utf8Decode };
 
 // Whether a file goes to import.wasm: bake.wasm reads OBJ and glTF itself.
 export function isFBX(name, bytes) {
@@ -97,37 +72,11 @@ export function isFBX(name, bytes) {
   return true;
 }
 
-// The shared part of both modules: memory, errors and the import exports.
+// The shared part of both modules: memory, errors (shared/cabi.js) and the
+// import exports.
 async function instantiate(wasmBytes) {
-  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
-  const E = instance.exports;
-  // Looked up per use: growing the wasm memory detaches the old ArrayBuffer.
-  const heap = () => new Uint8Array(E.memory.buffer);
-  function alloc(bytes) {
-    const ptr = E.bake_alloc(bytes);
-    if (!ptr) throw new Error(`bake: out of memory (${bytes} bytes)`);
-    return ptr;
-  }
-  function withScratch(bytes, fn) {
-    const n = Math.max(1, bytes);
-    const ptr = alloc(n);
-    try { return fn(ptr); } finally { E.bake_free(ptr, n); }
-  }
-  function lastError() {
-    const len = E.bake_error(0, 0);
-    if (!len) return '';
-    return withScratch(len, p => { E.bake_error(p, len); return utf8Decode(heap().slice(p, p + len)); });
-  }
-  const f32 = (ptr, n) => new Float32Array(heap().buffer.slice(ptr, ptr + n * 4));
-  const f64s = (fn, n) => withScratch(n * 8, p => { if (!fn(p)) return null; return Array.from(new Float64Array(heap().buffer, p, n)); });
-
-  // A handle is a pointer into this module's memory: meshes, highs and lows
-  // carry `owner` so another module refuses them instead of reading garbage.
-  const owner = {};
-  function own(obj) {
-    if (!obj || obj.owner !== owner) throw new Error('bake: that object belongs to another wasm module');
-    return obj.handle;
-  }
+  const m = await instantiateCABI(wasmBytes, 'bake');
+  const { E, heap, withScratch, lastError, f32, f64s, owner } = m;
 
   function wrapMesh(handle) {
     const vertices = E.bake_mesh_vertices(handle), triangles = E.bake_mesh_triangles(handle);
@@ -187,7 +136,7 @@ async function instantiate(wasmBytes) {
     return wrapMesh(handle);
   }
 
-  return { E, heap, alloc, withScratch, lastError, f32, f64s, owner, own, wrapMesh, importMesh, meshFrom };
+  return { ...m, wrapMesh, importMesh, meshFrom };
 }
 
 // bake/import.wasm: the import exports alone (with FBX).

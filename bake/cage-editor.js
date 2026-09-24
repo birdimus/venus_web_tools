@@ -4,7 +4,7 @@
 // mode to move it across them; drag elsewhere to orbit. Points are coloured
 // by the last validation: --ok, --error (inside the high mesh or behind the
 // low), --highlight (leaning), --muted before any; the selection in --ink.
-import { createOrbit, program, bounds } from './orbit.js';
+import { createOrbit, program, bounds } from '../shared/orbit.js';
 import { tokenRGB } from '../shared/ui.js';
 
 const MESH_VS = `#version 300 es

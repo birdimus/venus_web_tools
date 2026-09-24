@@ -21,6 +21,7 @@ cli/lib/router.js
 cli/lib/runtime.js
 cli/lib/zlib.js
 cli/main.js
+cli/mesh.js
 cli/normals.js
 cli/sdf.js
 dxt/lib/bcn-codec.js
@@ -33,10 +34,13 @@ dxt/lib/views.js
 font/lib/charset.js
 font/lib/font-job.js
 font/lib/layout.js
+mesh/lib/axes.js
+mesh/lib/mesh-job.js
 normals/lib/eq.js
 normals/lib/heightfield.js
 sdf/lib/preview.js
 sdf/lib/sdf-job.js
+shared/cabi.js
 shared/png.js
 shared/wasm.js
 
@@ -46,6 +50,7 @@ bake/import.wasm
 dxt/bcn.wasm
 dxt/bcn-simd.wasm
 font/font.wasm
+mesh/mesh.wasm
 normals/heightfield.wasm
 normals/heightfield-simd.wasm
 sdf/sdf.wasm

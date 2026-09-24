@@ -81,9 +81,6 @@
 .channel-card .control-grid { --cols: 3; padding: 2px 8px 6px 46px; }
 
 /* ---------- output preview ---------- */
-.view-tabs { flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.view-tabs > label { flex: 1 1 auto; }
-.view-tabs span { min-height: var(--control-h-sm); font-size: var(--fs-xs); }
 #previewCanvas { object-fit: contain; }
 .stage:not(.is-ready) > canvas { opacity: 0; }
 

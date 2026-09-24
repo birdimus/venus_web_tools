@@ -22,8 +22,6 @@
 #atlasStage { aspect-ratio: auto; background-image: none; }
 #atlasStage > canvas { height: auto; }
 #atlasStage:not(.is-ready) > canvas { opacity: 0; }
-.stage.is-stale > canvas { opacity: .45; }
-
 /* The preview sizes its backing store from its CSS box and draws on the checkerboard. */
 #previewStage { --stage-ratio: 16 / 7; }
 #previewStage:not(.is-ready) > canvas { opacity: 0; }

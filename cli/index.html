@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Command line · NYX Graphics</title>
-  <meta name="description" content="Run the NYX Graphics normal map, BCn texture, SDF and font atlas tools without their interface: call nyx.run on this page from a headless browser, or install the CLI and run it from a terminal. Same code as the web pages, same output, nothing uploaded." />
+  <meta name="description" content="Run the NYX Graphics normal map, BCn texture, SDF, font atlas, texture baking and mesh import tools without their interface: call nyx.run on this page from a headless browser, or install the CLI and run it from a terminal. Same code as the web pages, same output, nothing uploaded." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -25,6 +25,7 @@
       <a href="/sdf/">SDF</a>
       <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/mesh/">Mesh</a>
     </nav>
   </header>
   <!-- /shared:header -->
@@ -60,8 +61,10 @@ out.json     // the --json summary, parsed, when you asked for one</code></pre>
 nyx.sdf(shape, { chan: 3, size: 256, spread: 8 })
 nyx.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
 nyx.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
+nyx.bake({ high, low: { 'rock.obj': low } }, { all: true })
+nyx.mesh(fbx, { scale: 0.1, flipV: true })
 
-nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the four miss</code></pre>
+nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the six miss</code></pre>
         <p class="note">
           An option becomes its flag — <code>atlasMax: 4096</code> is
           <code>--atlas-max 4096</code>, <code>psnr: true</code> is <code>--psnr</code>,
@@ -76,15 +79,15 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the four miss</c
         <p class="note">
           Input is base64, a data: URL, a <code>Uint8Array</code> or an <code>ArrayBuffer</code>.
           Pass <code>{ 'logo.png': bytes }</code> instead of bare bytes when the name matters —
-          <code>nyx dxt</code> names its DDS after the source. Files come back as base64, which
+          <code>nyx dxt</code> names its DDS after the source, <code>nyx mesh</code> its <code>.mesh</code> after the file. Files come back as base64, which
           survives <code>page.evaluate</code>; <code>{ binary: true }</code> gives
           <code>Uint8Array</code>s, which is what you want when you have imported the module.
         </p>
         <p class="note">
           Your own page or worker can import it directly instead, from any origin:
           <code>const { sdf } = await import('https://icosahedra.com/api/nyx.js')</code>. The first
-          call to each tool fetches that tool's wasm (up to 750 KB, for bake) and keeps it for the
-          life of the page; <code>nyx.preload()</code> fetches all of it, about 1.7 MB, ahead of time. The work runs on the calling thread,
+          call to each tool fetches that tool's wasm (up to 760 KB, for bake) and keeps it for the
+          life of the page; <code>nyx.preload()</code> fetches all nine binaries, about 2.3 MB, ahead of time. The work runs on the calling thread,
           so a large atlas holds the tab still while it goes — put it in a worker if that matters.
         </p>
       </section>
@@ -96,7 +99,7 @@ sh install.sh ./nyx
 ./nyx/nyx.sh --help</code></pre>
         <p class="note">
           Faster than the browser route, scriptable, and the only way to work on files in place.
-          41 files, about 1.9 MB. No build step, no package manager, no repository to clone: this site
+          46 files, about 2.5 MB. No build step, no package manager, no repository to clone: this site
           serves the source as it is, so installing is copying. Read
           <a href="/cli/install.sh">install.sh</a> first if you would rather not run a script you have
           not seen — it fetches <a href="/cli/manifest.txt">manifest.txt</a> and the files it lists,
@@ -291,6 +294,33 @@ nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits
               </tbody>
             </table>
           </dd>
+          <dt><code>nyx mesh</code> <code>nyx.mesh()</code> <a class="cli-page-link" href="/mesh/">Mesh Importer</a></dt>
+          <dd>
+            <p>An FBX, OBJ, glTF or GLB becomes a venus <code>.mesh</code>: the engine&#x27;s vertex
+              format, MikkTSpace tangents, bounds, and the skeleton of an FBX skin. The bytes are
+              <code>venus-mesh-tool</code>&#x27;s for the same file and settings. In a browser the mesh goes
+              in as bytes or <code>{ 'dog.fbx': bytes }</code>.</p>
+            <pre class="cli-code"><code>nyx mesh dog.fbx --scale 0.1
+nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">nyx mesh arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;file&gt;</code></th><td>required</td><td>the mesh: OBJ, binary FBX 7.x, glTF (buffers inside) or GLB</td></tr>
+              <tr><th scope="row"><code>--out &lt;file&gt;</code></th><td>—</td><td>where the .mesh lands (default &lt;file&gt;.mesh in the current directory)</td></tr>
+              <tr><th scope="row"><code>--scale &lt;n&gt;</code></th><td>1</td><td>uniform scale on positions (Unreal FBX: 0.01)</td></tr>
+              <tr><th scope="row"><code>--axes &lt;x y z&gt;</code></th><td>x y z</td><td>a signed permutation of the file&#x27;s axes: venus.x, .y, .z in turn; &quot;-y z -x&quot; for Unreal&#x27;s FBX</td></tr>
+              <tr><th scope="row"><code>--flip-yz</code></th><td>off</td><td>the &quot;x z -y&quot; preset (Z-up to Y-up), venus-mesh-tool&#x27;s flip_yz</td></tr>
+              <tr><th scope="row"><code>--flip-winding</code></th><td>off</td><td>reverse every triangle (generated normals follow)</td></tr>
+              <tr><th scope="row"><code>--flip-v</code></th><td>off</td><td>v → 1 − v on every UV set: OBJ and FBX store V up, venus samples V down; glTF stores V down already</td></tr>
+              <tr><th scope="row"><code>--[no-]generate-normals</code></th><td>on</td><td>flat normals where the file has none</td></tr>
+              <tr><th scope="row"><code>--mesh &lt;name|index&gt;</code></th><td>0</td><td>which FBX geometry, by index or by name</td></tr>
+              <tr><th scope="row"><code>--bake-transform</code></th><td>off</td><td>apply the owner model&#x27;s world transform to an FBX geometry (accepted and ignored until the venus reader applies model transforms)</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no mesh warnings on stderr</td></tr>
+              </tbody>
+            </table>
+          </dd>
         </dl>
         <p class="note">
           Every argument each tool takes is below, with its default. The same tables come back from
@@ -317,8 +347,8 @@ nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits
           <div class="cli-claim">
             <h3>Checked, not claimed</h3>
             <p>The test suite runs each tool and compares the bytes against the same job driven
-              through the page's modules. The distance field, the normal and AO maps, the DDS and the
-              font atlas come out identical.</p>
+              through the page's modules. The distance field, the normal and AO maps, the DDS, the
+              font atlas and the .mesh come out identical.</p>
           </div>
           <div class="cli-claim">
             <h3>Still private</h3>
@@ -339,8 +369,9 @@ nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits
         <h2 id="input">What it reads</h2>
         <p>
           PNG, in any bit depth or colour type, as long as it is not interlaced — 16-bit input keeps its
-          full precision in <code>nyx normals</code>. Fonts are TTF, OTF or TTC. There is no JPEG or WebP
-          decoder off the browser, so convert those first.
+          full precision in <code>nyx normals</code>. Fonts are TTF, OTF or TTC. Meshes are OBJ, binary
+          FBX 7.x, glTF with its buffers inside, or GLB. There is no JPEG or WebP decoder off the
+          browser, so convert those first.
         </p>
       </section>
 

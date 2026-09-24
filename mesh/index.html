@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Mesh Importer · NYX Graphics</title>
+  <meta name="description" content="Import an FBX, OBJ, glTF or GLB mesh into a venus .mesh: pick the geometry, set scale and axes, get MikkTSpace tangents, a health report and a lit preview, byte-identical to venus-mesh-tool. Nothing is uploaded." />
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/mesh/mesh.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/">SDF</a>
+      <a href="/font/">Fonts</a>
+      <a href="/bake/">Bake</a>
+      <a href="/mesh/" aria-current="page">Mesh</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <h1 class="visually-hidden">Mesh Importer</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Import controls">
+        <section class="rail-section" aria-labelledby="sourceHeading">
+          <div class="section-heading"><span>01</span><h2 id="sourceHeading">Source</h2></div>
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept=".fbx,.obj,.gltf,.glb,.mesh" aria-label="Choose a mesh file" />
+            <span class="drop-art" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 8v8l8 5 8-5V8l-8-5Zm0 0v18M4 8l8 5 8-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Mesh file</strong>
+              <small id="fileName">FBX, OBJ, glTF, GLB or venus .mesh · stays in this tab</small>
+            </span>
+          </label>
+          <dl class="meta-grid source-meta" id="sourceMeta">
+            <dt>Format</dt><dd id="metaFormat">—</dd>
+            <dt>Units</dt><dd id="metaUnits">—</dd>
+            <dt>Meshes</dt><dd id="metaMeshes">—</dd>
+            <dt>Models</dt><dd id="metaModels">—</dd>
+          </dl>
+          <div class="select-row">
+            <label for="geometry">Geometry</label>
+            <select id="geometry" aria-label="Which mesh geometry to export" disabled><option>—</option></select>
+          </div>
+          <p class="note" id="sourceNote">Drop a file. An FBX lists its meshes here; OBJ and glTF import as one.</p>
+        </section>
+
+        <fieldset id="importControls" disabled>
+          <section class="rail-section" aria-labelledby="transformHeading">
+            <div class="section-heading"><span>02</span><h2 id="transformHeading">Transform</h2></div>
+            <div class="field-grid transform-grid">
+              <label class="field"><span>Scale</span><input id="scale" type="number" min="0" step="any" value="1" inputmode="decimal" /></label>
+              <label class="field"><span>Axes preset</span>
+                <select id="axesPreset">
+                  <option value="identity" selected>Identity</option>
+                  <option value="zup">Z-up to Y-up</option>
+                  <option value="unreal">Unreal FBX</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+            </div>
+            <label class="field axes-field" id="axesField"><span>Axes</span><input id="axes" type="text" value="x y z" readonly spellcheck="false" autocomplete="off" aria-describedby="axesNote" /></label>
+            <p class="note" id="axesNote">X stays · Y stays · Z stays</p>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Flip winding</strong><small>Reverse every triangle. venus culls clockwise faces: a mesh that vanishes with Cull on is wound the other way.</small></span>
+              <span class="switch"><input id="flipWinding" type="checkbox" role="switch" /><span></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Flip V</strong><small>OBJ and FBX store V up and venus samples V down; tick this for sources not already in venus space. glTF stores V down already.</small></span>
+              <span class="switch"><input id="flipV" type="checkbox" role="switch" /><span></span></span>
+            </label>
+            <p class="note">Unreal FBX is meant with scale 0.01, Flip winding and Flip V.</p>
+          </section>
+
+          <section class="rail-section" aria-labelledby="attributesHeading">
+            <div class="section-heading"><span>03</span><h2 id="attributesHeading">Attributes</h2></div>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Generate normals</strong><small>Flat normals where the file has none.</small></span>
+              <span class="switch"><input id="generateNormals" type="checkbox" role="switch" checked /><span></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Bake node transform</strong><small id="bakeNote">Apply the owner model's world transform to the vertices. FBX only.</small></span>
+              <span class="switch"><input id="bakeTransform" type="checkbox" role="switch" /><span></span></span>
+            </label>
+            <p class="note">Tangents are always MikkTSpace on uv0, vertices split where corners disagree. uv2–uv5 are stored as f16; skinned meshes drop uv4 and uv5.</p>
+          </section>
+        </fieldset>
+
+        <section class="rail-section" aria-labelledby="outputHeading">
+          <div class="section-heading"><span>04</span><h2 id="outputHeading">Output</h2></div>
+          <button class="btn btn-primary btn-block" id="dlMesh" type="button" disabled>Download .mesh</button>
+          <p class="note" id="outputNote">Byte-identical to venus-mesh-tool for the same file and settings.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane" aria-label="Preview">
+        <div class="pane-head">
+          <div class="pane-title"><strong>Preview</strong><span class="mono-label" id="previewInfo">the exported .mesh, as venus loads it</span></div>
+          <label class="check"><input type="checkbox" id="wireframe" /><span>Wireframe</span></label>
+          <label class="check"><input type="checkbox" id="cull" /><span>Cull</span></label>
+          <select id="upAxis" aria-label="Up axis"><option value="y">Y up</option><option value="z">Z up</option></select>
+        </div>
+        <div class="tabs view-tabs" role="radiogroup" aria-label="Preview view">
+          <label><input type="radio" name="viewMode" value="lit" checked /><span>Lit</span></label>
+          <label><input type="radio" name="viewMode" value="normals" /><span>Normals</span></label>
+          <label><input type="radio" name="viewMode" value="tangents" /><span>Tangents</span></label>
+          <label><input type="radio" name="viewMode" value="uv" /><span>UV</span></label>
+          <label><input type="radio" name="viewMode" value="colour" /><span>Colour</span></label>
+          <label><input type="radio" name="viewMode" value="weights" /><span>Weights</span></label>
+        </div>
+        <div class="stage preview-stage" id="previewStage">
+          <canvas id="previewCanvas" aria-label="The exported mesh"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 8v8l8 5 8-5V8l-8-5Zm0 0v18M4 8l8 5 8-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              <strong id="previewTitle">Preview</strong>
+              <span id="previewNote">The mesh appears here as venus will load it: decoded from the exported bytes.</span>
+            </div>
+          </div>
+        </div>
+        <progress class="progress" id="progress" max="100" value="0" aria-label="Import progress"></progress>
+        <div class="statusbar">
+          <span id="status" role="status">Waiting for a mesh</span>
+          <span id="fileInfo">—</span>
+        </div>
+        <div class="pane-foot"><span>Drag to orbit · right- or shift-drag to pan · wheel to zoom · double-click to frame</span></div>
+      </section>
+
+      <aside class="panel pane report-pane" aria-label="Report">
+        <div class="pane-head">
+          <div class="tabs" role="radiogroup" aria-label="Report section">
+            <label><input type="radio" name="report" value="summary" checked /><span>Summary</span></label>
+            <label><input type="radio" name="report" value="health" /><span>Health</span></label>
+            <label><input type="radio" name="report" value="skeleton" /><span>Skeleton</span></label>
+            <label><input type="radio" name="report" value="header" /><span>Header</span></label>
+          </div>
+        </div>
+        <div class="report-body">
+          <section class="report-section" data-report="summary" aria-label="Summary">
+            <dl class="meta-grid" id="summary"><dt>Vertices</dt><dd>—</dd></dl>
+            <h3 class="report-title">Vertex format</h3>
+            <table class="attr-table" id="vertexFormat">
+              <thead><tr><th scope="col">Attribute</th><th scope="col">Type</th><th scope="col">Offset</th><th scope="col">Size</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </section>
+          <section class="report-section" data-report="health" aria-label="Health">
+            <p class="note" id="healthNote">What venus's health report and the export found, worst first.</p>
+            <ul class="health-list" id="healthList"></ul>
+          </section>
+          <section class="report-section" data-report="skeleton" aria-label="Skeleton">
+            <p class="note" id="skeletonNote">Bones as the file stores them, children under their parents.</p>
+            <ul class="bone-tree" id="boneTree"></ul>
+          </section>
+          <section class="report-section" data-report="header" aria-label="Header">
+            <pre class="header-text" id="headerText">The .mesh file's YAML header appears here.</pre>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <template id="attrRow"><tr><th scope="row"></th><td></td><td></td><td></td></tr></template>
+  <template id="healthItem"><li><span class="health-dot" aria-hidden="true"></span><span class="health-text"></span></li></template>
+
+  <!-- shared:footer -->
+  <footer class="suitefoot"><a href="/cli/">CLI</a><a href="/credits/">Credits &amp; licenses</a></footer>
+  <!-- /shared:footer -->
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

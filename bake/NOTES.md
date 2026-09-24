@@ -86,7 +86,8 @@ What building it changed, each also corrected in place below:
 - `core/bake` does not depend on `core/math` (its SIMD paths could order a dot
   product differently per target), and threads with `std::thread::scope`, not
   rayon: `bake_threads` writes the bytes `Job::step` writes.
-- The page adds `orbit.js` (the camera the preview and the editor share) and
+- The page adds `orbit.js` (the camera the preview and the editor share; now
+  `shared/orbit.js`, moved to be shared with the Mesh Importer, 2026-09-23) and
   needs no `lib/mesh-import.js` or `lib/testgeo.js`: import is in
   `bake-job.js`, the test pairs in the wasm (`bake_testgeo`). The worker
   protocol as built is in the site CLAUDE.md's `bake/` section.
@@ -327,7 +328,9 @@ bake/
   bake-worker.js       one module worker: import.wasm + bake.wasm, one job at a time
   bake-gpu.js          WebGPU device, buffers, tiled dispatch, readback
   kernels.wgsl         the GPU kernels, fetched by bake-gpu.js
-  preview-gl.js        WebGL2 lit preview of the low mesh with a baked map
+  preview-gl.js        WebGL2 lit preview of the low mesh with a baked map (now
+                       shared/mesh-preview.js, with shared/orbit.js: moved to be
+                       shared with the Mesh Importer, 2026-09-23)
   cage-editor.js       WebGL2 cage editor (orbit, pick, push-pull, nudge, inflate)
   check.html           both backends on the test pairs, by hand
   lib/
@@ -342,7 +345,8 @@ Gone from the prototype: `png16.js` (`shared/png.js`), `mikktspace.js`,
 `normals.js`, `obj.js`, `bvh.js`, `shaders.js`, `baker.js`. Kept in spirit:
 `cage.js`, `testgeo.js`, `preview.js` → `preview-gl.js` (canonical pixels
 through `setPixels`, correct row order, the GGX shader from
-`normals/preview-gl.js`, colours through `tokenRGB`), `viewport.js` →
+`normals/preview-gl.js`, colours through `tokenRGB`; since 2026-09-23
+`shared/mesh-preview.js`, shared with the Mesh Importer), `viewport.js` →
 `cage-editor.js` (same interaction; vertex colours from `--ok`, `--error`,
 `--accent`), and the AO shader's structure as the seed of `kernels.wgsl`.
 

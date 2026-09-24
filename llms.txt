@@ -1,13 +1,14 @@
 # NYX Graphics — icosahedra.com
 
 > Normal maps, BCn/DDS texture compression, signed distance fields, SDF/MSDF
-> font atlases and high-to-low mesh baking. Everything runs locally — the pages
-> in a tab, the same tools in a headless browser or a shell. Nothing is uploaded.
+> font atlases, high-to-low mesh baking and FBX/OBJ/glTF import to the venus
+> .mesh format. Everything runs locally — the pages in a tab, the same tools in
+> a headless browser or a shell. Nothing is uploaded.
 
 ## Agents: do not automate the tool pages
 
-/normals/, /dxt/, /sdf/, /font/ and /bake/ only give results back as browser
-downloads.
+/normals/, /dxt/, /sdf/, /font/, /bake/ and /mesh/ only give results back as
+browser downloads.
 Use one of the two routes below; both run the pages' own modules and the same
 wasm, so the bytes are identical to what the download buttons produce.
 
@@ -26,7 +27,7 @@ From your own page or worker, any origin:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx          # 41 files, ~1.9 MB, no build step
+sh install.sh ./nyx          # 46 files, ~2.5 MB, no build step
 ./nyx/nyx.sh sdf logo.png --chan 3 --size 256
 ```
 
@@ -39,6 +40,7 @@ input       base64 | data: URL | Uint8Array | ArrayBuffer
             { 'logo.png': bytes } when the name matters — nyx dxt names its DDS after it
             nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
             nyx.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
+            nyx.mesh takes one mesh: bytes or { 'dog.fbx': bytes } (the name picks the format and the output's stem)
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
             an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
@@ -52,7 +54,7 @@ stderr      progress and errors, as the shell would have printed them
 nyx.spec('sdf')      every option of one tool, with its default, range and help,
                      keyed the way you would write it — ask rather than guess
 nyx.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
-nyx.preload()                                         fetch every tool's wasm (~1.7 MB) early
+nyx.preload()                                         fetch every tool's wasm (~2.3 MB) early
 
 An option a tool does not have comes back as exitCode 1 and a stderr naming
 every option it does have, so a wrong guess costs one call, not a lookup.
@@ -226,6 +228,34 @@ nyx bake <high> <low> [options]
   --quiet                   off      no progress or mesh warnings on stderr
 ```
 
+## nyx mesh · nyx.mesh(input, options)
+
+An FBX, OBJ, glTF or GLB becomes a venus .mesh: the engine's 64-byte vertex
+format, MikkTSpace tangents on uv0 (vertices split where corners disagree),
+bounds, skeleton and bind poses from an FBX skin. In a browser the mesh goes
+in as bytes or { 'dog.fbx': bytes }; the output is <stem>.mesh. The bytes are
+byte-identical to venus-mesh-tool's for the same file and settings. Axes are
+a signed permutation: "x z -y" means venus.x = in.x, venus.y = in.z,
+venus.z = -in.y. OBJ and FBX store V up and venus samples V down, so
+--flip-v for sources not already in venus space; glTF stores V down already.
+
+```
+nyx mesh <file> [options]
+  file                  the mesh: OBJ, binary FBX 7.x, glTF (buffers inside) or GLB
+
+  --out <file>              —        where the .mesh lands (default <file>.mesh in the current directory)
+  --scale <n>               1        uniform scale on positions (Unreal FBX: 0.01)
+  --axes <x y z>            x y z    a signed permutation of the file's axes: venus.x, .y, .z in turn, "-y z -x" for Unreal's FBX
+  --flip-yz                 off      the "x z -y" preset (Z-up to Y-up), venus-mesh-tool's flip_yz
+  --flip-winding            off      reverse every triangle (generated normals follow)
+  --flip-v                  off      v → 1 − v on every UV set
+  --[no-]generate-normals   on       flat normals where the file has none
+  --mesh <name|index>       0        which FBX geometry, by index or by name
+  --bake-transform          off      apply the owner model's world transform to an FBX geometry (accepted and ignored until the venus reader applies model transforms)
+  --json                    off      print the summary as JSON on stdout
+  --quiet                   off      no mesh warnings on stderr
+```
+
 ## Pages
 
 - <https://icosahedra.com/normals/> — normal, height and cavity-AO maps, five-band EQ, 16-bit, optional on-device AI depth (browser only)
@@ -233,6 +263,7 @@ nyx bake <high> <low> [options]
 - <https://icosahedra.com/sdf/> — 1-, 2- or 3-channel distance fields
 - <https://icosahedra.com/font/> — SDF/MSDF/MTSDF atlases, msdf-atlas-gen JSON, venus .font
 - <https://icosahedra.com/bake/> — normal, height, AO, thickness and bent-normal maps from a high mesh onto a low mesh, cage editor, lit preview
+- <https://icosahedra.com/mesh/> — FBX, OBJ, glTF or GLB into a venus .mesh, with a report and a preview of what the engine loads
 - <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.nyx`
 - <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
 - <https://icosahedra.com/credits/> — third-party notices and licenses
@@ -240,6 +271,6 @@ nyx bake <high> <low> [options]
 ## Notes
 
 - Nothing is uploaded by any route: every request is for this site's own files.
-- The compression, distance-field, font and baking code is compiled Rust (the
-  venus engine) shipped as WebAssembly, used unchanged by the pages, the browser
-  route and the CLI.
+- The compression, distance-field, font, baking and mesh import/export code is
+  compiled Rust (the venus engine) shipped as WebAssembly, used unchanged by the
+  pages, the browser route and the CLI.
