@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Credits &amp; licenses · NYX Graphics</title>
-  <meta name="description" content="Third-party notices and licenses for the NYX Graphics tools: the msdfgen and MikkTSpace ports, the FBX reader behind the Texture Baker and the Mesh Importer, the depth model and runtime, papers and fonts." />
+  <meta name="description" content="Third-party notices and licenses for the NYX Graphics tools: the msdfgen and MikkTSpace ports, the depth model and runtime, papers and fonts." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -138,8 +138,6 @@ DEALINGS IN THE SOFTWARE.</pre>
           <dd>Yevhenii Reizner's TrueType and OpenType parser, compiled into font.wasm to read faces, metrics, outlines and the kerning table of the font you load. Version 0.25.1.</dd>
           <dt><a href="https://github.com/alexheretic/ab-glyph" rel="noopener">ab_glyph_rasterizer</a> <span class="mono-label">Apache License 2.0</span></dt>
           <dd>Alex Butler's coverage rasterizer, compiled into font.wasm to trace each glyph's outline at the raster factor before its distance field is built. Version 0.1.8.</dd>
-          <dt><a href="https://github.com/lo48576/fbxcel-dom" rel="noopener">fbxcel-dom</a> and <a href="https://github.com/lo48576/fbxcel" rel="noopener">fbxcel</a> <span class="mono-label">MIT License or Apache License 2.0</span></dt>
-          <dd>YOSHIOKA Takuma's FBX 7.4 reader, compiled into import.wasm, which the Texture Baker fetches only when you load an FBX, and into mesh.wasm, which the Mesh Importer fetches on load. Versions 0.0.10 and 0.9.0, with their dependencies: libflate and libflate_lz77, indextree, mint and rgb (MIT License); adler32 (zlib License); anyhow, bytemuck, cfg-if, crc32fast, hashbrown, ahash, log, once_cell, rle-decode-fast and string-interner (MIT License or Apache License 2.0).</dd>
         </dl>
       </section>
 

@@ -67,12 +67,13 @@ export function mapBits(maps) {
 export { utf8Encode, utf8Decode };
 
 // Whether a file goes to import.wasm: bake.wasm reads OBJ and glTF itself.
+// By name, or by the binary magic, or by an ASCII file's header comment or
+// FBXHeaderExtension near the top (the same rule as venus's Format::sniff).
 export function isFBX(name, bytes) {
   if (/\.fbx$/i.test(name || '')) return true;
-  const magic = 'Kaydara FBX Binary';
-  if (!bytes || bytes.length < magic.length) return false;
-  for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic.charCodeAt(i)) return false;
-  return true;
+  if (!bytes || bytes.length < 5) return false;
+  const head = String.fromCharCode(...bytes.subarray(0, Math.min(bytes.length, 4096)));
+  return head.startsWith('Kaydara FBX Binary') || head.startsWith('; FBX') || head.includes('FBXHeaderExtension');
 }
 
 // A file into a bake module: OBJ and glTF directly, an FBX through

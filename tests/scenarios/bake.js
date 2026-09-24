@@ -6,7 +6,7 @@
 // through the Mesh Importer's reader, health, and the
 // PNG writers. The numbers behind them (the heightfield's angular error, the
 // cube's frames, wasm == native) are venus core/bake's tests.
-import { tinyFBX, tinyGLB, tinyOBJ, randomBytes } from '../lib/harness.js';
+import { tinyFBX, tinyFBXAscii, tinyGLB, tinyOBJ, randomBytes } from '../lib/harness.js';
 
 const ALL = ['normal', 'height', 'ao', 'thickness', 'bent'];
 const HF = { width: 64, height: 64, units: true, front: 0.5, back: 0.1, aoRays: 8, padding: 4 };
@@ -166,7 +166,7 @@ export async function run(api) {
   const modules = { importer: () => api.importer(), reader: () => api.reader() };
   const cubeMesh = api.runMeshJob(await api.reader(), 'cube.obj', api.utf8Encode(tinyOBJ()), { flipV: true }).bytes;
   const loaded = {};
-  for (const [name, bytes] of [['cube.obj', api.utf8Encode(tinyOBJ())], ['cube.glb', tinyGLB()], ['cube.fbx', tinyFBX()], ['cube.mesh', cubeMesh]]) {
+  for (const [name, bytes] of [['cube.obj', api.utf8Encode(tinyOBJ())], ['cube.glb', tinyGLB()], ['cube.fbx', tinyFBX()], ['cube-ascii.fbx', api.utf8Encode(tinyFBXAscii())], ['cube.mesh', cubeMesh]]) {
     loaded[name] = await api.loadMesh(mod, name, bytes, modules);
   }
   out['load.formats'] = Object.fromEntries(Object.entries(loaded).map(([n, l]) => [n, l.format]));
@@ -180,6 +180,8 @@ export async function run(api) {
   out['load.mesh.uvsAreTheOBJs'] = placed(loaded['cube.mesh'].mesh) === placed(loaded['cube.obj'].mesh) ? 'the OBJ\'s positions and UVs' : 'DIFFER';
   // Sniffed by its bytes: the browser's flat call passes a mesh without a name.
   out['load.mesh.sniffed'] = (await api.loadMesh(mod, '', cubeMesh, modules)).format;
+  out['load.fbx.ascii.sniffed'] = (await api.loadMesh(mod, '', api.utf8Encode(tinyFBXAscii()), modules)).format;
+  out['load.fbx.ascii.asBinary'] = meshSummary(loaded['cube-ascii.fbx'].mesh).positions.every((v, i) => v === loaded['cube.fbx'].mesh.positions()[i]) ? 'the binary cube' : 'DIFFERS';
   out['load.mesh.v1'] = await caught(() => api.loadMesh(mod, 'old.mesh', api.utf8Encode('MESH\0\0\0\0'), modules));
   out['load.garbage'] = await caught(() => api.loadMesh(mod, 'x.glb', randomBytes(64, 5), modules));
   out['load.empty'] = await caught(() => api.loadMesh(mod, 'x.obj', new Uint8Array(0), modules));

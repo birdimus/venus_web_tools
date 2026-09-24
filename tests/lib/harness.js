@@ -492,6 +492,24 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   return w.done();
 }
 
+// tinyFBX()'s default cube as ASCII FBX 7.4, the way the SDK writes text: the
+// same arrays, `*N { a: ... }` for each, object names spelled "Class::Name".
+export function tinyFBXAscii() {
+  const positions = CUBE_CORNERS.flat();
+  const pvi = [], faceNormals = [], uvIndex = [];
+  CUBE_FACES.forEach(([q, n]) => q.forEach((c, k) => { pvi.push(k === 3 ? ~c : c); faceNormals.push(...n); uvIndex.push(k); }));
+  const arr = (name, values, depth) => `${'\t'.repeat(depth)}${name}: *${values.length} {\n${'\t'.repeat(depth + 1)}a: ${values.join(',')}\n${'\t'.repeat(depth)}}\n`;
+  return '; FBX 7.4.0 project file\n; a cube, as tests/lib/harness.js tinyFBX() writes it in binary\n\n'
+    + 'Documents:  {\n\tDocument: 999, "Document::Scene", "Scene"\n}\n'
+    + 'Objects:  {\n\tGeometry: 1000, "Geometry::cube", "Mesh" {\n'
+    + arr('Vertices', positions, 2) + arr('PolygonVertexIndex', pvi, 2)
+    + '\t\tLayerElementNormal: 0 {\n\t\t\tVersion: 101\n\t\t\tMappingInformationType: "ByPolygonVertex"\n\t\t\tReferenceInformationType: "Direct"\n'
+    + arr('Normals', faceNormals, 3) + '\t\t}\n'
+    + '\t\tLayerElementUV: 0 {\n\t\t\tVersion: 101\n\t\t\tName: "map1"\n\t\t\tMappingInformationType: "ByPolygonVertex"\n\t\t\tReferenceInformationType: "IndexToDirect"\n'
+    + arr('UV', QUAD_UV.flat(), 3) + arr('UVIndex', uvIndex, 3) + '\t\t}\n'
+    + '\t}\n}\nConnections:  {\n}\n';
+}
+
 // The cube as a GLB: 24 vertices (4 per face) with normals and UVs (glTF's v
 // runs down: stored as 1 - v), 36 u16 indices, under a node scaled by 2 and
 // moved +1 in x.

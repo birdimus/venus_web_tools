@@ -23,6 +23,14 @@ plan, the text below says so and **Status** lists it. Sections:
 
 Done: V1–V4, G1, G2, W0–W2, C, S. Everything is uncommitted, in both repos.
 
+**FBX reader (2026-09-24)**: `import.wasm` and `mesh.wasm` no longer carry
+`fbxcel-dom`; venus `core/mesh_import` reads binary and ASCII FBX 7.x with
+its own reader (`fbx/` there; the crate has zero dependencies again), held
+to the old one by a tree-equality gate over 695 files, dogHero's bytes and
+this repo's goldens. `import.wasm` went from 465 KB to 338 KB. The §10 risk
+line about fbxcel covering 7.4 only is history; the `/credits/` entry went
+with the crate.
+
 **`.mesh` input (2026-09-24, the first §9 item done)**: a venus `.mesh` loads
 into any of the three slots. The worker fetches `mesh/mesh.wasm` (the Mesh
 Importer's reader) the way it fetches `import.wasm` for FBX, reads the file

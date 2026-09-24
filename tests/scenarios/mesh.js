@@ -6,7 +6,7 @@
 // files, so a change that moves one here must move it there for the same
 // reason. Then every knob, the file reader on the exported bytes, the
 // refusals, and the axis and report formatters the page and the CLI share.
-import { tinyFBX, tinyGLB, tinyOBJ } from '../lib/harness.js';
+import { tinyFBX, tinyFBXAscii, tinyGLB, tinyOBJ } from '../lib/harness.js';
 
 const FIXTURES = {
   'tiny.fbx': () => tinyFBX(),
@@ -201,6 +201,19 @@ export async function run(api) {
     out['report.formatBytes'] = [0, 1023, 1024, 1536, 1048576, 708144].map(api.formatBytes);
     out['report.sig'] = [0, 1, 1.732, 123.456, 0.00123, NaN].map(api.sig);
   }
+  // The ASCII spelling of tiny.fbx (venus's own reader, 2026-09-24): the same
+  // listing and the same bytes as the binary file, so the ASCII path is held
+  // to the cross-repo gate through it.
+  {
+    const ascii = api.utf8Encode(tinyFBXAscii());
+    const source = mod.open('tiny-ascii.fbx', ascii);
+    out['source.tiny-ascii.fbx'] = source.info;
+    out['source.tiny-ascii.fbx.asBinary'] = JSON.stringify(source.info) === JSON.stringify(out['source.tiny.fbx']) ? 'the same listing' : 'DIFFERS';
+    out['export.tiny-ascii.fbx.asBinary'] = same(source.export().bytes, exported['tiny.fbx'].bytes);
+    source.free();
+    out['errors.fbx61'] = caught(() => mod.open('old.fbx', api.utf8Encode('; FBX 6.1.0 project file\nObjects:  {\n}\n')));
+  }
+
   // The vertex inspector's picking over the exported cube's decoded arrays
   // (mesh/lib/pick.js): a ray at the +x face lands on it, and the corner
   // nearest the hit is one of three vertices the file keeps at that point,

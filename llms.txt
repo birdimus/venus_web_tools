@@ -243,7 +243,7 @@ venus.z = -in.y. OBJ and FBX store V up and venus samples V down, so
 
 ```
 nyx mesh <file> [options]
-  file                  the mesh: OBJ, binary FBX 7.x, glTF (buffers inside) or GLB
+  file                  the mesh: OBJ, FBX 7.x (binary or ASCII), glTF (buffers inside) or GLB
 
   --out <file>              —        where the .mesh lands (default <file>.mesh in the current directory)
   --scale <n>               1        uniform scale on positions (Unreal FBX: 0.01)

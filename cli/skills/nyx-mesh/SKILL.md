@@ -18,7 +18,7 @@ nyx mesh <file> [options]
 nyx mesh --help             # the full flag table with defaults
 ```
 
-- Input: OBJ, binary FBX 7.x (ASCII FBX is refused: save as binary), glTF
+- Input: OBJ, FBX 7.x binary or ASCII (FBX 6.x is refused: re-export as 7.x), glTF
   with its buffers inside (`data:` URIs), or GLB. Output: `<file>.mesh` in the
   current directory, or `--out <path>`.
 - `--scale 1`: uniform scale on positions. Unreal FBX is centimetres: `0.01`.

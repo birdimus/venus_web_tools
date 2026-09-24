@@ -6,7 +6,7 @@
 // page's lib modules, compared with what the CLI wrote. That is the claim the
 // CLI makes — a default run writes what the page's download button writes —
 // and it is checked here rather than asserted in a README.
-import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, tinyFBX, tinyGLB, tinyOBJ, concatBytes } from '../lib/harness.js';
+import { shapeRGBA, heightField, randomBytes, png16, zlibStored, tinyTTF, tinyTTC, tinyFBX, tinyFBXAscii, tinyGLB, tinyOBJ, concatBytes } from '../lib/harness.js';
 
 // --- the page paths the CLI has to reproduce ---
 import { createSdf, runSdfJob } from '../../sdf/lib/sdf-job.js';
@@ -405,6 +405,8 @@ export async function run(api) {
     out['mesh.badName'] = await api.cli(['mesh', 'cube.fbx', '--mesh', 'nope', '--quiet'], cube);
     const byName = await api.cli(['mesh', 'cube.fbx', '--mesh', 'cube', '--quiet'], cube);
     out['mesh.byName'] = same(byName.written['cube.mesh'], run.written['cube.mesh']);
+    const ascii = await api.cli(['mesh', 'cube.fbx', '--quiet'], { 'cube.fbx': utf8Encode(tinyFBXAscii()) });
+    out['mesh.ascii'] = same(ascii.written['cube.mesh'], run.written['cube.mesh']);
     out['mesh.help'] = (await api.cli(['mesh', '--help'])).stdout;
 
     // Parity: the same job off the page's modules, and the CLI's defaults

@@ -139,7 +139,7 @@ palette, with or without alpha, `tRNS` in all three forms. There is no canvas
 here to decode JPEG or WebP, and no decoder for them is worth carrying. Colour
 chunks (`gAMA`, `iCCP`, `sRGB`) are ignored, so a file that carries one can
 differ from what a browser shows. `nyx bake` and `nyx mesh` read meshes: OBJ,
-binary FBX 7.x, glTF with its buffers inside, GLB.
+FBX 7.x (binary or ASCII), glTF with its buffers inside, GLB.
 
 16-bit input keeps its precision in `nyx normals` (through `shared/png.js`
 `decodePNG16`, as on the page); elsewhere it is reduced to 8 bits by

@@ -17,7 +17,7 @@ export const spec = {
   usage: 'nyx mesh <file> [options]',
   summary: 'An FBX, OBJ, glTF or GLB into a venus .mesh: MikkTSpace tangents, the engine\'s vertex format, byte-identical to venus-mesh-tool.',
   positional: [
-    { name: 'file', required: true, help: 'the mesh: OBJ, binary FBX 7.x, glTF (buffers inside) or GLB' },
+    { name: 'file', required: true, help: 'the mesh: OBJ, FBX 7.x (binary or ASCII), glTF (buffers inside) or GLB' },
   ],
   options: {
     out: { type: 'string', def: null, value: 'file', help: 'where the .mesh lands (default <file>.mesh in the current directory)' },
