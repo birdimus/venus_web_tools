@@ -172,6 +172,10 @@ when non-default (to keep older readers happy for clips using no addition).
 Built 2026-09-24. venus: format additions `77e2979f`, the range `5b7fbf45`,
 the ops `f66c68aa`, the tool keys `9159a378`, the wasm ABI `fbc4bd55`, loop
 detection without the root and the cycle pins `f9ae5f88`, the deterministic
-quantiser `e447d39b` and `ac103e93`. Site: steps 1–4 and 10–11 as commits on
-`main`. The fourteen clip digests (`tiny-anim`, thirteen `tiny-cycle` ops)
-are pinned identically in both repos.
+quantiser `e447d39b` and `ac103e93`, the design doc's §11 and the crate docs
+`9356730b`. Site: steps 1–4 and 10–12 as commits on `main`, `nyx anim` /
+`nyx.anim()` last (`e1d341a`: the flag table in `llms.txt` and on `/cli/`,
+the skill, `anim.parity*` and `browser.flat.anim*` holding the CLI and the
+flat call to the page's driver). The fourteen clip digests (`tiny-anim`,
+thirteen `tiny-cycle` ops) are pinned identically in both repos; the suite
+is 1104 checks. Every step of §4 is done; §5 lists what is not built.
