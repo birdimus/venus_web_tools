@@ -249,15 +249,14 @@ export async function run(api) {
   out['anim.export.tiny-anim.default'] = a.bytes;
   out['anim.export.tiny-anim.report'] = { report: a.report, lines: a.lines, warnings: a.warnings };
   out['anim.export.tiny-anim.pose'] = { t0: a.pose(0), t05: a.pose(0.5), t1: a.pose(1) };
+  out['anim.export.tiny-anim.rate'] = a.rate;
   const a15 = anim.export(animSource, { fps: 15, loop: true });
-  out['anim.export.tiny-anim.fps15loop'] = { report: a15.report, lines: a15.lines, bytes: digest(a15.bytes) };
+  out['anim.export.tiny-anim.fps15loop'] = { report: a15.report, lines: a15.lines, rate: a15.rate, bytes: digest(a15.bytes) };
   a15.free();
-  // Velocity on every variable track (the tip's rotation): per-frame deltas
-  // the engine blends as a cubic; the loader reads them back.
-  const aVel = anim.export(animSource, { velocity: 'always' });
-  out['anim.export.tiny-anim.velocityAlways'] = { report: aVel.report, lines: aVel.lines, bytes: digest(aVel.bytes), pose05: aVel.pose(0.5) };
-  aVel.free();
-  out['anim.errors.velocity'] = caught(() => anim.export(animSource, { velocity: 'sometimes' }));
+  const aFile = anim.export(animSource, { fps: 'file' });
+  out['anim.export.tiny-anim.fileRate'] = { rate: aFile.rate, same: same(aFile.bytes, a.bytes) };
+  aFile.free();
+  out['anim.errors.fps'] = caught(() => anim.export(animSource, { fps: 'sometimes' }));
   // The exported mesh as the skeleton: the same bones, the same clip.
   const meshFile = mod.openFile(animSource.export().bytes);
   const aMesh = anim.export(animSource, { skeleton: meshFile.handle });
