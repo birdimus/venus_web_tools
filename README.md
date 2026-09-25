@@ -10,13 +10,14 @@ Static site for game-dev graphics tools (icosahedra.com, "NYX Graphics"). Everyt
 - `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
 - `/bake/` — Texture Baker (high + low mesh as OBJ, glTF, FBX or venus .mesh → normal, height, AO, thickness and bent-normal maps; MikkTSpace, cage editor, lit preview)
 - `/mesh/` — Mesh Importer (FBX, OBJ, glTF or GLB → venus `.mesh`, byte-identical to `venus-mesh-tool`; six preview views, health report, `.mesh` viewer)
+- `/anim/` — Animation Importer (a rig plus FBX takes → venus `.anim` clips, byte-identical to `venus-mesh-tool anim`: trim, loop detection and blend, mirror, additive, root motion, events; the rig posed by the engine's own sampler; `.anim` viewer)
 - `/cli/` — the tools without their interface: `nyx.run` and `nyx.<tool>` on the page for a browser, install instructions for a shell
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 
 ## Layout
 - `shared/` — design tokens, base and component CSS, self-hosted fonts, `ui.js`, `mesh-preview.js` and `orbit.js` (the WebGL2 mesh preview and orbit camera the baker and the importer share), `cabi.js` (the C-ABI scaffolding their wasm drivers share), canonical header and footer snippets
 - `ad/` — the sponsored slot (CSS, canonical markup, photo); not linked from any page at the moment
-- `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules
+- `<tool>/index.html`, `<tool>.css`, `app.js` — the page; `<tool>/lib/` — DOM-free processing modules (`anim/` drives `mesh/lib/anim-job.js`, the animation half of `mesh/mesh.wasm`)
 - `normals/vendor/`, `normals/models/` — the self-hosted AI depth runtime (Transformers.js, ONNX Runtime) and model (Depth Anything V2 Small, fp16 and q8), loaded on first use
 - `cli/`, `nyx.sh` — the same tools on the command line: `cli/` imports the pages' `lib/` modules and drives the same wasm, so nothing is copied (see `cli/README.md`)
 - `api/nyx.js` — the same CLI in a browser tab: `fetch` and base64 where `cli/lib/runtime.js` has `readFile` and `writeFile`, so `cli/` itself stays DOM-free and network-free. Loaded by `/cli/`, importable from any origin

@@ -457,6 +457,37 @@ progress.progress::-moz-progress-bar { background: var(--accent); }
 .ad-wrap { display: none; }
 
 /* ---------- breakpoints ---------- */
+/* ---- The mesh pages (the importers, the baker's preview): a file's facts
+   under a drop, a preview stage in the pane head's company, a report pane of
+   tabbed sections. Each page's :has() rule picks its sections. ---- */
+.source-meta { margin-top: var(--sp-3); }
+.drop.is-error .drop-copy small { color: var(--error); }
+.pane-head > .check { flex: none; }
+.pane-head > select { flex: none; }
+.pane-title .mono-label { overflow: hidden; text-overflow: ellipsis; }
+.preview-stage { --stage-ratio: 4 / 3; touch-action: none; }
+.preview-stage > canvas { position: absolute; inset: 0; }
+.preview-stage:not(.is-ready) > canvas { visibility: hidden; }
+.preview-stage.is-unsupported .empty { display: grid; }
+/* A view the file cannot show (no colours, no bones). */
+.tabs input:disabled + span { opacity: .35; }
+.report-body { padding: 12px; max-height: calc(100vh - var(--suitebar-h) - 120px); overflow: auto; }
+.report-section { display: none; }
+.report-title { margin: 12px 0 6px; color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.attr-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-xs); }
+.attr-table :is(td, th) { padding: 3px 6px; border-bottom: 1px solid var(--line-faint); text-align: left; }
+.attr-table thead th { color: var(--dim); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; }
+.attr-table tbody th { font-weight: 600; }
+.attr-table td:nth-child(n + 3) { text-align: right; }
+.health-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.health-list li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: var(--fs-sm); line-height: 1.4; }
+.health-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
+.health-list li.is-info .health-dot { background: var(--ok); }
+.health-list li.is-warn .health-dot { background: var(--warn); }
+.health-list li.is-error .health-dot { background: var(--error); }
+.health-list li.is-error .health-text { color: var(--error); }
+.header-text { margin: 0; white-space: pre; overflow: auto; color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-2xs); line-height: 1.45; }
+
 @media (max-width: 1180px) {
   .workbench { grid-template-columns: var(--wb-cols-lg, 232px minmax(350px, 1.35fr) minmax(270px, .76fr)); }
 }

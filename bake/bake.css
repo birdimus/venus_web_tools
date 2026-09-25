@@ -34,9 +34,7 @@
 .map-stage > canvas { position: absolute; inset: 0; object-fit: contain; }
 .map-stage:not(.is-ready) > canvas, #missCanvas { display: none; }
 .pane:has(#showMisses:checked) .map-stage.is-ready #missCanvas { display: block; }
-.pane-head > .check { flex: none; }
 /* A tab whose map was not baked. */
-.tabs input:disabled + span { opacity: .35; }
 
 /* Pane B: one stage, two canvases; the tabs pick the canvas and its controls. */
 .view3d { touch-action: none; }

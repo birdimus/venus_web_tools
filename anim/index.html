@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Animation Importer · NYX Graphics</title>
+  <meta name="description" content="Bring FBX takes onto a rig as venus .anim clips: trim, loop detection and blend, mirror, additive, root motion and events, previewed by the engine's own sampler and byte-identical to venus-mesh-tool. Nothing is uploaded." />
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/anim/anim.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/normals/">Normals</a>
+      <a href="/dxt/">BCn Export</a>
+      <a href="/sdf/">SDF</a>
+      <a href="/font/">Fonts</a>
+      <a href="/bake/">Bake</a>
+      <a href="/mesh/">Mesh</a>
+      <a href="/anim/" aria-current="page">Anim</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <h1 class="visually-hidden">Animation Importer</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Import controls">
+        <section class="rail-section" aria-labelledby="rigHeading">
+          <div class="section-heading"><span>01</span><h2 id="rigHeading">Rig</h2></div>
+          <label class="drop" id="rigDrop">
+            <input id="rigFile" type="file" accept=".mesh,.fbx,.obj,.gltf,.glb" aria-label="Choose the rig" />
+            <span class="drop-art" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3v8m0 0-5 4m5-4 5 4M7 15v5m10-5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Rig</strong>
+              <small id="rigName">A venus .mesh, or an FBX, OBJ or glTF with a skin · stays in this tab</small>
+            </span>
+          </label>
+          <dl class="meta-grid source-meta" id="rigMeta">
+            <dt>Bones</dt><dd id="metaBones">—</dd>
+            <dt>Source</dt><dd id="metaRigSource">—</dd>
+            <dt>Vertices</dt><dd id="metaRigVerts">—</dd>
+          </dl>
+          <details class="control-group rig-space" id="rigSpace">
+            <summary><h3>Rig space</h3></summary>
+            <p class="note">Clips are written in this space: the scale and axes the rig was exported with.</p>
+            <div class="field-grid transform-grid">
+              <label class="field"><span>Scale</span><input id="scale" type="number" min="0" step="any" value="1" inputmode="decimal" /></label>
+              <label class="field"><span>Axes preset</span>
+                <select id="axesPreset">
+                  <option value="identity" selected>Identity</option>
+                  <option value="zup">Z-up to Y-up</option>
+                  <option value="unreal">Unreal FBX</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+            </div>
+            <label class="field axes-field" id="axesField"><span>Axes</span><input id="axes" type="text" value="x y z" readonly spellcheck="false" autocomplete="off" aria-describedby="axesNote" /></label>
+            <p class="note" id="axesNote">X stays · Y stays · Z stays</p>
+            <fieldset id="sourceOnly" disabled>
+              <label class="toggle-row">
+                <span class="toggle-copy"><strong>Flip winding</strong><small>Reverse every triangle of the rig's mesh.</small></span>
+                <span class="switch"><input id="flipWinding" type="checkbox" role="switch" /><span></span></span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-copy"><strong>Flip V</strong><small>OBJ and FBX store V up; tick for sources not already in venus space.</small></span>
+                <span class="switch"><input id="flipV" type="checkbox" role="switch" /><span></span></span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-copy"><strong>Generate normals</strong><small>Flat normals where the file has none.</small></span>
+                <span class="switch"><input id="generateNormals" type="checkbox" role="switch" checked /><span></span></span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-copy"><strong>Bake node transform</strong><small>Apply the owner model's world transform to the vertices. FBX only.</small></span>
+                <span class="switch"><input id="bakeTransform" type="checkbox" role="switch" /><span></span></span>
+              </label>
+            </fieldset>
+          </details>
+          <p class="note" id="rigNote">Drop the rig first: every clip is written for its skeleton, by bone name.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="clipsHeading">
+          <div class="section-heading"><span>02</span><h2 id="clipsHeading">Clips</h2></div>
+          <label class="drop" id="clipDrop">
+            <input id="clipFile" type="file" multiple accept=".fbx,.anim" aria-label="Add clip files" />
+            <span class="drop-art" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="m17 15 3 2-3 2v-4Z" fill="currentColor"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Clips</strong>
+              <small id="clipDropNote">FBX takes, one row per file · a .anim opens as a viewer · several at once</small>
+            </span>
+          </label>
+          <ul class="clip-list" id="clipList" aria-label="Clips"></ul>
+          <p class="note" id="clipsNote">Each take becomes one clip; pick a row to set it up.</p>
+        </section>
+
+        <fieldset id="clipControls" disabled>
+          <section class="rail-section" aria-labelledby="clipHeading">
+            <div class="section-heading"><span>03</span><h2 id="clipHeading">Clip</h2></div>
+            <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" placeholder="the take's" /></label>
+            <div class="select-row">
+              <label for="stack">Take</label>
+              <select id="stack" aria-label="Which take of the file" disabled><option>—</option></select>
+            </div>
+            <div class="toggle-row is-stacked">
+              <span class="toggle-copy" id="fpsLabel"><strong>Frame rate</strong><small>Auto picks the smallest of 1–8× the file's rate whose lerp stays within a quarter degree.</small></span>
+              <div class="seg" role="radiogroup" aria-labelledby="fpsLabel">
+                <label><input type="radio" name="fpsMode" value="auto" checked /><span>Auto</span></label>
+                <label><input type="radio" name="fpsMode" value="file" /><span>File's</span></label>
+                <label><input type="radio" name="fpsMode" value="custom" /><span>Set</span></label>
+              </div>
+            </div>
+            <label class="field fps-field" id="fpsField"><span>Frames per second</span><input id="fps" type="number" min="1" step="1" value="30" inputmode="numeric" /></label>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Loop</strong><small>A cycle: the file says so, and the last frame is made to meet the first.</small></span>
+              <span class="switch"><input id="loop" type="checkbox" role="switch" /><span></span></span>
+            </label>
+            <div class="select-row">
+              <label for="loopFrame">Loop frame</label>
+              <select id="loopFrame" aria-label="Whether to append the first frame after the last"><option value="auto" selected>Auto</option><option value="append">Append</option><option value="never">Never</option></select>
+            </div>
+            <div class="field-grid range-grid">
+              <label class="field"><span>From (s)</span><input id="rangeStart" type="number" min="0" step="0.001" inputmode="decimal" placeholder="0" /></label>
+              <label class="field"><span>To (s)</span><input id="rangeStop" type="number" min="0" step="0.001" inputmode="decimal" placeholder="end" /></label>
+            </div>
+            <p class="note" id="rangeNote">The whole take · drag the handles on the timeline to trim.</p>
+            <div class="control">
+              <div class="control-head"><label for="loopBlend">Loop blend</label><output class="value" for="loopBlend" aria-live="off">0.00 s</output></div>
+              <input id="loopBlend" type="range" min="0" max="1" step="0.01" value="0" data-decimals="2" data-suffix=" s" aria-label="Seconds eased into the first frame at the end" />
+            </div>
+            <button class="btn btn-secondary btn-sm btn-block" id="detectLoop" type="button">Detect loop</button>
+            <p class="note" id="loopNote">Finds where the limbs cycle and trims to it.</p>
+            <label class="toggle-row">
+              <span class="toggle-copy"><strong>Mirror</strong><small>Reflect across the YZ plane and swap the Left/Right bone pairs.</small></span>
+              <span class="switch"><input id="mirror" type="checkbox" role="switch" /><span></span></span>
+            </label>
+            <div class="toggle-row is-stacked">
+              <span class="toggle-copy" id="additiveLabel"><strong>Additive</strong><small>Write deltas over a reference pose, for an additive layer.</small></span>
+              <div class="seg" role="radiogroup" aria-labelledby="additiveLabel">
+                <label><input type="radio" name="additive" value="off" checked /><span>Off</span></label>
+                <label><input type="radio" name="additive" value="first" /><span>First frame</span></label>
+                <label><input type="radio" name="additive" value="bind" /><span>Bind pose</span></label>
+              </div>
+            </div>
+            <div class="control-group">
+              <h3>Root motion</h3>
+              <p class="note">Take the root's motion out of its track into the file's root_motion section.</p>
+              <div class="check-list">
+                <label class="check"><input type="checkbox" name="rootMotion" value="xz" /><span>Planar travel</span></label>
+                <label class="check"><input type="checkbox" name="rootMotion" value="y" /><span>Height</span></label>
+                <label class="check"><input type="checkbox" name="rootMotion" value="yaw" /><span>Yaw</span></label>
+              </div>
+              <div class="select-row">
+                <label for="rootBone">From</label>
+                <select id="rootBone" aria-label="The bone the root motion is taken from"><option value="">first root</option></select>
+              </div>
+            </div>
+          </section>
+        </fieldset>
+
+        <section class="rail-section" aria-labelledby="outputHeading">
+          <div class="section-heading"><span>04</span><h2 id="outputHeading">Output</h2></div>
+          <button class="btn btn-primary btn-block" id="dlAnim" type="button" disabled>Download .anim</button>
+          <p class="note" id="outputNote">Byte-identical to venus-mesh-tool anim; the Summary tab shows the anim_clips.yaml entry.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane" aria-label="Preview">
+        <div class="pane-head">
+          <div class="pane-title"><strong>Preview</strong><span class="mono-label" id="previewInfo">the rig, posed by the engine's own sampler</span></div>
+          <label class="check"><input type="checkbox" id="wireframe" /><span>Wireframe</span></label>
+          <label class="check"><input type="checkbox" id="cull" /><span>Cull</span></label>
+          <select id="upAxis" aria-label="Up axis"><option value="y">Y up</option><option value="z">Z up</option></select>
+        </div>
+        <div class="tabs view-tabs" role="radiogroup" aria-label="Preview view">
+          <label><input type="radio" name="viewMode" value="lit" checked /><span>Lit</span></label>
+          <label><input type="radio" name="viewMode" value="normals" /><span>Normals</span></label>
+          <label><input type="radio" name="viewMode" value="weights" /><span>Weights</span></label>
+        </div>
+        <div class="stage preview-stage" id="previewStage">
+          <canvas id="previewCanvas" aria-label="The rig, posed"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M12 3v8m0 0-5 4m5-4 5 4M7 15v5m10-5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/></svg>
+              <strong id="previewTitle">Preview</strong>
+              <span id="previewNote">The rig appears here as venus loads it, and moves as the engine would move it.</span>
+            </div>
+          </div>
+        </div>
+        <div class="pane-body transport" role="group" aria-label="Transport">
+          <button class="btn btn-secondary btn-sm" id="playPause" type="button" disabled aria-pressed="false">Play</button>
+          <button class="btn btn-secondary btn-sm" id="frameBack" type="button" disabled aria-label="Previous frame">‹</button>
+          <button class="btn btn-secondary btn-sm" id="frameForward" type="button" disabled aria-label="Next frame">›</button>
+          <output class="transport-time" id="timeReadout" aria-live="off">—</output>
+          <div class="seg" role="radiogroup" aria-label="Speed">
+            <label><input type="radio" name="speed" value="0.5" /><span>½×</span></label>
+            <label><input type="radio" name="speed" value="1" checked /><span>1×</span></label>
+            <label><input type="radio" name="speed" value="2" /><span>2×</span></label>
+          </div>
+        </div>
+        <div class="timeline-block">
+          <canvas id="timeline" tabindex="0" role="application" aria-label="Timeline: drag to scrub, drag the handles to trim, drag a diamond to move an event"></canvas>
+        </div>
+        <progress class="progress" id="progress" max="100" value="0" aria-label="Export progress"></progress>
+        <div class="statusbar">
+          <span id="status" role="status">Waiting for a rig</span>
+          <span id="fileInfo">—</span>
+        </div>
+        <div class="pane-foot">
+          <span id="orbitHint">Drag to orbit · right- or shift-drag to pan · wheel to zoom · Space plays · ←/→ step a frame · M marks an event</span>
+        </div>
+      </section>
+
+      <aside class="panel pane report-pane" aria-label="Report">
+        <div class="pane-head">
+          <div class="tabs" role="radiogroup" aria-label="Report section">
+            <label><input type="radio" name="report" value="summary" checked /><span>Summary</span></label>
+            <label><input type="radio" name="report" value="events" /><span>Events</span></label>
+            <label><input type="radio" name="report" value="health" /><span>Health</span></label>
+            <label><input type="radio" name="report" value="header" /><span>Header</span></label>
+          </div>
+        </div>
+        <div class="report-body">
+          <section class="report-section" data-report="summary" aria-label="Summary">
+            <dl class="meta-grid" id="summary"><dt>Clip</dt><dd>—</dd></dl>
+            <h3 class="report-title">anim_clips.yaml</h3>
+            <pre class="header-text" id="clipsYaml">The def-table entry for the clip appears here.</pre>
+          </section>
+          <section class="report-section" data-report="events" aria-label="Events">
+            <div class="event-add">
+              <button class="btn btn-secondary btn-sm" id="addEvent" type="button" disabled>Add at playhead</button>
+              <p class="note">or press M while the preview plays · an empty id is FNV-1a of the name, the same in every clip</p>
+            </div>
+            <table class="attr-table event-table" id="eventTable">
+              <caption class="visually-hidden">The clip's events</caption>
+              <thead><tr><th scope="col">Time (s)</th><th scope="col">Name</th><th scope="col">Id</th><th scope="col"></th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <p class="note" id="eventsNote">No events. Events fire from scripts as the clip plays.</p>
+          </section>
+          <section class="report-section" data-report="health" aria-label="Health">
+            <p class="note" id="healthNote">What the export found, worst first.</p>
+            <ul class="health-list" id="healthList"></ul>
+          </section>
+          <section class="report-section" data-report="header" aria-label="Header">
+            <pre class="header-text" id="headerText">The .anim file's YAML header appears here.</pre>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <template id="clipRow"><li class="clip-row"><input type="radio" name="clip" value="" /><span class="status-dot" aria-hidden="true"></span><span class="clip-name"><strong></strong><small></small></span><button class="btn btn-ghost btn-xs" type="button" data-action="remove" aria-label="Remove clip">×</button></li></template>
+  <template id="eventRow"><tr><td><input type="number" step="0.001" min="0" data-field="time" aria-label="Event time, seconds" /></td><td><input type="text" data-field="name" spellcheck="false" autocomplete="off" aria-label="Event name" /></td><td><input type="number" step="1" data-field="id" aria-label="Event id" placeholder="auto" /></td><td><button class="btn btn-ghost btn-xs" type="button" data-action="remove">Remove</button></td></tr></template>
+  <template id="healthItem"><li><span class="health-dot" aria-hidden="true"></span><span class="health-text"></span></li></template>
+
+  <!-- shared:footer -->
+  <footer class="suitefoot"><a href="/cli/">CLI</a><a href="/credits/">Credits &amp; licenses</a></footer>
+  <!-- /shared:footer -->
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
