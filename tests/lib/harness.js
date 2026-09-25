@@ -363,7 +363,18 @@ class LE {
 // `oddities` gives the mesh's Model a RotationOrder the bake does not apply
 // and adds two Null models that are each other's parent: the reader's
 // warnings, on a geometry that stays the plain cube.
-export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false, animated = false } = {}) {
+// `cycle: true` is the Animation Importer's fixture: the cube skinned to a
+// symmetric rig (root at the origin; arm_L at (1, 1, 0) and arm_R at
+// (-1, 1, 0), each other's reflection) and a two-second take `cycle` at
+// 30 fps in which the root travels +Z (0 -> 2) and yaws 0 -> 90 degrees
+// about Y while bobbing in Y with a one-second period, and the arms swing
+// about X in antiphase with the same period (-30, 30, -30, 30, -30 and the
+// reverse, linear keys every half second). So it has a one-second cycle
+// once the root's travel and yaw are extracted, one L/R pair for mirror,
+// and a travelling, yawing root for root motion. Exclusive of `skinned`
+// and `animated`.
+export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false, animated = false, cycle = false } = {}) {
+  if (cycle && (skinned || animated)) throw new Error('tinyFBX: cycle is its own rig and take');
   const w = new LE();
   w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
   // node(name, attrs, children): attrs are [type, value]; children functions.
@@ -430,7 +441,7 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     C(1001, 2002);
     C(2002, 0);
   }
-  if (skinned || hierarchy || oddities) {
+  if (skinned || hierarchy || oddities || cycle) {
     // The mesh's own Model; with a hierarchy it carries a transform and sits under a parent.
     objects.push(model(2000, 'cube', 'Mesh', hierarchy ? [
       P('Lcl Translation', 'Lcl Translation', '', 'A', 1, 2, 3),
@@ -482,6 +493,59 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     }
   }
 
+  if (cycle) {
+    const SECOND = 46186158000;
+    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const link = (x) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 1, 0, 1];
+    const cluster = (id, name, indexes, weights, link) => () => node('Deformer', [['L', id], ['S', `${name}\0\x01SubDeformer`], ['S', 'Cluster']], [
+      () => node('Version', [['I', 100]]),
+      () => node('Indexes', [['i', indexes]]),
+      () => node('Weights', [['d', weights]]),
+      () => node('Transform', [['d', identity]]),
+      () => node('TransformLink', [['d', link]]),
+    ]);
+    // The arms take half of the top corners on their side; the root the rest.
+    const cornersL = CUBE_CORNERS.map((c, i) => (c[0] > 0 && c[1] > 0 ? i : -1)).filter(i => i >= 0);
+    const cornersR = CUBE_CORNERS.map((c, i) => (c[0] < 0 && c[1] > 0 ? i : -1)).filter(i => i >= 0);
+    const rootWeights = CUBE_CORNERS.map((c, i) => (cornersL.includes(i) || cornersR.includes(i) ? 0.5 : 1));
+    objects.push(model(3001, 'root', 'LimbNode'));
+    objects.push(model(3002, 'arm_L', 'LimbNode', [P('Lcl Translation', 'Lcl Translation', '', 'A', 1, 1, 0)]));
+    objects.push(model(3003, 'arm_R', 'LimbNode', [P('Lcl Translation', 'Lcl Translation', '', 'A', -1, 1, 0)]));
+    objects.push(() => node('Deformer', [['L', 4000], ['S', 'skin\0\x01Deformer'], ['S', 'Skin']], [() => node('Version', [['I', 101]])]));
+    objects.push(cluster(4001, 'root', [0, 1, 2, 3, 4, 5, 6, 7], rootWeights, identity));
+    objects.push(cluster(4002, 'arm_L', cornersL, cornersL.map(() => 0.5), link(1)));
+    objects.push(cluster(4003, 'arm_R', cornersR, cornersR.map(() => 0.5), link(-1)));
+    C(4000, 1000); C(4001, 4000); C(4002, 4000); C(4003, 4000);
+    C(3001, 4001); C(3002, 4002); C(3003, 4003);
+    C(3002, 3001); C(3003, 3001); C(3001, 0);
+    // The take: linear keys, every curve node's defaults zero.
+    objects.push(() => node('AnimationStack', [['L', 5000], ['S', 'cycle\0\x01AnimStack'], ['S', '']], [
+      props([P('LocalStart', 'KTime', 'Time', '', ['L', 0]), P('LocalStop', 'KTime', 'Time', '', ['L', 2 * SECOND]), P('ReferenceStart', 'KTime', 'Time', '', ['L', 0]), P('ReferenceStop', 'KTime', 'Time', '', ['L', 2 * SECOND])]),
+    ]));
+    objects.push(() => node('AnimationLayer', [['L', 5001], ['S', 'BaseLayer\0\x01AnimLayer'], ['S', '']]));
+    const curveNode = (id, name) => objects.push(() => node('AnimationCurveNode', [['L', id], ['S', `${name}\0\x01AnimCurveNode`], ['S', '']], [
+      props([P('d|X', 'Number', '', 'A', 0), P('d|Y', 'Number', '', 'A', 0), P('d|Z', 'Number', '', 'A', 0)]),
+    ]));
+    const curve = (id, times, values) => objects.push(() => node('AnimationCurve', [['L', id], ['S', '\0\x01AnimCurve'], ['S', '']], [
+      () => node('Default', [['D', 0]]),
+      () => node('KeyVer', [['I', 4009]]),
+      () => node('KeyTime', [['l', times.map(t => Math.round(t * SECOND))]]),
+      () => node('KeyValueFloat', [['f', values]]),
+      () => node('KeyAttrFlags', [['i', [4]]]),
+      () => node('KeyAttrDataFloat', [['f', [0, 0, 0, 0]]]),
+      () => node('KeyAttrRefCount', [['i', [times.length]]]),
+    ]));
+    const halves = [0, 0.5, 1, 1.5, 2];
+    curveNode(5002, 'T'); curve(5003, halves, [0, 0.1, 0, 0.1, 0]); curve(5004, [0, 2], [0, 2]);
+    CP(5002, 3001, 'Lcl Translation'); CP(5003, 5002, 'd|Y'); CP(5004, 5002, 'd|Z'); C(5002, 5001);
+    curveNode(5005, 'R'); curve(5006, [0, 2], [0, 90]);
+    CP(5005, 3001, 'Lcl Rotation'); CP(5006, 5005, 'd|Y'); C(5005, 5001);
+    curveNode(5007, 'R'); curve(5008, halves, [-30, 30, -30, 30, -30]);
+    CP(5007, 3002, 'Lcl Rotation'); CP(5008, 5007, 'd|X'); C(5007, 5001);
+    curveNode(5009, 'R'); curve(5010, halves, [30, -30, 30, -30, 30]);
+    CP(5009, 3003, 'Lcl Rotation'); CP(5010, 5009, 'd|X'); C(5009, 5001);
+    C(5001, 5000);
+  }
   if (animated) {
     // One take, one second at 30 fps: the tip (a LimbNode of the skinned
     // rig, or a bone of its own) turns 0 -> 90 degrees about Z, two linear
@@ -509,7 +573,7 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   }
   node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
   if (hierarchy) node('GlobalSettings', [], [props([P('UnitScaleFactor', 'double', 'Number', '', 1)])]);
-  else if (animated) node('GlobalSettings', [], [props([P('TimeMode', 'enum', '', '', ['I', 6])])]);
+  else if (animated || cycle) node('GlobalSettings', [], [props([P('TimeMode', 'enum', '', '', ['I', 6])])]);
   node('Objects', [], objects);
   node('Connections', [], conns);
   for (let k = 0; k < 13; k++) w.u8(0);

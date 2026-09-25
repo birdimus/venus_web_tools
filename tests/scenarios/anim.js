@@ -12,6 +12,14 @@ const same = (a, b) => {
   return 'identical';
 };
 
+// Two arrays equal within `tol` (quantised tracks that differ in their
+// extents decode a hair apart), or where they first are not.
+const close = (a, b, tol = 1e-5) => {
+  if (!a || !b || a.length !== b.length) return `LENGTH ${a && a.length} vs ${b && b.length}`;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > tol) return `DIFFERS at ${i}: ${a[i]} vs ${b[i]}`;
+  return 'close';
+};
+
 function caught(fn) {
   try { fn(); return 'no error'; } catch (e) { return String(e.message || e); }
 }
@@ -37,6 +45,7 @@ export async function run(api) {
   const a = anim.export(animSource);
   out['anim.export.tiny-anim.default'] = a.bytes;
   out['anim.export.tiny-anim.report'] = { report: a.report, lines: a.lines, warnings: a.warnings };
+  out['anim.export.tiny-anim.header'] = a.header;
   out['anim.export.tiny-anim.pose'] = { t0: a.pose(0), t05: a.pose(0.5), t1: a.pose(1) };
   out['anim.export.tiny-anim.rate'] = a.rate;
   const a15 = anim.export(animSource, { fps: 15, loop: true });
@@ -55,9 +64,16 @@ export async function run(api) {
   const clip = anim.openFile(a.bytes);
   out['anim.file.info'] = clip.info;
   out['anim.file.boneNames'] = clip.boneNames();
+  out['anim.file.name'] = clip.name();
   out['anim.file.pose'] = same(clip.pose(meshFile, 0.5), a.pose(0.5));
+  out['anim.file.header'] = same(api.utf8Encode(clip.header()), api.utf8Encode(a.header));
   clip.free();
   meshFile.free();
+  // A rig with no L/R pair mirrors in place and says so.
+  const aMirror = anim.export(animSource, { mirror: true });
+  out['anim.export.tiny-anim.mirror.warns'] = { report: { mirrorPairs: aMirror.report.mirrorPairs, mirrorAsymmetric: aMirror.report.mirrorAsymmetric }, line: aMirror.lines.find(l => l.startsWith('Mirror:')), pose: aMirror.pose(1) };
+  aMirror.free();
+  out['anim.loopPoints.tiny-anim'] = anim.loopPoints(animSource);
   out['anim.errors.noStack'] = caught(() => anim.export(animSource, { stack: 3 }));
   out['anim.errors.noSkin'] = caught(() => anim.export(mod.open('tiny.fbx', plainBytes)));
   out['anim.errors.loopFrame'] = caught(() => anim.export(animSource, { loopFrame: 'sometimes' }));
@@ -71,6 +87,127 @@ export async function run(api) {
   };
   a.free();
   animSource.free();
+
+  // The cycle: a symmetric rig whose root travels and yaws over two seconds
+  // while the arms swing in antiphase with a one-second period — every op
+  // has something to do. The bytes of each are the cross-repo gate venus's
+  // engine/anim_export/tests/fixtures.rs pins (`tiny_cycle_*`).
+  const cycleBytes = tinyFBX({ cycle: true });
+  const cycle = mod.open('tiny-cycle.fbx', cycleBytes);
+  out['anim.stacks.tiny-cycle.fbx'] = anim.stacks(cycle);
+  const summary = (e) => ({ report: e.report, lines: e.lines, warnings: e.warnings });
+  const c0 = anim.export(cycle);
+  out['anim.export.tiny-cycle.default'] = c0.bytes;
+  out['anim.export.tiny-cycle.report'] = summary(c0);
+  out['anim.export.tiny-cycle.header'] = c0.header;
+  out['anim.export.tiny-cycle.pose'] = { t0: c0.pose(0), t05: c0.pose(0.5), t1: c0.pose(1), t2: c0.pose(2) };
+  out['anim.export.tiny-cycle.events.none'] = c0.events;
+  out['anim.export.tiny-cycle.rootMotion.none'] = c0.rootMotion;
+  // Trim: frame 0 lands on the range's start.
+  const cRange = anim.export(cycle, { range: [0.5, 1.5] });
+  out['anim.export.tiny-cycle.range'] = cRange.bytes;
+  out['anim.export.tiny-cycle.range.report'] = summary(cRange);
+  out['anim.export.tiny-cycle.range.pose0'] = close(cRange.pose(0), c0.pose(0.5));
+  cRange.free();
+  // A loop: the last frame does not repeat the first, so a frame is appended.
+  const cLoop = anim.export(cycle, { loop: true });
+  out['anim.export.tiny-cycle.loop'] = cLoop.bytes;
+  out['anim.export.tiny-cycle.loop.report'] = summary(cLoop);
+  cLoop.free();
+  // A blend closes the loop without a frame.
+  const cBlend = anim.export(cycle, { range: [0, 1.2], loop: true, loopBlend: 0.3 });
+  out['anim.export.tiny-cycle.loopBlend'] = cBlend.bytes;
+  out['anim.export.tiny-cycle.loopBlend.report'] = summary(cBlend);
+  cBlend.free();
+  // Mirror: one pair, the root in place.
+  const cMirror = anim.export(cycle, { mirror: true });
+  out['anim.export.tiny-cycle.mirror'] = cMirror.bytes;
+  out['anim.export.tiny-cycle.mirror.report'] = summary(cMirror);
+  out['anim.export.tiny-cycle.mirror.pose'] = { t1: cMirror.pose(1), t2: cMirror.pose(2) };
+  cMirror.free();
+  // Additive over the first frame and over the bind pose; the pose is the
+  // clip composed over its reference, the source again.
+  const cFirst = anim.export(cycle, { additive: 'first' });
+  out['anim.export.tiny-cycle.additiveFirst'] = cFirst.bytes;
+  out['anim.export.tiny-cycle.additiveFirst.header'] = cFirst.header;
+  out['anim.export.tiny-cycle.additiveFirst.pose'] = { t1: cFirst.pose(1), close: close(cFirst.pose(1), c0.pose(1)) };
+  cFirst.free();
+  const cBind = anim.export(cycle, { additive: 'bind' });
+  out['anim.export.tiny-cycle.additiveBind'] = cBind.bytes;
+  out['anim.export.tiny-cycle.additiveBind.report'] = summary(cBind);
+  cBind.free();
+  // Root motion: xz alone, then everything, then from a named bone.
+  const cXZ = anim.export(cycle, { rootMotion: { xz: true } });
+  out['anim.export.tiny-cycle.rootXZ'] = cXZ.bytes;
+  out['anim.export.tiny-cycle.rootXZ.rootMotion'] = cXZ.rootMotion;
+  cXZ.free();
+  const cRoot = anim.export(cycle, { rootMotion: { xz: true, y: true, yaw: true }, loop: true });
+  out['anim.export.tiny-cycle.rootAll'] = cRoot.bytes;
+  out['anim.export.tiny-cycle.rootAll.rootMotion'] = cRoot.rootMotion;
+  out['anim.export.tiny-cycle.rootAll.report'] = summary(cRoot);
+  out['anim.export.tiny-cycle.rootAll.pose'] = cRoot.pose(2);
+  const cBone = anim.export(cycle, { rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'arm_L' });
+  out['anim.export.tiny-cycle.rootBone'] = cBone.bytes;
+  out['anim.export.tiny-cycle.rootBone.report'] = summary(cBone);
+  cBone.free();
+  // A name, and events with and without ids.
+  const cNamed = anim.export(cycle, { name: 'Walk Cycle' });
+  out['anim.export.tiny-cycle.named'] = cNamed.bytes;
+  out['anim.export.tiny-cycle.named.header'] = cNamed.header;
+  cNamed.free();
+  const events = [{ time: 1.5, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', id: 7 }];
+  const cEvents = anim.export(cycle, { events });
+  out['anim.export.tiny-cycle.events'] = cEvents.bytes;
+  out['anim.export.tiny-cycle.events.readback'] = cEvents.events;
+  out['anim.export.tiny-cycle.events.report'] = summary(cEvents);
+  // Every op at once: the order gate.
+  const everything = { range: [0.25, 1.75], loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, name: 'Walk Cycle', events, fps: 60 };
+  const cAll = anim.export(cycle, everything);
+  out['anim.export.tiny-cycle.everything'] = cAll.bytes;
+  out['anim.export.tiny-cycle.everything.report'] = summary(cAll);
+  out['anim.export.tiny-cycle.everything.header'] = cAll.header;
+  out['anim.export.tiny-cycle.everything.pose'] = { t0: cAll.pose(0), t1: cAll.pose(1) };
+  out['anim.export.tiny-cycle.everything.events'] = cAll.events;
+  out['anim.export.tiny-cycle.everything.rootMotion'] = cAll.rootMotion;
+  // The defaults again give the default bytes (nothing held over).
+  const cAgain = anim.export(cycle);
+  out['anim.export.tiny-cycle.defaultsAgain'] = same(cAgain.bytes, c0.bytes);
+  cAgain.free();
+  // Loop points: the arms' period once the root is out of the way.
+  out['anim.loopPoints.tiny-cycle'] = anim.loopPoints(cycle);
+  out['anim.loopPoints.tiny-cycle.long'] = caught(() => anim.loopPoints(cycle, {}, 5));
+  // The files read back: events, root motion, metadata, and the pose on the cycle's own mesh.
+  const cycleMesh = mod.openFile(cycle.export().bytes);
+  const fEvents = anim.openFile(cEvents.bytes);
+  out['anim.events.roundtrip'] = { same: JSON.stringify(fEvents.events()) === JSON.stringify(cEvents.events), events: fEvents.events(), info: fEvents.info };
+  fEvents.free();
+  const fRoot = anim.openFile(cRoot.bytes);
+  out['anim.rootMotion.readback'] = { same: same(fRoot.rootMotion(), cRoot.rootMotion), info: fRoot.info, pose: same(fRoot.pose(cycleMesh, 2), cRoot.pose(2)) };
+  fRoot.free();
+  const fAll = anim.openFile(cAll.bytes);
+  out['anim.file.info.everything'] = fAll.info;
+  out['anim.file.name.everything'] = fAll.name();
+  out['anim.file.header.everything'] = same(api.utf8Encode(fAll.header()), api.utf8Encode(cAll.header));
+  // An additive file composes over the mesh's bind locals: exact for a bind-pose clip.
+  out['anim.file.pose.additive'] = same(fAll.pose(cycleMesh, 1), cAll.pose(1));
+  fAll.free();
+  cycleMesh.free();
+  cEvents.free();
+  cRoot.free();
+  cAll.free();
+  c0.free();
+  // Refusals, each in venus's words.
+  out['anim.errors.rangeOutside'] = caught(() => anim.export(cycle, { range: [3, 4] }));
+  out['anim.errors.rangeInverted'] = caught(() => anim.export(cycle, { range: [1, 0.5] }));
+  out['anim.errors.rangeShape'] = caught(() => anim.export(cycle, { range: [1] }));
+  out['anim.errors.loopBlendNegative'] = caught(() => anim.export(cycle, { loopBlend: -1 }));
+  out['anim.errors.additive'] = caught(() => anim.export(cycle, { additive: 'sometimes' }));
+  out['anim.errors.rootBoneUnknown'] = caught(() => anim.export(cycle, { rootMotion: { xz: true }, rootBone: 'tail' }));
+  out['anim.errors.events65'] = caught(() => anim.export(cycle, { events: Array.from({ length: 65 }, (_, i) => ({ time: 0, name: `e${i}` })) }));
+  out['anim.errors.eventOutside'] = caught(() => anim.export(cycle, { events: [{ time: 5, name: 'late' }] }));
+  out['anim.errors.eventNoName'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: ' ' }] }));
+  out['anim.errors.eventBadId'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: 'x', id: 1.5 }] }));
+  cycle.free();
 
   // Names and the def entry.
   out['clips.slug'] = ['Walk Cycle', 'mixamo.com', 'Take 001', ' a/b:c ', ''].map(api.slug);
