@@ -11,7 +11,7 @@
 import { createMesh, isMeshFile } from '../mesh/lib/mesh-job.js';
 import { animationOf, defaultAnimParams } from '../mesh/lib/anim-job.js';
 import { parseAxes, formatAxes, PRESETS } from '../mesh/lib/axes.js';
-import { defaultName, outputName, parseEvent, parseRange, parseRootMotion, parseFps, clipsYaml } from '../anim/lib/clips.js';
+import { parseEvent, parseRange, parseRootMotion, parseFps } from '../anim/lib/clips.js';
 import { parseArgs, UsageError } from './lib/args.js';
 import { joinPath } from './lib/runtime.js';
 
@@ -27,12 +27,11 @@ export const spec = {
     skeleton: { type: 'string', def: 'self', value: 'rig.mesh|self', help: 'the venus .mesh whose bones the clip is written for (matched by name), or self: the clip file\'s own skin' },
     out: { type: 'string', def: null, value: 'file', help: 'where the .anim lands (default <name>.anim in the current directory)' },
     stack: { type: 'string', def: '0', value: 'name|index', help: 'which take, by index or by name' },
-    fps: { type: 'string', def: 'auto', value: 'auto|file|n', help: 'the clip\'s frame rate: auto picks the smallest of 1-8x the file\'s whose lerp stays within a quarter degree between frames; file is the file\'s; or a whole number' },
-    loop: { type: 'flag', def: false, help: 'the clip is a cycle: the file says so, and the last frame is made to meet the first (see --loop-frame and --loop-blend)' },
-    'loop-frame': { type: 'choice', def: 'auto', choices: ['auto', 'append', 'never'], help: 'append the first frame after the last: auto does it for a loop whose last frame does not repeat its first' },
+    fps: { type: 'string', def: 'file', value: 'file|n', help: 'the clip\'s frame rate: the file\'s, or a whole number; the report says what the engine\'s lerp misses between frames at it' },
+    loop: { type: 'flag', def: false, help: 'the clip is a cycle: the file says so, and its loop frame lands on a frame at any rate (see --loop-frame and --loop-blend)' },
+    'loop-frame': { type: 'choice', def: 'auto', choices: ['auto', 'append', 'never'], help: 'where the loop frame sits: auto reads it off the take\'s ends (the last frame when it repeats the first within half its step, else one file frame later); append and never force it' },
     range: { type: 'string', def: null, value: 'A:B', help: 'seconds of the take to keep, both ends inclusive; frame 0 lands on A (a split is two runs)' },
-    'loop-blend': { type: 'number', def: 0, min: 0, help: 'seconds eased into the first frame at the end, so the wrap is seamless without an appended frame' },
-    'detect-loop': { type: 'flag', def: false, help: 'find where the limbs cycle (the root left out) and take it as --range and --loop' },
+    'loop-blend': { type: 'number', def: 0, min: 0, help: 'seconds of the end crossfaded onto the start: the clip ends that much sooner, pose and motion running on across the wrap' },
     mirror: { type: 'flag', def: false, help: 'reflect across the YZ plane and swap the Left/Right bone pairs' },
     additive: { type: 'choice', def: 'off', choices: ['off', 'first', 'bind'], help: 'write deltas over the first frame or the bind pose, for an additive layer' },
     'root-motion': { type: 'string', def: null, value: 'xz,y,yaw', help: 'take the root\'s planar travel, height and/or yaw out of its track into the file\'s root_motion section' },
@@ -48,12 +47,13 @@ export const spec = {
   notes: [
     'The clip is written in the rig\'s space: pass the scale and axes the mesh was imported with. Bones match by name (30 bytes); a bone the take does not animate holds its bind pose, an animated model with no bone is ignored, both reported.',
     'Times are the file\'s seconds: a take that starts at 8.5 s is trimmed with --range 8.5:9.5; events are seconds of the clip (from its first frame).',
-    'Root motion writes per-frame [x, y, z, yaw] displacement since frame 0 and leaves the track at frame 0 on those lanes; the engine consumer is a follow-up. Additive deltas are what the engine\'s additive layer composes with rot * delta.',
+    'Every run prints where the whole take cycles (the suggested loop: present, one file frame short, or no clean loop); give it as --range and --loop.',
+    'Root motion writes per-frame [x, y, z, yaw] displacement since frame 0 and pins the root\'s track on those lanes (x and z at 0, height at frame 0\'s); the engine\'s AnimController hands the step to scripts as RootDelta. Additive deltas are what the engine\'s additive layer composes with rot * delta.',
     'Byte-identical to venus-mesh-tool anim for the same file and settings; the file is read back through the engine\'s loader and sampled before it is written.',
   ],
   examples: [
     'nyx anim walk.fbx --skeleton hero.mesh --loop',
-    'nyx anim walk.fbx --skeleton hero.mesh --detect-loop --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r',
+    'nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r',
     'nyx anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba',
     'nyx anim hit.fbx --skeleton hero.mesh --additive first --json',
   ],
@@ -122,38 +122,34 @@ export async function run(io, argv) {
       try { skeletonFile = mod.openFile(meshBytes); } catch (e) { throw new Error(`${opts.skeleton}: ${strip(e)}`); }
       params.skeleton = skeletonFile.handle;
     }
-    // The clip's name: the page's default, so the file, its def entry and the download agree.
-    if (!params.name) params.name = defaultName(fileName, stack, stacks.length);
-    let loopPoints = null;
-    if (opts['detect-loop']) {
-      try { loopPoints = anim.loopPoints(source, params); } catch (e) { throw new Error(`${path}: ${strip(e)}`); }
-      if (!given.has('range')) { params.range = [loopPoints.in, loopPoints.out]; params.loop = true; }
-    }
+    // Where the whole take cycles, as a suggestion: printed, never applied.
+    let suggestion;
+    try { suggestion = anim.suggestLoop(source, params); } catch (e) { throw new Error(`${path}: ${strip(e)}`); }
     let exported;
     try { exported = anim.export(source, params); } catch (e) { throw new Error(`${path}: ${strip(e)}`); }
     try {
       for (const w of exported.warnings) say(`${path}: ${w}`);
-      const outPath = opts.out || outputName(params.name);
+      // The file is named as venus names it: the clip's name through the site's slug.
+      const outPath = opts.out || exported.fileName;
       io.writeBinary(outPath, exported.bytes);
       const elapsed = (Date.now() - started) / 1000;
       const r = exported.report;
-      const def = clipsYaml(params.name, params.loop);
       const summary = {
         tool: 'anim', input: path, skeleton: opts.skeleton, output: outPath,
         stack: { index: params.stack, name: stack.name, of: stacks.length },
         params: { ...r.params, skeleton: opts.skeleton },
         fps: r.fps, keyframes: r.keyframes, duration: r.duration, bones: r.bones, matched: r.matched, restFilled: r.restFilled, unmatchedModels: r.unmatchedModels,
-        rate: exported.rate, hasLoopFrame: r.hasLoopFrame, loopFrameAppended: r.loopFrameAppended, range: r.range,
-        loopPoints, mirrorPairs: r.mirrorPairs, additive: r.additive, rootMotion: r.rootMotion, travel: r.travel, turnDeg: r.turnDeg,
-        events: exported.events, name: params.name, def,
+        rate: exported.rate, hasLoopFrame: r.hasLoopFrame, loop: r.loop, range: r.range,
+        suggestion, mirror: r.mirror, additive: r.additive, rootMotion: r.rootMotion, travel: r.travel, turnDeg: r.turnDeg,
+        events: exported.events, name: exported.name, def: exported.def,
         verifiedDeg: r.verifiedDeg, verifiedPos: r.verifiedPos, warnings: exported.warnings,
         bytes: exported.bytes.length, seconds: +elapsed.toFixed(2),
       };
       if (opts.json) io.out(JSON.stringify(summary, null, 2));
       else {
-        if (loopPoints) io.out(`Loop points: ${loopPoints.in.toFixed(3)}–${loopPoints.out.toFixed(3)} s (cost ${loopPoints.cost.toFixed(2)})${given.has('range') ? '' : '; taken as the range, and a loop'}`);
         for (const line of exported.lines) io.out(line);
-        io.out(`${params.name} · ${r.keyframes} frames · ${r.fps} fps · ${r.bones} bones · ${exported.bytes.length} bytes · ${elapsed.toFixed(2)}s`);
+        io.out(suggestion.line);
+        io.out(`${exported.name} · ${r.keyframes} frames · ${r.fps} fps · ${r.bones} bones · ${exported.bytes.length} bytes · ${elapsed.toFixed(2)}s`);
         io.out(`  ${outPath}`);
       }
       return summary;

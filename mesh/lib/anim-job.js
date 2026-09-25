@@ -8,38 +8,45 @@
 // for it is the Animation Importer (anim/).
 //
 //   const anim = animationOf(mod);
-//   anim.stacks(source)                       -> [{ name, start, stop, fps, layers, curves, animatedModels }]
-//   const e = anim.export(source, params)     -> { bytes, report, rate, lines, warnings, header, events, rootMotion, pose(t), free() }
-//   anim.loopPoints(source, params, minLoop)  -> { in, out, cost }   (seconds of the take)
-//   const f = anim.openFile(bytes)            -> { info, name(), header(), boneNames(), events(), rootMotion(), pose(meshFile, t), free() }
+//   anim.stacks(source)                        -> [{ name, start, stop, fps, layers, curves, animatedModels }]
+//   const e = anim.export(source, params)      -> { bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, pose(t), free() }
+//   anim.suggestLoop(source, params, minLoop)  -> { verdict, in, out, gapDeg, stepDeg, line }   (seconds of the take)
+//   const f = anim.openFile(bytes)             -> { info, name(), header(), def(fileName), boneNames(), events(), rootMotion(), pose(meshFile, t), free() }
 //
-// `params` (defaultAnimParams() shape): stack index, fps 'auto' (the
-// smallest of 1x/2x/4x/8x the file's rate whose lerp stays within a quarter
-// degree between frames, by measure — the engine lerps, so curves a low
-// rate cuts get more frames) | 'file' | a number, loop, loopFrame 'auto' |
-// 'append' | 'never', skeleton (0 = the source's own skin, else an open
-// .mesh file's handle), the SAME axes and scale the mesh was exported with,
-// range null | [start, stop] seconds of the take, loopBlend seconds eased
-// into frame 0, mirror, additive 'off' | 'first' | 'bind', rootMotion null |
-// { xz, y, yaw }, rootBone (null = the skeleton's first root), name (null =
-// the take's), events [{ time, name, id? }] (a missing id is FNV-1a of the
-// name, computed by venus). An export keeps its wasm handle for pose()
-// until free(); the bytes are a copy; `rate` says what was chosen and
-// measured; `events` and `rootMotion` are read back from the written clip.
+// `params` (defaultAnimParams() shape): stack index, fps 'file' (the
+// file's rate) | a number (the report measures what the engine's lerp
+// misses between frames at it), loop, loopFrame 'auto' (the last frame is
+// the loop frame when it repeats the first within half its own step, else
+// the loop point is one file frame later) | 'append' | 'never', skeleton (0
+// = the source's own skin, else an open .mesh file's handle), the SAME axes
+// and scale the mesh was exported with, range null | [start, stop] seconds
+// of the take, loopBlend seconds of the end crossfaded onto the start,
+// mirror, additive 'off' | 'first' | 'bind', rootMotion null | { xz, y, yaw
+// }, rootBone (null = the skeleton's first root), name (null = venus's
+// default: the file's stem, and the take's name when the file has several),
+// events [{ time, name, id? }] (a missing id is FNV-1a of the name, computed
+// by venus). An export keeps its wasm handle for pose() until free(); the
+// bytes are a copy; `rate` says what was written and what the lerp misses;
+// `name`, `fileName` and `def` (the anim_clips.yaml entry) are venus's,
+// `events` and `rootMotion` read back from the written clip.
 import { utf8Encode, utf8Decode } from '../../shared/cabi.js';
 import { parseAxes, formatAxes } from './axes.js';
 
-export const ANIM_PARAMS_SIZE = 80;
+export const ANIM_PARAMS_SIZE = 96;
 export const ANIM_EVENT_RECORD = 24;
-export const ANIM_FLAGS = { loop: 1, append: 2, never: 4, fileRate: 8, range: 16, mirror: 32, additiveFirst: 64, additiveBind: 128, rootXZ: 256, rootY: 512, rootYaw: 1024 };
+export const ANIM_FLAGS = { loop: 1, append: 2, never: 4, range: 16, mirror: 32, additiveFirst: 64, additiveBind: 128, rootXZ: 256, rootY: 512, rootYaw: 1024 };
 export const MAX_EVENTS = 64;
 const LOOP_FRAME = { auto: 0, append: ANIM_FLAGS.append, never: ANIM_FLAGS.never };
 const ADDITIVE = { off: 0, first: ANIM_FLAGS.additiveFirst, bind: ANIM_FLAGS.additiveBind };
 const ADDITIVE_NAMES = ['off', 'first', 'bind'];
+const LOOP_CLOSES = ['none', 'present', 'oneShort'];
+const VERDICTS = ['none', 'present', 'oneShort', 'noCleanLoop'];
+// anim_export_report's length (engine/mesh_export_wasm).
+const REPORT_LEN = 58;
 
 export function defaultAnimParams() {
   return {
-    stack: 0, fps: 'auto', loop: false, loopFrame: 'auto', skeleton: 0, axes: 'x y z', scale: 1,
+    stack: 0, fps: 'file', loop: false, loopFrame: 'auto', skeleton: 0, axes: 'x y z', scale: 1,
     range: null, loopBlend: 0, mirror: false, additive: 'off', rootMotion: null, rootBone: null, name: null, events: [],
   };
 }
@@ -54,9 +61,9 @@ function resolveParams(params) {
   if (!(p.loopFrame in LOOP_FRAME)) throw new Error(`loopFrame must be auto, append or never, got ${p.loopFrame}`);
   if (!(p.additive in ADDITIVE)) throw new Error(`additive must be off, first or bind, got ${p.additive}`);
   let fps = 0, flags = 0;
-  if (p.fps === 'file') flags |= ANIM_FLAGS.fileRate;
-  else if (p.fps !== 'auto') {
-    if (!(Number.isInteger(p.fps) && p.fps > 0)) throw new Error(`fps must be auto, file or a whole number of frames per second, got ${p.fps}`);
+  if (p.fps === 'auto') throw new Error("fps: auto is gone: a clip is written at the file's rate unless fps names one, and the report says what the lerp misses between frames");
+  if (p.fps !== 'file') {
+    if (!(Number.isInteger(p.fps) && p.fps > 0)) throw new Error(`fps must be file or a whole number of frames per second, got ${p.fps}`);
     fps = p.fps;
   }
   let range = null;
@@ -142,12 +149,11 @@ export function animationOf(mod) {
       p.events.forEach((e, i) => {
         const [ptr, len] = put(strings.events[i]);
         const o = ANIM_PARAMS_SIZE + i * ANIM_EVENT_RECORD;
-        v.setFloat32(o, e.time, true);
-        v.setInt32(o + 4, e.id === undefined ? 0 : e.id, true);
-        v.setUint32(o + 8, ptr, true);
-        v.setUint32(o + 12, len, true);
-        v.setUint32(o + 16, e.id === undefined ? 0 : 1, true);
-        v.setUint32(o + 20, 0, true);
+        v.setFloat64(o, e.time, true);
+        v.setInt32(o + 8, e.id === undefined ? 0 : e.id, true);
+        v.setUint32(o + 12, ptr, true);
+        v.setUint32(o + 16, len, true);
+        v.setUint32(o + 20, e.id === undefined ? 0 : 1, true);
       });
       v.setUint32(0, p.resolved.flags, true);
       v.setUint32(4, p.stack >>> 0, true);
@@ -155,18 +161,18 @@ export function animationOf(mod) {
       v.setUint32(12, p.skeleton >>> 0, true);
       p.resolved.axes.forEach(([src, sign], k) => v.setUint32(16 + k * 4, src | (sign < 0 ? 4 : 0), true));
       v.setFloat32(28, p.scale, true);
-      v.setFloat32(32, p.range ? p.range[0] : 0, true);
-      v.setFloat32(36, p.range ? p.range[1] : 0, true);
-      v.setFloat32(40, p.loopBlend, true);
-      v.setFloat32(44, p.minLoop > 0 ? p.minLoop : 0, true);
-      v.setUint32(48, p.events.length ? base + ANIM_PARAMS_SIZE : 0, true);
-      v.setUint32(52, p.events.length, true);
-      v.setUint32(56, namePtr, true);
-      v.setUint32(60, nameLen, true);
-      v.setUint32(64, rootPtr, true);
-      v.setUint32(68, rootLen, true);
-      v.setUint32(72, sourcePtr, true);
-      v.setUint32(76, sourceLen, true);
+      v.setFloat64(32, p.range ? p.range[0] : 0, true);
+      v.setFloat64(40, p.range ? p.range[1] : 0, true);
+      v.setFloat64(48, p.loopBlend, true);
+      v.setFloat64(56, p.minLoop > 0 ? p.minLoop : 0, true);
+      v.setUint32(64, p.events.length ? base + ANIM_PARAMS_SIZE : 0, true);
+      v.setUint32(68, p.events.length, true);
+      v.setUint32(72, namePtr, true);
+      v.setUint32(76, nameLen, true);
+      v.setUint32(80, rootPtr, true);
+      v.setUint32(84, rootLen, true);
+      v.setUint32(88, sourcePtr, true);
+      v.setUint32(92, sourceLen, true);
       return fn(base);
     });
     const { resolved, minLoop, ...rest } = p;
@@ -177,32 +183,36 @@ export function animationOf(mod) {
     return withScratch(Math.max(1, bones) * 32, p => { const n = fn(p); return n ? f32(p, n * 8) : null; });
   }
   const floats = (fn) => withScratch(4, lp => { const ptr = fn(lp); if (!ptr) return null; const len = new Uint32Array(heap().buffer, lp, 1)[0]; return f32(ptr, len); });
-  function eventsOf(fn) {
-    const out = [];
-    for (let i = 0; ; i++) {
-      const got = withScratch(16, o => { const n = fn(i, o, 0, 0); if (!n) return null; const time = new Float64Array(heap().buffer, o, 2); return { time: time[0], id: time[1], n }; });
-      if (!got) break;
-      const name = withScratch(got.n, p => { fn(i, 0, p, got.n); return utf8Decode(heap().slice(p, p + got.n)); });
-      out.push({ time: got.time, name, id: got.id });
-    }
-    return out;
+  // `count` events: (seconds, id) and the name, whose length is 0 for a nameless one.
+  function eventsOf(fn, count) {
+    return Array.from({ length: count }, (_, i) => {
+      const got = withScratch(16, o => { const n = fn(i, o, 0, 0); const f = new Float64Array(heap().buffer, o, 2); return { time: f[0], id: f[1], n }; });
+      const name = got.n ? withScratch(got.n, p => { fn(i, 0, p, got.n); return utf8Decode(heap().slice(p, p + got.n)); }) : '';
+      return { time: got.time, name, id: got.id };
+    });
   }
 
+  const num = (x) => (Number.isNaN(x) ? null : x);
   function wrapExport(handle, params) {
-    const r = f64s(p => E.anim_export_report(handle, p), 48);
+    const r = f64s(p => E.anim_export_report(handle, p), REPORT_LEN);
     const report = {
       fps: r[0], keyframes: r[1], duration: r[2], bones: r[3], matched: r[4], restFilled: r[5], unmatchedModels: r[6],
-      variableRotation: r[7], variablePosition: r[8], loopDeltaDeg: r[9], loopDeltaPos: r[10],
-      hasLoopFrame: r[11] !== 0, loopFrameAppended: r[12] !== 0, rotationStep: r[13], positionStep: r[14],
-      verifiedDeg: r[15], verifiedPos: r[16], bytes: r[17], sourceFps: r[18], start: r[19],
+      variableRotation: r[7], variablePosition: r[8], hasLoopFrame: r[11] !== 0,
+      // How the loop closed, read off the take's authored frames: the largest
+      // joint gap from its last frame to its first against the largest joint
+      // step into the last; the cycle's period, the take's span it samples, and
+      // frames eased past the take's end (a one-short loop above the file's rate).
+      loop: { close: LOOP_CLOSES[r[12]] || 'none', gapDeg: r[9], gapPos: r[10], stepDeg: r[47], stepPos: r[48], period: r[49], take: r[50], takeFrames: r[51], easedFrames: r[52], spacing: r[53], speed: r[54] },
+      rotationStep: r[13], positionStep: r[14], verifiedDeg: r[15], verifiedPos: r[16], bytes: r[17], sourceFps: r[18], start: r[19],
       source: { curves: r[20], keys: r[21], cubic: r[22], weighted: r[23], constant: r[24], linear: r[25], tcb: r[26], sparse: r[27], outsideRange: r[28], layers: r[29], layerConflicts: r[30] },
-      events: r[31], range: r[32] !== 0 ? [r[33], r[34]] : null, loopBlendFrames: r[35], mirrorPairs: r[36], mirrorAsymmetric: r[37],
+      events: r[31], range: r[32] !== 0 ? [r[33], r[34]] : null,
+      loopBlend: { seconds: r[56], frames: r[35], cut: r[57] !== 0 },
+      mirror: { pairs: r[36], offPlane: r[37], inPlace: r[55] },
       rootMotion: r[38] !== 0, travel: [r[39], r[40], r[41]], turnDeg: r[42], additive: ADDITIVE_NAMES[r[43]] || 'off', nameCut: r[44] !== 0, stackRange: [r[45], r[46]],
       params,
     };
-    const rr = f64s(p => E.anim_export_rate(handle, p), 8);
-    const num = (x) => (Number.isNaN(x) ? null : x);
-    const rate = { fps: rr[0], baseFps: rr[1], multiple: rr[2], gapDeg: num(rr[3]), gapPos: num(rr[4]), baseGapDeg: num(rr[5]), baseGapPos: num(rr[6]), capped: rr[7] !== 0 };
+    const rr = f64s(p => E.anim_export_rate(handle, p), 5);
+    const rate = { fps: rr[0], baseFps: rr[1], gapDeg: num(rr[2]), gapPos: num(rr[3]), file: rr[4] !== 0 };
     const bytes = withScratch(4, lp => { const ptr = E.anim_export_bytes(handle, lp); const len = new Uint32Array(heap().buffer, lp, 1)[0]; return heap().slice(ptr, ptr + len); });
     return {
       get handle() { return handle; },
@@ -210,8 +220,13 @@ export function animationOf(mod) {
       lines: lines((i, o, c) => E.anim_export_line(handle, i, o, c)),
       warnings: lines((i, o, c) => E.anim_export_warning(handle, i, o, c)),
       header: str((o, c) => E.anim_export_header(handle, o, c)),
+      // The clip's name as written (at most 30 bytes), the file it is saved
+      // as, and its anim_clips.yaml entry: one spelling, venus's.
+      name: str((o, c) => E.anim_export_name(handle, o, c)),
+      fileName: str((o, c) => E.anim_export_file_name(handle, o, c)),
+      def: str((o, c) => E.anim_export_def(handle, o, c)),
       // As written and read back: sorted, ids filled in.
-      events: eventsOf((i, o, n, c) => E.anim_export_event(handle, i, o, n, c)),
+      events: eventsOf((i, o, n, c) => E.anim_export_event(handle, i, o, n, c), report.events),
       // Float32Array(keyframes × 4) of [x, y, z, yaw] displacement from frame 0, or null.
       rootMotion: floats(lp => E.anim_export_root_motion(handle, lp)),
       // The engine's pose at `t` seconds: one dual quaternion (real xyzw,
@@ -228,13 +243,25 @@ export function animationOf(mod) {
     return wrapExport(h, resolved);
   }
 
-  // Where the take cycles: the pair of frames at least `minLoop` seconds
-  // apart whose poses match best (the root's position left out), in seconds
-  // of the take, with the pose cost. Throws when no such pair exists.
-  function loopPoints(source, params = {}, minLoop = 0.5) {
-    const { result } = withParams({ ...params, minLoop }, source.name, pp => f64s(o => E.anim_loop_points(source.handle, pp, o), 3));
-    if (!result) throw new Error(`anim: ${lastError() || 'no loop found'}`);
-    return { in: result[0], out: result[1], cost: result[2] };
+  // Where the whole take cycles, as a suggestion: the pair of its authored
+  // frames at least `minLoop` seconds apart whose poses match best (the
+  // root's travel and turn left out), in seconds of the file, judged as the
+  // loop decision judges a take's ends — verdict 'present' (the out frame
+  // repeats the in frame), 'oneShort' (a step short of it), 'noCleanLoop',
+  // or 'none' (the take is shorter than minLoop; in and out null) — with the
+  // largest joint gap and step in degrees, and venus's line for it.
+  function suggestLoop(source, params = {}, minLoop = 0.5) {
+    const ask = (cap) => withParams({ ...params, minLoop }, source.name, pp => withScratch(40 + cap, o => {
+      const n = E.anim_suggest_loop(source.handle, pp, o, o + 40, cap);
+      if (!n) return null;
+      const f = Array.from(new Float64Array(heap().buffer, o, 5));
+      return { f, n, line: n <= cap ? utf8Decode(heap().slice(o + 40, o + 40 + n)) : null };
+    })).result;
+    let got = ask(512);
+    if (got && got.line === null) got = ask(got.n);
+    if (!got) throw new Error(`anim: ${lastError() || 'no suggestion'}`);
+    const [a, b, gapDeg, stepDeg, verdict] = got.f;
+    return { verdict: VERDICTS[verdict] || 'none', in: num(a), out: num(b), gapDeg: num(gapDeg), stepDeg: num(stepDeg), line: got.line };
   }
 
   function openFile(bytes) {
@@ -250,8 +277,15 @@ export function animationOf(mod) {
       info,
       name() { live(); return str((o, c) => E.anim_file_name(handle, o, c)); },
       header() { live(); return str((o, c) => E.anim_file_header(handle, o, c)); },
+      // Its anim_clips.yaml entry: under its clip name, or (a clip without
+      // one) the stem of `fileName`, the name the file was dropped as.
+      def(fileName = '') {
+        live();
+        const nb = utf8Encode(String(fileName));
+        return withScratch(nb.length, np => { heap().set(nb, np); return str((o, c) => E.anim_file_def(handle, nb.length ? np : 0, nb.length, o, c)); });
+      },
       boneNames() { live(); return info.named ? Array.from({ length: info.bones }, (_, k) => str((o, c) => E.anim_file_bone_name(handle, k, o, c))) : []; },
-      events() { live(); return eventsOf((k, o, n, c) => E.anim_file_event(handle, k, o, n, c)); },
+      events() { live(); return eventsOf((k, o, n, c) => E.anim_file_event(handle, k, o, n, c), info.events); },
       rootMotion() { live(); return floats(lp => E.anim_file_root_motion(handle, lp)); },
       // Posed on an open .mesh file's skeleton (createMesh().openFile); null
       // when the bone counts disagree. An additive file composes over the
@@ -261,5 +295,5 @@ export function animationOf(mod) {
     };
   }
 
-  return { stacks, export: exportAnim, loopPoints, openFile };
+  return { stacks, export: exportAnim, suggestLoop, openFile };
 }

@@ -44,7 +44,7 @@ Findings (measured under jsc where stated):
 4. Events are free strings in glTF `extras`; venus gets a section with
    stable ids.
 5. Key reduction is inapplicable (venus is dense frames with constant
-   elision, the rate chosen by measure); resampling is venus's `fps`.
+   elision, at the file's rate unless one is set); resampling is venus's `fps`.
 6. The loop-point search mixes degrees and metres with a fixed weight and
    prefers longer loops; usable as a heuristic. It runs in Rust here so the
    page and the CLI agree, and it leaves the root out entirely: a travelling,
@@ -52,7 +52,7 @@ Findings (measured under jsc where stated):
 7. Root motion is extracted from the root's own track; a loop with extracted
    planar motion teleports at the wrap unless the consumer integrates
    deltas — the file stores the displacement per frame and the engine's
-   consumer (a follow-up) differences it across the loop frame.
+   consumer differences it across the loop frame (built: §4's follow-ups).
 8. Chrome: hex colours in canvas and CSS, `innerHTML` templating, `style=""`,
    Node-only tests, the 64-bone cap (venus allows 128). Rewritten on the
    design system, not ported.
@@ -79,27 +79,52 @@ the goldens hold all three to the same bytes.
   exactly; `keyframe_count = round((stop − start)·fps) + 1`; the rate
   measure snaps the end to the file's frame grid first so its samples nest.
   A split is two exports with two ranges.
-- **Loop detection** (a query): the pair of frames at least 0.5 s apart
-  whose poses match best on a ≤ 1024-point grid at about 15 Hz, the root
-  left out, longer candidates preferred by half a unit per second. Applied
-  as a range and a loop.
-- **Loop crossfade**: the last `loop_blend` seconds of every bone eased
-  (smoothstep, shortest-path slerp) into frame 0, so the last frame repeats
-  the first and the loop closes without an appended frame.
-- **Mirror** across the YZ plane: `t' = (−x, y, z)`, `q' = (x, −y, −z, w)`
-  on every bone local (the conjugation distributes over the hierarchy),
-  then the tracks of each L/R pair swap. Pairs by name — `Left/Right`,
-  `_L/_R`, `.L/.R`, `-L/-R`, either case, only when each names the other;
-  a pair whose bind worlds are not mirror images is reported; the rest
-  mirror in place.
+- **Rate**: the file's (`fps` 0 on the wire), or one the author sets,
+  uncapped; the report measures what the engine's lerp misses at each
+  segment's middle against the curves. `auto` (1–8× by measure) is gone
+  (2026-09-25): frames past the file's rate buy nothing a keyframe the
+  author places does not.
+- **Loop frame** (a loop): read off the take's authored frames — the
+  pose's largest joint gap from the last frame to the first against its
+  largest joint step into the last, the root's travel and turn left out.
+  Within half a step (or 0.01° / 1e-4 units) the last frame is the loop
+  frame; beyond, the take was authored one file frame short and the loop
+  point is one file frame after its last frame. At any rate the cycle is
+  resampled onto `round(period·fps)` frames so the loop frame lands on one;
+  the speed change is reported when `period·fps` is not whole, and frames
+  above the file's rate that fall past the take's end are eased from its
+  last frame to the first. A wrap that moves more than a step and a half
+  is warned about ("the wrap jumps"). `append` / `never` force the close.
+- **Suggested loop** (a query, never applied): the pair of the whole
+  take's authored frames at least 0.5 s apart whose poses match best (a
+  ≤ 1024-point grid at about 15 Hz, then every frame within a grid step of
+  its best), the root left out, longer candidates preferred by half a unit
+  per second, judged as the loop frame is — present, one file frame short,
+  or no clean loop past a step and a half. Every report prints it; the page
+  draws it on the timeline and applies it on a click.
+- **Loop crossfade**: the last `loop_blend` seconds overlap the first — the
+  tail blends onto the head (smoothstep, shortest-path slerp) and the clip
+  ends that much sooner, so pose and motion run on across the wrap.
+- **Mirror** across the YZ plane, through the binds: each bone's world
+  becomes `M·W_pair·B_pair⁻¹·M·B_i` (M the reflection, B the bind worlds),
+  re-localised — the plain `q' = (x, −y, −z, w)` when the binds are mirror
+  images, and right for Maya's behaviour-mirrored rigs too. Pairs by name —
+  `Left/Right` words, `L_/R_`, `Lf_/Rt_`, `L./R.`, `L-/R-` prefixes, `_L_`
+  infixes, `_L/_R`, `.L/.R`, `-L/-R` suffixes and their variants — only
+  when the partner exists; an unpaired bone off the mirror plane is
+  reported; the rest mirror in place.
 - **Root motion**: the skeleton's first root, or a named bone; per frame the
   root's local splits into yaw about +Y (`atan2(fwd.x, fwd.z)` of the
-  rotated +Z) and a remainder; `xz`, `y` and/or the yaw change since frame 0
-  leave the track (pinned at frame 0's values) for the `root_motion`
-  section: `[x, y, z, yaw]` f32 per frame, the displacement since frame 0,
-  yaw in radians. `translate(sample.xyz) · yaw(sample.yaw)` over the
-  flattened track is the original pose. A loop frame appends an
-  extrapolated sample; the consumer differences across the wrap.
+  rotated +Z, the right axis when +Z is near vertical) and a remainder;
+  `xz`, `y` and/or the yaw change since frame 0 leave the track for the
+  `root_motion` section: `[x, y, z, yaw]` f32 per frame, the displacement
+  since frame 0, yaw in radians. The root's track keeps x = z = 0 and frame
+  0's height on the extracted lanes (a yaw alone turns the kept position
+  back), so it turns about itself; a bone with a parent keeps frame 0's
+  values. `translate(sample.xyz) · yaw(sample.yaw)` over the flattened track
+  is the original pose, centred on frame 0's root. A one-short loop
+  extrapolates the samples across its loop frame; the consumer differences
+  across the wrap.
 - **Additive**: `delta_q = ref⁻¹·q_k`, `delta_t = t_k − t_ref`, the reference
   frame 0 of the clip or the bind locals; `clip.additive: true`. Verified on
   every export: the deltas composed over the references through the engine's
@@ -139,6 +164,7 @@ always emits the new keys.
 | root motion | `AnimSectionId::RootMotion`, `keyframe_count × 16` bytes after the keys, validated against the bytes present before its samples are sized (the #441 alloc gate); `AnimClipData.root_motion` | one variant, one field each side; no runtime reader yet | remove them |
 | the loop hint's consumer | one branch at install: `loop_hint` sets `Loop` when the mode is still Default | one branch | delete the line |
 | `AnimParams` v2 | 80 bytes: flags, range, loop blend, the events and names by pointer; `anim_loop_points`, `anim_export_header/event/root_motion`, `anim_file_name/header/event/root_motion` | the driver asserts the size, so wasm and driver land together | the 32-byte struct |
+| `AnimParams` v3 (2026-09-25) | 96 bytes: the seconds (range, loop blend, min loop, event times) f64, so the page's bytes are the tool's for any range; flag 8 retired (`fps` 0 is the file's rate), unknown and contradictory flags refused, counts and pointers checked before use; `anim_suggest_loop` for `anim_loop_points`; `anim_export_name/file_name/def`, `anim_file_def`; events read by count | the driver asserts the size | v2 |
 
 The YAML key for the loop hint is `loop_hint` (a `loop:` key would need a
 key-override arm in `yaml_impl!`, which was declined).
@@ -188,3 +214,12 @@ flat call to the page's driver). The fourteen clip digests (`tiny-anim`,
 thirteen `tiny-cycle` ops) are pinned identically in both repos; the suite
 is 1104 checks. Every step of §4 is done; its follow-ups paragraph says what
 was built after and what was decided against.
+
+Revised 2026-09-25 after a review of the push (venus #1210–#1221): the rate
+is the file's unless set (`auto` removed); a loop's frame lands on a frame
+at any rate, present or one file frame short by motion; the suggested loop
+replaces detection; the mirror goes through the binds; the root's extracted
+lanes pin at 0; the crossfade overlaps; the default name, the file name and
+the def entry come from venus; `AnimParams` v3. Fifteen clip digests are
+pinned in both repos (`rangeInexact` added: a start f32 cannot hold); the
+suite is 1113 checks.

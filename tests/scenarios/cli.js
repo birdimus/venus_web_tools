@@ -439,12 +439,13 @@ export async function run(api) {
     const meshWasm = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
     const rig = runMeshJob(meshWasm, 'tiny-cycle.fbx', cycleBytes, defaultMeshParams()).bytes;
     const everything = ['--skeleton', 'rig.mesh', '--stack', 'cycle', '--fps', '60', '--loop', '--loop-frame', 'append', '--range', '0.25:1.75', '--loop-blend', '0.2',
-      '--mirror', '--additive', 'bind', '--root-motion', 'xz,yaw', '--root-bone', 'root', '--name', 'Walk Cycle', '--event', '0.5:footstep_l', '--event', '1.5:footstep_r:17'];
+      '--mirror', '--additive', 'bind', '--root-motion', 'xz,yaw', '--root-bone', 'root', '--name', 'Walk Cycle', '--event', '0.5:footstep_l', '--event', '1:footstep_r:17'];
     const options = await api.cli(['anim', 'tiny-cycle.fbx', ...everything, '--out', 'out/walk.anim', '--json', '--quiet'], { ...cycle, 'rig.mesh': rig });
     out['anim.options'] = { exit: options.exit, stdout: options.stdout, stderr: options.stderr, paths: options.paths };
     for (const [path, bytes] of Object.entries(options.written)) out[`anim.options.file.${path}`] = bytes;
-    const detect = await api.cli(['anim', 'tiny-cycle.fbx', '--detect-loop', '--quiet'], cycle);
-    out['anim.detectLoop'] = { exit: detect.exit, stdout: detect.stdout, paths: detect.paths };
+    // Gone: the suggestion is in every report, and the rate is the file's unless set.
+    out['anim.detectLoopGone'] = await api.cli(['anim', 'tiny-cycle.fbx', '--detect-loop'], cycle);
+    out['anim.fpsAuto'] = await api.cli(['anim', 'tiny-cycle.fbx', '--fps', 'auto'], cycle);
     const byName = await api.cli(['anim', 'tiny-cycle.fbx', '--stack', 'cycle', '--quiet'], cycle);
     out['anim.stackByName'] = same(byName.written['tiny-cycle.anim'], run.written['tiny-cycle.anim']);
     const named = await api.cli(['anim', 'tiny-cycle.fbx', '--name', 'Walk Cycle', '--quiet'], cycle);
@@ -471,7 +472,7 @@ export async function run(api) {
     // against the page's.
     const anim = animationOf(meshWasm);
     const source = meshWasm.open('tiny-cycle.fbx', cycleBytes);
-    const direct = anim.export(source, { name: 'tiny-cycle' });
+    const direct = anim.export(source);
     out['anim.parity'] = same(run.written['tiny-cycle.anim'], direct.bytes);
     direct.free();
     const rigFile = meshWasm.openFile(rig);
@@ -485,7 +486,7 @@ export async function run(api) {
     const argv = paramsToArgv({ ...params, skeleton: 0 }, { clipPath: 'tiny-cycle.fbx', skeleton: 'rig.mesh', stackName: 'cycle' });
     const viaArgv = await api.cli(['anim', ...argv, '--quiet'], { ...cycle, 'rig.mesh': rig });
     out['anim.parity.argv'] = { argv, same: same(viaArgv.written['Walk-Cycle.anim'], options.written['out/walk.anim']) };
-    const withMesh = anim.export(source, { name: 'tiny-cycle', skeleton: rigFile.handle });
+    const withMesh = anim.export(source, { skeleton: rigFile.handle });
     const viaMesh = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'rig.mesh', '--quiet'], { ...cycle, 'rig.mesh': rig });
     out['anim.parity.mesh'] = same(viaMesh.written['tiny-cycle.anim'], withMesh.bytes);
     withMesh.free();

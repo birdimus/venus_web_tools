@@ -28,32 +28,40 @@ nyx anim --help             # the full flag table with defaults
   Mixamo "without skin" export does not have.
 - `--scale` and `--axes` (or `--flip-yz`): the rig's space — pass the SAME
   values the `.mesh` was imported with, or the clip lands in another space.
-- `--stack <name|index>` picks the take (default the first). `--fps auto`
-  (the default) picks the smallest of 1–8× the file's rate whose lerp stays
-  within a quarter degree between frames; `file` keeps the file's; a number sets it.
+- `--stack <name|index>` picks the take (default the first). `--fps` is the
+  file's rate (the default) or a number; the rate line says what the
+  engine's lerp misses between frames at it.
 - `--range A:B` keeps seconds A–B of the take (the file's seconds: a Mixamo
   take starting at 8.5 s is trimmed with `8.5:9.5`); a split is two runs.
-  `--detect-loop` finds where the limbs cycle (the root left out) and takes
-  it as the range and a loop.
+  Every run prints where the whole take cycles — the suggested loop, judged
+  as present, one file frame short, or no clean loop — and never applies
+  it: give it as `--range` and `--loop`.
 - `--loop` marks a cycle (the file's loop hint plays it looped when the def
-  table says nothing); `--loop-frame auto|append|never` appends the first
-  frame after the last; `--loop-blend 0.2` eases the last 0.2 s into the
-  first frame instead, so no frame is appended.
+  table says nothing); its loop frame lands on a frame at any rate.
+  `--loop-frame auto` reads it off the take's ends (the last frame when it
+  repeats the first within half its step, else one file frame later);
+  `append|never` force it. `--loop-blend 0.2` crossfades the last 0.2 s onto
+  the start instead: the clip ends that much sooner.
 - `--mirror` reflects across the YZ plane and swaps the Left/Right pairs
-  (`Left/Right`, `_L/_R`, `.L/.R`, `-L/-R`). `--additive first|bind` writes
-  deltas over the first frame or the bind pose, for an additive layer.
+  (`Left/Right`, `L_/R_`, `_L/_R`, `.L/.R`, `-L/-R`, `Lf/Rt` and their
+  variants) through each pair's bind, so behaviour-mirrored rigs come out
+  right; an unpaired bone off the mirror plane is reported. `--additive
+  first|bind` writes deltas over the first frame or the bind pose, for an
+  additive layer.
 - `--root-motion xz,y,yaw` (any of the three) takes the root's motion out of
   its track into the file's `root_motion` section: per-frame `[x, y, z, yaw]`
-  displacement since frame 0; `--root-bone Hips` names the bone (default the
-  skeleton's first root). The engine consumer of the section is a follow-up;
-  the track is flattened either way.
+  displacement since frame 0, the root's track left at x = z = 0 and frame
+  0's height on those lanes; `--root-bone Hips` names the bone (default the
+  skeleton's first root).
 - `--event 0.25:footstep_l` (repeatable; `T:NAME[:ID]`): an event at T
   seconds of the clip. A missing id is FNV-1a of the name, so `footstep` is
   one id in every clip; at most 64.
 - `--name walk` names the clip in the file (default: the file's stem, and the
-  take's name when the file has several); `--json` prints the summary (the
-  counts, the rate chosen, what each op did, the events as written, the
-  `anim_clips.yaml` entry, the warnings) on stdout.
+  take's name when the file has several; the output file and the
+  `anim_clips.yaml` entry are named from it); `--json` prints the summary
+  (the counts, the rate and its lerp gap, how the loop closed, the suggested
+  loop, what each op did, the events as written, the `anim_clips.yaml`
+  entry, the warnings) on stdout.
 
 ## Operating rules
 
@@ -62,14 +70,13 @@ nyx anim --help             # the full flag table with defaults
    skeleton the file does not carry needs `--skeleton <mesh>`.
 2. **Read stderr.** Rest-filled bones and ignored models mean the names do
    not match (Mixamo's `mixamorig:` prefix, for instance; retargeting by name
-   map is not built yet). A loop whose last frame does not meet the first
-   gets a frame appended, or use `--loop-blend`. Root motion from a bone that
-   is not a root, a loop blend on a travelling root without root motion, and
-   an additive clip with root motion are warned about, not refused.
-3. **Root motion is only the section.** The clip's root stays at frame 0's
-   position on the extracted lanes; a runtime that does not read the section
-   plays it in place. Keep the flag off until the consumer exists, unless
-   in-place playback is what you want.
+   map is not built yet). A loop whose wrap jumps is warned about: check the
+   suggested loop, or use `--loop-blend`. Root motion from a bone that is not
+   a root, a loop blend on a travelling root without root motion, and an
+   additive clip with root motion are warned about, not refused.
+3. **Root motion moves nothing by itself.** The clip plays in place on the
+   extracted lanes; the engine's `AnimController` reports each frame's step
+   as `RootDelta`, and a script moves the character by it.
 4. **Byte identity is the contract.** The same file and flags give the same
    bytes here, on the page and from `venus-mesh-tool anim`, on every machine;
    the golden suite holds all three together.
@@ -79,7 +86,7 @@ nyx anim --help             # the full flag table with defaults
 
 ```bash
 nyx anim walk.fbx --skeleton hero.mesh --loop
-nyx anim walk.fbx --skeleton hero.mesh --detect-loop --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r
+nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r
 nyx anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba
 nyx anim hit.fbx --skeleton hero.mesh --additive first --json
 ```

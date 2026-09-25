@@ -147,7 +147,7 @@ async function benchBake() {
 // The importer on a generated OBJ grid (224 x 224 quads is 100 352
 // triangles): open (the scan), export (parse, MikkTSpace, the writer) and
 // The Animation Importer on the cycle fixture: open, the default export and
-// one with every op, loop detection, and 300 poses (the transport's budget).
+// one with every op, the suggested loop, and 300 poses (the transport's budget).
 async function benchAnim() {
   const { createMesh } = await import('../mesh/lib/mesh-job.js');
   const { animationOf } = await import('../mesh/lib/anim-job.js');
@@ -165,12 +165,12 @@ async function benchAnim() {
   const all = anim.export(source, { fps: 60, loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, events: [{ time: 0.5, name: 'step' }] });
   const every = Date.now() - t;
   t = Date.now();
-  anim.loopPoints(source);
+  anim.suggestLoop(source);
   const loop = Date.now() - t;
   t = Date.now();
   for (let i = 0; i < 300; i++) all.pose(i / 150);
   const pose = (Date.now() - t) / 300;
-  print(`mesh/mesh.wasm anim (${bytes.length} B FBX, ${plain.report.bones} bones): open ${open}ms, default export ${dflt}ms (${plain.bytes.length} B), every op ${every}ms (${all.bytes.length} B), loop points ${loop}ms, pose ${pose.toFixed(3)}ms each`);
+  print(`mesh/mesh.wasm anim (${bytes.length} B FBX, ${plain.report.bones} bones): open ${open}ms, default export ${dflt}ms (${plain.bytes.length} B), every op ${every}ms (${all.bytes.length} B), suggested loop ${loop}ms, pose ${pose.toFixed(3)}ms each`);
   all.free(); plain.free(); source.free();
 }
 

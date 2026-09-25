@@ -1,9 +1,10 @@
-// The Animation Importer's clip model, DOM-free and network-free: the clip
-// and download names, the .anim sniff, event validation, the flag parsers
-// the page and `nyx anim` share, the anim_clips.yaml entry the report
-// prints, and the one params -> `nyx anim` argv mapping the parity golden
-// holds the CLI to. It may import mesh/lib (the driver lives there, because
-// it is mesh.wasm's); mesh/lib never imports it.
+// The Animation Importer's clip model, DOM-free and network-free: the .anim
+// sniff, event validation, the flag parsers the page and `nyx anim` share,
+// and the one params -> `nyx anim` argv mapping the parity golden holds the
+// CLI to. The clip's default name, its file name and its anim_clips.yaml
+// entry are venus's (the driver reads them back from an export). It may
+// import mesh/lib (the driver lives there, because it is mesh.wasm's);
+// mesh/lib never imports it.
 import { defaultAnimParams } from '../../mesh/lib/anim-job.js';
 export { formatBytes } from '../../mesh/lib/report.js';
 
@@ -12,23 +13,6 @@ export const MAX_EVENTS = 64;
 export const ROOT_LANES = ['xz', 'y', 'yaw'];
 export const ADDITIVE = ['off', 'first', 'bind'];
 export const LOOP_FRAMES = ['auto', 'append', 'never'];
-
-// A file name's worth of a string: spaces to dashes, anything odd to dashes.
-export function slug(s) {
-  return String(s == null ? '' : s).trim().replace(/\s+/g, '-').replace(/[^\w.-]+/g, '-');
-}
-
-// The clip's default name: the file's stem, and the take's name when the
-// file has more than one take (as the mesh page names a geometry).
-export function defaultName(fileName, stack, stackCount = 1) {
-  const stem = slug(String(fileName || 'clip').replace(/\.[^.]+$/, '')) || 'clip';
-  const take = stackCount > 1 && stack && stack.name ? slug(stack.name) : '';
-  return take ? `${stem}-${take}` : stem;
-}
-
-export function outputName(name) {
-  return `${slug(name) || 'clip'}.anim`;
-}
 
 // A venus .anim: the extension, the V1 magic ("ANIM"), or a V2 YAML header
 // that opens a `clip:` block (a .mesh V2 opens `mesh:`; both start "---").
@@ -109,21 +93,13 @@ export function parseRootMotion(text) {
   return out;
 }
 
-// 'auto' | 'file' | a positive whole number of frames per second.
+// 'file' | a positive whole number of frames per second (venus-mesh-tool's words).
 export function parseFps(v) {
-  if (v === 'auto' || v === 'file') return v;
+  if (v === 'file') return v;
+  if (v === 'auto') throw new Error("fps: auto is gone: a clip is written at the file's rate unless fps names one, and the report says what the lerp misses between frames");
   const n = typeof v === 'string' ? Number(v.trim()) : v;
-  if (!(Number.isInteger(n) && n > 0)) throw new Error(`fps must be auto, file or a whole number of frames per second, got ${v}`);
+  if (!(Number.isInteger(n) && n > 0)) throw new Error(`fps must be file or a whole number of frames per second, got ${v}`);
   return n;
-}
-
-// The def-table entry venus's zone loader reads (data/core/defs/anim_clips.yaml):
-// a name, a content-relative file, and loop_mode only when the clip cycles
-// (Default is the manager's).
-export function clipsYaml(name, loop, file = `animations/${outputName(name)}`) {
-  const lines = [`  - name: ${slug(name) || 'clip'}`, `    file: ${file}`];
-  if (loop) lines.push('    loop_mode: Loop');
-  return lines.join('\n');
 }
 
 const sameRange = (a, b) => (a == null && b == null) || (a && b && a[0] === b[0] && a[1] === b[1]);

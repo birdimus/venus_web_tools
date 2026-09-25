@@ -1,11 +1,12 @@
 // The clip timeline: a ruler, the clip's body with the range handles (the
-// trim, and the loop region when the clip cycles), a row of event diamonds
+// trim, and the loop region when the clip cycles), the suggested loop as a
+// dashed bracket (drawn only: the page applies it), a row of event diamonds
 // and the playhead, on one canvas. The arithmetic and the hit testing are
 // lib/timeline-model.js (golden-tested); this is the drawing and the
 // pointer handling, in the EQ widget's shape. Colours are tokens read once.
 //
 //   const tl = createTimeline(canvas, { onScrub, onRange, onEvent });
-//   tl.set({ duration, fps, range, loop, events, time, disabled });
+//   tl.set({ duration, fps, range, loop, ghost, events, time, disabled });   ghost: null | [in, out]
 //
 // onScrub(t, phase), onRange(range | null, phase) and onEvent(index, t, phase)
 // fire with phase 'move' while a drag goes on and 'end' when it lets go; a
@@ -23,7 +24,7 @@ function readPalette() {
 }
 
 export function createTimeline(canvas, { onScrub = () => {}, onRange = () => {}, onEvent = () => {} } = {}) {
-  const state = { duration: 0, fps: 30, range: null, loop: false, events: [], time: 0, disabled: true };
+  const state = { duration: 0, fps: 30, range: null, loop: false, ghost: null, events: [], time: 0, disabled: true };
   const drag = { kind: null, index: -1, pointerId: null };
   const COLORS = readPalette();
 
@@ -85,6 +86,16 @@ export function createTimeline(canvas, { onScrub = () => {}, onRange = () => {},
     ctx.strokeStyle = COLORS.edge;
     ctx.beginPath(); ctx.moveTo(PAD.left, b1 + .5); ctx.lineTo(width - PAD.right, b1 + .5); ctx.stroke();
 
+    // The suggested loop: a bracket over the body, its legs through it.
+    if (state.ghost) {
+      const [g0, g1] = state.ghost.map(t => Math.round(x(t)) + .5);
+      ctx.save();
+      ctx.strokeStyle = COLORS.loop;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(g0, b1); ctx.lineTo(g0, b0 - 2); ctx.lineTo(g1, b0 - 2); ctx.lineTo(g1, b1); ctx.stroke();
+      ctx.restore();
+    }
+
     // The range handles, the event diamonds, the playhead.
     for (const [t, kind] of [[a, 'in'], [b, 'out']]) {
       ctx.fillStyle = drag.kind === kind ? COLORS.handleActive : COLORS.handle;
@@ -100,7 +111,7 @@ export function createTimeline(canvas, { onScrub = () => {}, onRange = () => {},
     ctx.fillStyle = COLORS.playhead;
     ctx.fillRect(px - 1, 0, 2, height);
     ctx.beginPath(); ctx.moveTo(px - 6, 0); ctx.lineTo(px + 6, 0); ctx.lineTo(px, 8); ctx.closePath(); ctx.fill();
-    canvas.setAttribute('aria-label', `Timeline: ${d.toFixed(2)} seconds, range ${a.toFixed(2)} to ${b.toFixed(2)}${state.loop ? ', looping' : ''}, ${state.events.length} event${state.events.length === 1 ? '' : 's'}, playhead at ${state.time.toFixed(2)}`);
+    canvas.setAttribute('aria-label', `Timeline: ${d.toFixed(2)} seconds, range ${a.toFixed(2)} to ${b.toFixed(2)}${state.loop ? ', looping' : ''}${state.ghost ? `, suggested loop ${state.ghost[0].toFixed(2)} to ${state.ghost[1].toFixed(2)}` : ''}, ${state.events.length} event${state.events.length === 1 ? '' : 's'}, playhead at ${state.time.toFixed(2)}`);
   }
 
   function pointOf(event) {
@@ -164,7 +175,7 @@ export function createTimeline(canvas, { onScrub = () => {}, onRange = () => {},
   if (document.fonts) document.fonts.ready.then(draw);
 
   return {
-    // { duration, fps, range, loop, events, time, disabled }: what changed.
+    // { duration, fps, range, loop, ghost, events, time, disabled }: what changed.
     set(next) { Object.assign(state, next); draw(); },
     redraw: draw,
   };

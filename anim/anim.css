@@ -34,7 +34,7 @@
 .fps-field { display: none; }
 #clipControls:has(input[name="fpsMode"][value="custom"]:checked) .fps-field { display: grid; }
 .range-grid { margin-top: var(--sp-2); }
-#detectLoop { margin-top: var(--sp-2); }
+#applySuggestion { margin-top: var(--sp-2); }
 
 /* The transport under the preview, and the timeline under that. */
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

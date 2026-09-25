@@ -327,11 +327,11 @@ nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></
           <dd>
             <p>An FBX take becomes a venus <code>.anim</code> clip for a skeleton — a venus
               <code>.mesh</code>&#x27;s bones, matched by name, or the clip file&#x27;s own skin — with the page&#x27;s
-              ops: trim, loop (an appended frame or a blend), loop detection, mirror, additive, root
-              motion and events. The bytes are <code>venus-mesh-tool anim</code>&#x27;s for the same file and
+              ops: trim, loop (the loop frame read off the take&#x27;s ends, or a crossfade), mirror,
+              additive, root motion and events; every run prints where the take cycles. The bytes are <code>venus-mesh-tool anim</code>&#x27;s for the same file and
               settings. In a browser the inputs go in as <code>{ clip, skeleton }</code>.</p>
             <pre class="cli-code"><code>nyx anim walk.fbx --skeleton hero.mesh --loop
-nyx anim walk.fbx --skeleton hero.mesh --detect-loop --root-motion xz,yaw --event 0.25:footstep_l</code></pre>
+nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l</code></pre>
             <table class="flags">
               <caption class="visually-hidden">nyx anim arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
@@ -340,12 +340,11 @@ nyx anim walk.fbx --skeleton hero.mesh --detect-loop --root-motion xz,yaw --even
               <tr><th scope="row"><code>--skeleton &lt;rig.mesh|self&gt;</code></th><td>self</td><td>the venus .mesh whose bones the clip is written for (matched by name), or self: the clip file&#x27;s own skin</td></tr>
               <tr><th scope="row"><code>--out &lt;file&gt;</code></th><td>—</td><td>where the .anim lands (default &lt;name&gt;.anim in the current directory)</td></tr>
               <tr><th scope="row"><code>--stack &lt;name|index&gt;</code></th><td>0</td><td>which take, by index or by name</td></tr>
-              <tr><th scope="row"><code>--fps &lt;auto|file|n&gt;</code></th><td>auto</td><td>the clip&#x27;s frame rate: auto picks the smallest of 1–8× the file&#x27;s whose lerp stays within a quarter degree between frames; file is the file&#x27;s; or a whole number</td></tr>
-              <tr><th scope="row"><code>--loop</code></th><td>off</td><td>the clip is a cycle: the file says so, and the last frame is made to meet the first</td></tr>
-              <tr><th scope="row"><code>--loop-frame &lt;auto|append|never&gt;</code></th><td>auto</td><td>append the first frame after the last: auto does it for a loop whose last frame does not repeat its first</td></tr>
+              <tr><th scope="row"><code>--fps &lt;file|n&gt;</code></th><td>file</td><td>the clip&#x27;s frame rate: the file&#x27;s, or a whole number; the report says what the engine&#x27;s lerp misses between frames at it</td></tr>
+              <tr><th scope="row"><code>--loop</code></th><td>off</td><td>the clip is a cycle: the file says so, and its loop frame lands on a frame at any rate (see --loop-frame and --loop-blend)</td></tr>
+              <tr><th scope="row"><code>--loop-frame &lt;auto|append|never&gt;</code></th><td>auto</td><td>where the loop frame sits: auto reads it off the take&#x27;s ends (the last frame when it repeats the first within half its step, else one file frame later); append and never force it</td></tr>
               <tr><th scope="row"><code>--range &lt;A:B&gt;</code></th><td>—</td><td>seconds of the take to keep, both ends inclusive; frame 0 lands on A (a split is two runs)</td></tr>
-              <tr><th scope="row"><code>--loop-blend &lt;n&gt;</code></th><td>0</td><td>seconds eased into the first frame at the end, so the wrap is seamless without an appended frame</td></tr>
-              <tr><th scope="row"><code>--detect-loop</code></th><td>off</td><td>find where the limbs cycle (the root left out) and take it as --range and --loop</td></tr>
+              <tr><th scope="row"><code>--loop-blend &lt;n&gt;</code></th><td>0</td><td>seconds of the end crossfaded onto the start: the clip ends that much sooner, pose and motion running on across the wrap</td></tr>
               <tr><th scope="row"><code>--mirror</code></th><td>off</td><td>reflect across the YZ plane and swap the Left/Right bone pairs</td></tr>
               <tr><th scope="row"><code>--additive &lt;off|first|bind&gt;</code></th><td>off</td><td>write deltas over the first frame or the bind pose, for an additive layer</td></tr>
               <tr><th scope="row"><code>--root-motion &lt;xz,y,yaw&gt;</code></th><td>—</td><td>take the root&#x27;s planar travel, height and/or yaw out of its track into the file&#x27;s root_motion section</td></tr>

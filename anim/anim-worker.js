@@ -12,17 +12,17 @@
 //       { type:'rig', jobId, kind:'source', name, bytes, params }       mesh-job export under params, then read back
 //       { type:'clip', jobId, id, name, bytes }                         a source held per clip id; its takes listed
 //       { type:'export', jobId, id, params }                            defaultAnimParams()'s shape; the skeleton is the rig
-//       { type:'loopPoints', jobId, id, params, minLoop }               a query on the take; not cancellable
+//       { type:'suggestLoop', jobId, id, params, minLoop }              where the whole take cycles, a query; not cancellable
 //       { type:'pose', jobId, id, time }                                the held export (or viewed file) at `time` seconds of the clip
-//       { type:'view-anim', jobId, id, bytes }                          a dropped .anim: the loader; posed on the rig
+//       { type:'view-anim', jobId, id, name, bytes }                    a dropped .anim: the loader; posed on the rig
 //       { type:'remove', jobId, id }                                    frees the clip's source and export
 //       { type:'cancel', id? }                                          this clip's exports not yet finished, or every one
 //   out { type:'rigged', jobId, kind, name, bones, names, parents, counts, bounds, arrays, report, warnings, elapsed }   arrays transferred
 //       { type:'clip', jobId, id, name, stacks }
-//       { type:'exported', jobId, id, bytes, report, rate, lines, warnings, header, events, rootMotion, elapsed }   bytes and rootMotion transferred
-//       { type:'loopPoints', jobId, id, in, out, cost }
+//       { type:'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, elapsed }   bytes and rootMotion transferred
+//       { type:'suggestLoop', jobId, id, verdict, in, out, gapDeg, stepDeg, line }
 //       { type:'posed', jobId, id, time, bones, dq }                    dq transferred; bones 0 = no pose; { skipped: true } when a newer pose superseded it
-//       { type:'viewed-anim', jobId, id, info, name, boneNames, events, rootMotion, header }
+//       { type:'viewed-anim', jobId, id, info, name, boneNames, events, rootMotion, header, def }
 //       { type:'removed', jobId, id }
 //       { type:'error', jobId, message }
 import { createMesh } from '../mesh/lib/mesh-job.js';
@@ -96,14 +96,14 @@ async function handle(msg, job) {
     if (job.cancelled) { exported.free(); return; }
     dropExport(c);
     c.export = exported;
-    const { bytes, report, rate, lines, warnings, header, events, rootMotion } = exported;
-    postMessage({ type: 'exported', jobId, id, bytes, report, rate, lines, warnings, header, events, rootMotion, elapsed: (performance.now() - t0) / 1000 }, [bytes.buffer, ...(rootMotion ? [rootMotion.buffer] : [])]);
-  } else if (msg.type === 'loopPoints') {
+    const { bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion } = exported;
+    postMessage({ type: 'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, elapsed: (performance.now() - t0) / 1000 }, [bytes.buffer, ...(rootMotion ? [rootMotion.buffer] : [])]);
+  } else if (msg.type === 'suggestLoop') {
     const c = clips.get(id);
     if (!c || !c.source) throw new Error('that clip is not open');
     if (!rig) throw new Error('drop a rig first');
-    const r = anim.loopPoints(c.source, { ...msg.params, skeleton: rig.file.handle }, msg.minLoop);
-    postMessage({ type: 'loopPoints', jobId, id, ...r });
+    const r = anim.suggestLoop(c.source, { ...msg.params, skeleton: rig.file.handle }, msg.minLoop);
+    postMessage({ type: 'suggestLoop', jobId, id, ...r });
   } else if (msg.type === 'pose') {
     if (latestPose.get(id) !== jobId) { postMessage({ type: 'posed', jobId, id, skipped: true }); return; }
     const c = clips.get(id);
@@ -116,7 +116,7 @@ async function handle(msg, job) {
     const old = clips.get(id);
     if (old) { dropExport(old); if (old.source) old.source.free(); if (old.file) old.file.free(); }
     clips.set(id, { name: msg.name, source: null, export: null, file });
-    postMessage({ type: 'viewed-anim', jobId, id, info: file.info, name: file.name(), boneNames: file.boneNames(), events: file.events(), rootMotion: file.rootMotion(), header: file.header() });
+    postMessage({ type: 'viewed-anim', jobId, id, info: file.info, name: file.name(), boneNames: file.boneNames(), events: file.events(), rootMotion: file.rootMotion(), header: file.header(), def: file.def(msg.name) });
   } else if (msg.type === 'remove') {
     const c = clips.get(id);
     if (c) { dropExport(c); if (c.source) c.source.free(); if (c.file) c.file.free(); clips.delete(id); }

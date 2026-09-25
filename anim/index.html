@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
   <title>Animation Importer · NYX Graphics</title>
-  <meta name="description" content="Bring FBX takes onto a rig as venus .anim clips: trim, loop detection and blend, mirror, additive, root motion and events, previewed by the engine's own sampler and byte-identical to venus-mesh-tool. Nothing is uploaded." />
+  <meta name="description" content="Bring FBX takes onto a rig as venus .anim clips: trim, a suggested loop and blend, mirror, additive, root motion and events, previewed by the engine's own sampler and byte-identical to venus-mesh-tool. Nothing is uploaded." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -109,27 +109,27 @@
         <fieldset id="clipControls" disabled>
           <section class="rail-section" aria-labelledby="clipHeading">
             <div class="section-heading"><span>03</span><h2 id="clipHeading">Clip</h2></div>
-            <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" placeholder="the take's" /></label>
+            <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" placeholder="the file's stem" /></label>
             <div class="select-row">
               <label for="stack">Take</label>
               <select id="stack" aria-label="Which take of the file" disabled><option>—</option></select>
             </div>
             <div class="toggle-row is-stacked">
-              <span class="toggle-copy" id="fpsLabel"><strong>Frame rate</strong><small>Auto picks the smallest of 1–8× the file's rate whose lerp stays within a quarter degree.</small></span>
+              <span class="toggle-copy" id="fpsLabel"><strong>Frame rate</strong><small>The file's, or one you set: a loop lands its loop frame on a frame at any rate.</small></span>
               <div class="seg" role="radiogroup" aria-labelledby="fpsLabel">
-                <label><input type="radio" name="fpsMode" value="auto" checked /><span>Auto</span></label>
-                <label><input type="radio" name="fpsMode" value="file" /><span>File's</span></label>
+                <label><input type="radio" name="fpsMode" value="file" checked /><span>File's</span></label>
                 <label><input type="radio" name="fpsMode" value="custom" /><span>Set</span></label>
               </div>
             </div>
             <label class="field fps-field" id="fpsField"><span>Frames per second</span><input id="fps" type="number" min="1" step="1" value="30" inputmode="numeric" /></label>
+            <p class="note" id="rateNote">The rate written, and what the engine's lerp misses between its frames.</p>
             <label class="toggle-row">
-              <span class="toggle-copy"><strong>Loop</strong><small>A cycle: the file says so, and the last frame is made to meet the first.</small></span>
+              <span class="toggle-copy"><strong>Loop</strong><small>A cycle: the file says so, and its loop frame lands on a frame at any rate.</small></span>
               <span class="switch"><input id="loop" type="checkbox" role="switch" /><span></span></span>
             </label>
             <div class="select-row">
               <label for="loopFrame">Loop frame</label>
-              <select id="loopFrame" aria-label="Whether to append the first frame after the last"><option value="auto" selected>Auto</option><option value="append">Append</option><option value="never">Never</option></select>
+              <select id="loopFrame" aria-label="Where the loop frame sits: auto reads it off the take's ends"><option value="auto" selected>Auto</option><option value="append">Append</option><option value="never">Never</option></select>
             </div>
             <div class="field-grid range-grid">
               <label class="field"><span>From (s)</span><input id="rangeStart" type="number" min="0" step="0.001" inputmode="decimal" placeholder="0" /></label>
@@ -140,8 +140,8 @@
               <div class="control-head"><label for="loopBlend">Loop blend</label><output class="value" for="loopBlend" aria-live="off">0.00 s</output></div>
               <input id="loopBlend" type="range" min="0" max="1" step="0.01" value="0" data-decimals="2" data-suffix=" s" aria-label="Seconds eased into the first frame at the end" />
             </div>
-            <button class="btn btn-secondary btn-sm btn-block" id="detectLoop" type="button">Detect loop</button>
-            <p class="note" id="loopNote">Finds where the limbs cycle and trims to it.</p>
+            <p class="note" id="loopNote">Where the take cycles appears here, dashed on the timeline.</p>
+            <button class="btn btn-secondary btn-sm btn-block" id="applySuggestion" type="button" disabled>Use the suggested loop</button>
             <label class="toggle-row">
               <span class="toggle-copy"><strong>Mirror</strong><small>Reflect across the YZ plane and swap the Left/Right bone pairs.</small></span>
               <span class="switch"><input id="mirror" type="checkbox" role="switch" /><span></span></span>

@@ -10,7 +10,7 @@ Static site for game-dev graphics tools (icosahedra.com, "NYX Graphics"). Everyt
 - `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
 - `/bake/` — Texture Baker (high + low mesh as OBJ, glTF, FBX or venus .mesh → normal, height, AO, thickness and bent-normal maps; MikkTSpace, cage editor, lit preview)
 - `/mesh/` — Mesh Importer (FBX, OBJ, glTF or GLB → venus `.mesh`, byte-identical to `venus-mesh-tool`; six preview views, health report, `.mesh` viewer)
-- `/anim/` — Animation Importer (a rig plus FBX takes → venus `.anim` clips, byte-identical to `venus-mesh-tool anim`: trim, loop detection and blend, mirror, additive, root motion, events; the rig posed by the engine's own sampler; `.anim` viewer)
+- `/anim/` — Animation Importer (a rig plus FBX takes → venus `.anim` clips, byte-identical to `venus-mesh-tool anim`: trim, a suggested loop, loop frame or crossfade, mirror, additive, root motion, events; the rig posed by the engine's own sampler; `.anim` viewer)
 - `/cli/` — the tools without their interface: `nyx.run` and `nyx.<tool>` on the page for a browser, install instructions for a shell
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 

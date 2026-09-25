@@ -1,7 +1,8 @@
 // What the Animation Importer's report pane and status line say, as
-// functions of the worker's plain data (the export's report, rate and
-// warnings, the clip's params): DOM-free so `nyx anim`'s summary and the
-// goldens share them.
+// functions of the worker's plain data (the export's report, rate, lines
+// and warnings, the take's suggested loop, the clip's params): DOM-free so
+// the goldens pin them. The sentences venus words (the loop, the
+// suggestion, the warnings) are venus's lines, passed through.
 export { formatBytes } from '../../mesh/lib/report.js';
 import { formatBytes } from '../../mesh/lib/report.js';
 import { ROOT_LANES } from './clips.js';
@@ -9,37 +10,38 @@ import { ROOT_LANES } from './clips.js';
 const count = (n) => Math.round(n).toLocaleString('en-US');
 const secs = (t) => `${Number(t).toFixed(3)} s`;
 
-// "auto → 30 fps (1× the file's 30) · gap 0.12°", "file → 24 fps", "60 fps".
-export function rateLine(rate, mode = 'auto') {
+// "30 fps (the file's) · lerp within 1.44°", "60 fps (set; the file's 30) · lerp within 0.36°":
+// the rate written and the most the engine's lerp misses between its frames.
+export function rateLine(rate) {
   if (!rate) return '—';
-  const chosen = `${rate.fps} fps`;
-  if (mode === 'file') return `file → ${chosen}`;
-  if (mode !== 'auto') return `${chosen} (set)`;
-  const parts = [`auto → ${chosen} (${rate.multiple}× the file's ${rate.baseFps})`];
-  if (rate.gapDeg != null) parts.push(`gap ${rate.gapDeg.toFixed(2)}°`);
-  if (rate.capped) parts.push('capped');
+  const parts = [rate.file ? `${rate.fps} fps (the file's)` : `${rate.fps} fps (set; the file's ${rate.baseFps})`];
+  if (rate.gapDeg != null) parts.push(`lerp within ${rate.gapDeg.toFixed(2)}°`);
   return parts.join(' · ');
 }
 
-// The summary grid: [label, value] pairs.
-export function summaryRows({ report, rate, params = {}, stack, fileName, bytes, elapsed }) {
+// "the last frame is the loop frame", "one file frame short · 1 eased · plays at 0.971×", "off".
+export function loopLine(loop) {
+  if (!loop || loop.close === 'none') return 'off';
+  const parts = [loop.close === 'present' ? 'the last frame is the loop frame' : 'one file frame short'];
+  if (loop.easedFrames) parts.push(`${count(loop.easedFrames)} eased`);
+  if (Math.abs(loop.speed - 1) > 1e-6) parts.push(`plays at ${(1 / loop.speed).toFixed(3)}×`);
+  return parts.join(' · ');
+}
+
+// The summary grid: [label, value] pairs; `name` is the clip's as written.
+export function summaryRows({ report, rate, params = {}, name, stack, fileName, bytes, elapsed }) {
   const rows = [];
-  rows.push(['Clip', params.name || (stack && stack.name) || '—']);
+  rows.push(['Clip', name || params.name || '—']);
   if (fileName || stack) rows.push(['Source', [fileName, stack && stack.name].filter(Boolean).join(' · ')]);
   rows.push(['Frames', `${count(report.keyframes)} · ${report.fps} fps · ${secs(report.duration)}`]);
-  rows.push(['Rate', rateLine(rate, params.fps)]);
+  rows.push(['Rate', rateLine(rate)]);
   const bones = [`${count(report.bones)}`];
   if (report.restFilled) bones.push(`${count(report.restFilled)} rest-filled`);
   if (report.unmatchedModels) bones.push(`${count(report.unmatchedModels)} models ignored`);
   rows.push(['Bones', bones.join(' · ')]);
   rows.push(['Range', params.range ? `${secs(params.range[0])} – ${secs(params.range[1])}` : 'the whole take']);
-  const loop = [];
-  if (params.loop) {
-    loop.push('on');
-    loop.push(report.hasLoopFrame ? (report.loopFrameAppended ? 'frame appended' : 'the last frame repeats the first') : 'no loop frame');
-  } else loop.push('off');
-  if (params.loopBlend) loop.push(`blend ${secs(params.loopBlend)}`);
-  rows.push(['Loop', loop.join(' · ')]);
+  const blend = report.loop && report.loop.close !== 'none' && report.loopBlend && report.loopBlend.seconds > 0;
+  rows.push(['Loop', blend ? `closed by a ${secs(report.loopBlend.seconds)} crossfade${report.loopBlend.cut ? ' (cut to half the take)' : ''}` : loopLine(report.loop)]);
   const ops = [];
   if (params.mirror) ops.push('mirror');
   if (params.additive && params.additive !== 'off') ops.push(`additive over the ${params.additive === 'bind' ? 'bind pose' : 'first frame'}`);
@@ -54,18 +56,18 @@ export function summaryRows({ report, rate, params = {}, stack, fileName, bytes,
 }
 
 // The health list: { level: 'info' | 'warn' | 'error', text }, worst first.
-// venus's own warnings (rest-filled bones, ignored models, an open loop,
-// truncated names, mirror pairs that are not mirror images) come as
-// `warnings`; the figures below are what the report holds and venus does
-// not word.
-export function healthItems(report, warnings = [], params = {}) {
+// venus's own warnings (rest-filled bones, ignored models, a wrap that
+// jumps, truncated names, unpaired bones off the mirror plane) come as
+// `warnings`, its loop line among `lines`, and the take's suggested loop
+// as `suggestion.line`; the figures below are what the report holds and
+// venus does not word.
+export function healthItems({ report, warnings = [], lines = [], suggestion = null }) {
   const items = [];
   const add = (level, text) => items.push({ level, text });
   for (const w of warnings) add('warn', w);
-  if (!params.loop && report.loopDeltaDeg !== undefined) {
-    const closed = report.loopDeltaDeg <= 0.01 && report.loopDeltaPos <= 1e-4;
-    add('info', closed ? 'The last frame repeats the first: the take cycles.' : `The last frame is ${report.loopDeltaDeg.toFixed(2)}° / ${report.loopDeltaPos.toExponential(1)} units from the first (loop off).`);
-  }
+  const loop = lines.find(l => l.startsWith('Loop:'));
+  if (loop) add('info', loop);
+  if (suggestion && suggestion.line) add('info', suggestion.line);
   const constant = report.bones - report.variableRotation;
   if (constant > 0) add('info', `${count(constant)} of ${count(report.bones)} bones keep a constant rotation.`);
   if (report.rotationStep > 0) add('info', `Quantisation: ${report.rotationStep.toExponential(1)} per rotation lane, ${report.positionStep.toExponential(1)} units per position lane.`);

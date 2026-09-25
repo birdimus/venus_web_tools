@@ -2,9 +2,9 @@ import { defaultParams, isMeshFile } from '../mesh/lib/mesh-job.js';
 import { defaultAnimParams } from '../mesh/lib/anim-job.js';
 import { PRESETS, parseAxes, formatAxes, presetFor, axesToWords } from '../mesh/lib/axes.js';
 import { formatBytes } from '../mesh/lib/report.js';
-import { defaultName, outputName, isAnimFile, validateEvents, clipsYaml, ROOT_LANES } from './lib/clips.js';
+import { isAnimFile, validateEvents, ROOT_LANES } from './lib/clips.js';
 import { snapFrame, clampRange, wrapTime, formatTime } from './lib/timeline-model.js';
-import { summaryRows, healthItems, statusLine } from './lib/report.js';
+import { summaryRows, healthItems, statusLine, rateLine } from './lib/report.js';
 import { rootMotionAt, applyRootMotion } from './lib/root-pose.js';
 import { createTimeline } from './timeline.js';
 import { createMeshPreview } from '../shared/mesh-preview.js';
@@ -17,7 +17,7 @@ const THROTTLE_MS = 300;
 const state = {
   worker: null, pending: new Map(), seq: 0, workerBytes: 0,
   rig: null,        // { kind: 'mesh' | 'source', file: File, name, params, bones, names, parents, counts }
-  clips: new Map(), // id -> { id, kind: 'take' | 'file', file: File, fileName, stacks, params, export, view, stale, busy, broken (the file), error (the last export), token, timer }
+  clips: new Map(), // id -> { id, kind: 'take' | 'file', file: File, fileName, stacks, params, export, view, stale, busy, broken (the file), error (the last export), token, timer, autoName (venus's default), suggestion, suggestionKey }
   selected: null,
   transport: { playing: false, time: 0, speed: 1, raf: 0, last: 0, inflight: false, again: false },
   nextId: 1, rigTimer: 0, rigToken: 0,
@@ -158,7 +158,7 @@ async function sendRig(file, kind, buf = null) {
     document.querySelector('input[name="viewMode"][value="weights"]').disabled = !r.bones;
     $('progress').value = 0;
     setStatus(`${file.name}: ${count(r.bones)} bones${r.warnings.length ? ` · ${r.warnings.length} warning${r.warnings.length === 1 ? '' : 's'}` : ''}`);
-    for (const c of state.clips.values()) { c.stale = true; c.export = null; renderRow(c); }
+    for (const c of state.clips.values()) { c.stale = true; c.export = null; c.suggestion = null; c.suggestionKey = null; renderRow(c); }
     const sel2 = selected();
     if (sel2) { syncClipControls(sel2); if (sel2.kind === 'take') scheduleExport(sel2.id, true); else showResult(sel2); }
   } catch (e) {
@@ -183,7 +183,7 @@ async function loadClips(files) {
     const bytes = new Uint8Array(buf);
     await sizeCheck(bytes.length);
     const id = state.nextId++;
-    const c = { id, kind: isAnimFile(file.name, bytes) ? 'file' : 'take', file, fileName: file.name, stacks: [], params: null, export: null, view: null, stale: true, busy: true, broken: null, error: null, token: 0, timer: 0 };
+    const c = { id, kind: isAnimFile(file.name, bytes) ? 'file' : 'take', file, fileName: file.name, stacks: [], params: null, export: null, view: null, stale: true, busy: true, broken: null, error: null, token: 0, timer: 0, autoName: null, suggestion: null, suggestionKey: null };
     state.clips.set(id, c);
     addRow(c);
     try {
@@ -221,7 +221,7 @@ function renderRow(c) {
   const li = $('clipList').querySelector(`li[data-id="${c.id}"]`);
   if (!li) return;
   const stack = c.stacks[c.params ? c.params.stack : 0];
-  li.querySelector('strong').textContent = c.kind === 'file' ? (c.view && c.view.name ? c.view.name : c.fileName.replace(/\.[^.]+$/, '')) : (c.params && c.params.name) || defaultName(c.fileName, stack, c.stacks.length);
+  li.querySelector('strong').textContent = c.kind === 'file' ? (c.view && c.view.name ? c.view.name : c.fileName.replace(/\.[^.]+$/, '')) : (c.params && c.params.name) || c.autoName || c.fileName;
   const trouble = c.broken || c.error;
   const small = c.kind === 'file' ? (c.view ? `${c.fileName} · ${c.view.info.duration.toFixed(2)} s · viewer` : c.fileName)
     : trouble ? `${c.fileName} · ${trouble}` : stack ? `${c.fileName} · ${stack.name} · ${(stack.stop - stack.start).toFixed(2)} s` : c.fileName;
@@ -276,17 +276,19 @@ function syncClipControls(c) {
   $('clipControls').disabled = viewer || !state.rig;
   const p = c.params || defaultAnimParams();
   const stack = c.stacks[p.stack];
-  const dflt = defaultName(c.fileName, stack, c.stacks.length);
-  $('clipName').value = p.name && p.name !== dflt ? p.name : '';
-  $('clipName').placeholder = dflt;
+  // Empty is venus's default (the file's stem, and the take's name when there
+  // are several): shown greyed once an export has named it.
+  $('clipName').value = p.name || '';
+  $('clipName').placeholder = c.autoName || "the file's stem";
   const sel = $('stack');
   sel.replaceChildren();
   for (const s of c.stacks) sel.append(new Option(`${s.name} · ${(s.stop - s.start).toFixed(2)} s`, s.name));
   sel.selectedIndex = Math.min(p.stack, Math.max(0, c.stacks.length - 1));
   sel.disabled = c.stacks.length < 2;
-  const mode = p.fps === 'auto' ? 'auto' : p.fps === 'file' ? 'file' : 'custom';
+  const mode = p.fps === 'file' ? 'file' : 'custom';
   document.querySelector(`input[name="fpsMode"][value="${mode}"]`).checked = true;
   if (mode === 'custom') $('fps').value = p.fps;
+  $('rateNote').textContent = c.export ? rateLine(c.export.rate) : "The rate written, and what the engine's lerp misses between its frames.";
   $('loop').checked = p.loop;
   $('loopFrame').value = p.loopFrame;
   const len = stack ? stack.stop - stack.start : 0;
@@ -300,6 +302,7 @@ function syncClipControls(c) {
   for (const box of document.querySelectorAll('input[name="rootMotion"]')) box.checked = !!(p.rootMotion && p.rootMotion[box.value]);
   $('rootBone').value = p.rootBone || '';
   if ($('rootBone').value !== (p.rootBone || '')) $('rootBone').value = '';
+  syncSuggestion(c);
 }
 const fix = (v) => String(+v.toFixed(3));
 
@@ -312,7 +315,7 @@ function readClipParams(c) {
     const n = Number($('fps').value);
     if (!(Number.isInteger(n) && n > 0)) throw new Error(`fps must be a whole number of frames per second, got ${$('fps').value || 'nothing'}`);
     p.fps = n;
-  } else p.fps = mode;
+  } else p.fps = 'file';
   p.loop = $('loop').checked;
   p.loopFrame = $('loopFrame').value;
   const a = $('rangeStart').value.trim(), b = $('rangeStop').value.trim();
@@ -333,9 +336,9 @@ function readClipParams(c) {
   for (const box of document.querySelectorAll('input[name="rootMotion"]')) rm[box.value] = box.checked;
   p.rootMotion = ROOT_LANES.some(k => rm[k]) ? rm : null;
   p.rootBone = $('rootBone').value || null;
-  // The clip's name in the file, its def entry and its download agree: the
-  // typed name, else the file's stem (and the take's when there are several).
-  p.name = $('clipName').value.trim() || defaultName(c.fileName, stack, c.stacks.length);
+  // The typed name, else venus's default: the file's name, its def entry and
+  // its download come back from the export, one spelling.
+  p.name = $('clipName').value.trim() || null;
   const rp = state.rig ? state.rig.params : readRigParams();
   p.axes = rp.axes;
   p.scale = rp.scale;
@@ -390,8 +393,10 @@ async function exportNow(id) {
     if (token !== c.token) return;
     c.export = r;
     c.busy = false; c.stale = false; c.error = null;
+    if (!c.params.name) c.autoName = r.name;
     renderRow(c);
-    if (state.selected === id) showResult(c);
+    if (state.selected === id) { $('clipName').placeholder = c.autoName || "the file's stem"; showResult(c); }
+    suggest(c);
   } catch (e) {
     if (token !== c.token || e.message === 'cancelled' || e.message === 'restarted') return;
     c.busy = false; c.error = e.message;
@@ -408,26 +413,18 @@ function showResult(c) {
   setTimeout(() => { if (!c.busy) $('progress').value = 0; }, 500);
   const dl = $('summary');
   dl.replaceChildren();
-  const rows = r ? summaryRows({ report: r.report, rate: r.rate, params: c.params, stack: c.stacks[c.params.stack], fileName: c.fileName, bytes: r.bytes.length, elapsed: r.elapsed })
+  const rows = r ? summaryRows({ report: r.report, rate: r.rate, params: c.params, name: r.name, stack: c.stacks[c.params.stack], fileName: c.fileName, bytes: r.bytes.length, elapsed: r.elapsed })
     : v ? [['Clip', v.name || '—'], ['Source', c.fileName], ['Frames', `${count(v.info.keyframes)} · ${v.info.fps} fps · ${v.info.duration.toFixed(3)} s`], ['Bones', `${count(v.info.bones)}${v.boneNames.length ? ` · named` : ''}`], ['Loop', v.info.loop ? 'a cycle' : 'off'], ['Additive', v.info.additive ? 'yes' : 'no'], ['Root motion', v.info.rootMotion ? 'carried' : 'none'], ['Events', v.info.events ? count(v.info.events) : 'none'], ['File', formatBytes(c.file.size)]] : [];
   for (const [label, value] of rows) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = label; dd.textContent = value;
     dl.append(dt, dd);
   }
-  const name = r ? c.params.name : v ? v.name || c.fileName.replace(/\.[^.]+$/, '') : '';
-  $('clipsYaml').textContent = clipsYaml(name, r ? c.params.loop : !!(v && v.info.loop));
+  $('clipsYaml').textContent = r ? r.def : v ? v.def : '';
+  if (r) $('rateNote').textContent = rateLine(r.rate);
   $('fileInfo').textContent = r ? formatBytes(r.bytes.length) : v ? formatBytes(c.file.size) : '—';
   renderEvents(c);
-  const ul = $('healthList');
-  ul.replaceChildren();
-  const items = r ? healthItems(r.report, r.warnings, c.params) : [{ level: 'info', text: 'A venus .anim as the engine loads it. Health is reported for a fresh export: drop the FBX it came from.' }];
-  for (const item of items) {
-    const li = $('healthItem').content.cloneNode(true);
-    li.querySelector('li').classList.add(`is-${item.level}`);
-    li.querySelector('.health-text').textContent = item.text;
-    ul.append(li);
-  }
+  renderHealth(c);
   $('headerText').textContent = r ? r.header : v ? v.header || 'A V1 clip: no YAML header.' : '';
   $('dlAnim').disabled = !r;
   $('addEvent').disabled = !r;
@@ -441,10 +438,25 @@ function showResult(c) {
   postPose();
 }
 
+function renderHealth(c) {
+  const r = c.export;
+  const ul = $('healthList');
+  ul.replaceChildren();
+  const items = r ? healthItems({ report: r.report, warnings: r.warnings, lines: r.lines, suggestion: c.suggestion }) : [{ level: 'info', text: 'A venus .anim as the engine loads it. Health is reported for a fresh export: drop the FBX it came from.' }];
+  for (const item of items) {
+    const li = $('healthItem').content.cloneNode(true);
+    li.querySelector('li').classList.add(`is-${item.level}`);
+    li.querySelector('.health-text').textContent = item.text;
+    ul.append(li);
+  }
+}
+
 function fpsOf(c) { return c.export ? c.export.report.fps : c.view ? c.view.info.fps : 30; }
 function syncTimeline(c) {
   const events = c.kind === 'file' ? (c.view ? c.view.events.map(e => ({ time: e.time })) : []) : c.params.events.map(e => ({ time: clipStart(c) + e.time }));
-  timeline.set({ duration: c.kind === 'file' ? (c.view ? c.view.info.duration : 0) : takeLength(c), fps: fpsOf(c), range: c.kind === 'file' ? null : c.params.range, loop: c.kind === 'file' ? !!(c.view && c.view.info.loop) : c.params.loop, events, time: state.transport.time, disabled: c.kind === 'file' });
+  const s = c.kind === 'take' ? c.suggestion : null;
+  const ghost = s && s.in !== null ? [s.in - takeStart(c), s.out - takeStart(c)] : null;
+  timeline.set({ duration: c.kind === 'file' ? (c.view ? c.view.info.duration : 0) : takeLength(c), fps: fpsOf(c), range: c.kind === 'file' ? null : c.params.range, loop: c.kind === 'file' ? !!(c.view && c.view.info.loop) : c.params.loop, ghost, events, time: state.transport.time, disabled: c.kind === 'file' });
   $('timeReadout').value = formatTime(state.transport.time, fpsOf(c));
 }
 function onScrub(t) { pause(); state.transport.time = t; const c = selected(); if (c) { $('timeReadout').value = formatTime(t, fpsOf(c)); postPose(); } }
@@ -589,7 +601,7 @@ function eventEdited(tr, commit) {
 function download() {
   const c = selected();
   if (!c || !c.export) return;
-  const name = outputName(c.params.name);
+  const name = c.export.fileName;
   downloadBlob(new Blob([c.export.bytes], { type: 'application/octet-stream' }), name);
   setStatus(`${name} saved · ${formatBytes(c.export.bytes.length)}`);
 }
@@ -610,25 +622,48 @@ function syncAxesField() {
     $('axesField').classList.add('is-error');
   }
 }
-async function detectLoop() {
-  const c = selected();
-  if (!c || c.kind !== 'take' || !state.rig) return;
-  try { c.params = readClipParams(c); } catch (e) { setStatus(e.message, 'error'); return; }
-  setStatus('Looking for the loop…', 'busy');
+// ---------- the suggested loop ----------
+// Where the whole take cycles, asked once per take and rig: venus's line
+// under the loop controls, a dashed bracket on the timeline, and the
+// button that takes it as the range with loop on (the loop frame read off
+// the ends, as the suggestion judged them).
+const suggestionKey = (c) => `${c.params.stack}|${state.rigToken}|${c.params.axes}|${c.params.scale}`;
+async function suggest(c) {
+  if (!c || c.kind !== 'take' || c.broken || !state.rig || !c.params) return;
+  const key = suggestionKey(c);
+  if (c.suggestionKey === key) return;
+  c.suggestionKey = key;
+  c.suggestion = null;
+  if (selected() === c) syncSuggestion(c);
   try {
-    const r = await request({ type: 'loopPoints', id: c.id, params: driverParams(c), minLoop: 0.5 });
-    if (selected() !== c) return;
-    const range = clampRange([r.in - takeStart(c), r.out - takeStart(c)], takeLength(c), fpsOf(c));
-    c.params.range = range;
-    c.params.loop = true;
-    $('rangeStart').value = fix(range[0]); $('rangeStop').value = fix(range[1]);
-    $('loop').checked = true;
-    $('loopNote').textContent = `Loop ${fix(range[0])}–${fix(range[1])} s · pose cost ${r.cost.toFixed(2)} · taken as the range, and a loop.`;
-    state.transport.time = range[0];
-    scheduleExport(c.id, true);
+    const r = await request({ type: 'suggestLoop', id: c.id, params: driverParams(c), minLoop: 0.5 });
+    if (c.suggestionKey !== key) return;
+    c.suggestion = r;
   } catch (e) {
-    if (e.message !== 'restarted') { $('loopNote').textContent = e.message; setStatus(e.message, 'error'); }
+    if (e.message === 'restarted') { if (c.suggestionKey === key) c.suggestionKey = null; return; }
+    if (c.suggestionKey !== key) return;
+    c.suggestion = { verdict: 'none', in: null, out: null, line: e.message };
   }
+  if (selected() === c) { syncSuggestion(c); syncTimeline(c); if (c.export) renderHealth(c); }
+}
+function syncSuggestion(c) {
+  const s = c && c.kind === 'take' ? c.suggestion : null;
+  $('loopNote').textContent = s ? s.line : c && c.kind === 'take' && state.rig ? 'Looking for where the take cycles…' : 'Where the take cycles appears here, dashed on the timeline.';
+  $('applySuggestion').disabled = !(s && s.in !== null && s.out !== null);
+}
+function applySuggestion() {
+  const c = selected();
+  const s = c && c.kind === 'take' ? c.suggestion : null;
+  if (!s || s.in === null) return;
+  const range = clampRange([s.in - takeStart(c), s.out - takeStart(c)], takeLength(c), fpsOf(c));
+  c.params.range = range;
+  c.params.loop = true;
+  c.params.loopFrame = 'auto';
+  $('rangeStart').value = fix(range[0]); $('rangeStop').value = fix(range[1]);
+  $('loop').checked = true;
+  $('loopFrame').value = 'auto';
+  state.transport.time = range[0];
+  scheduleExport(c.id, true);
 }
 
 // ---------- wiring ----------
@@ -646,8 +681,8 @@ $('clipList').addEventListener('click', (e) => { const b = e.target.closest('[da
 for (const id of ['clipName', 'fps', 'rangeStart', 'rangeStop', 'loopBlend']) $(id).addEventListener('input', () => { if (state.selected !== null) scheduleExport(state.selected); });
 for (const id of ['stack', 'loop', 'loopFrame', 'mirror', 'rootBone']) $(id).addEventListener('change', () => { if (state.selected !== null) scheduleExport(state.selected); });
 for (const r of document.querySelectorAll('input[name="fpsMode"], input[name="additive"], input[name="rootMotion"]')) r.addEventListener('change', () => { if (state.selected !== null) scheduleExport(state.selected); });
-$('stack').addEventListener('change', () => { const c = selected(); if (c) { c.params.stack = $('stack').selectedIndex; state.transport.time = 0; renderRow(c); } });
-$('detectLoop').addEventListener('click', detectLoop);
+$('stack').addEventListener('change', () => { const c = selected(); if (c) { c.params.stack = $('stack').selectedIndex; c.suggestion = null; c.suggestionKey = null; syncSuggestion(c); state.transport.time = 0; renderRow(c); } });
+$('applySuggestion').addEventListener('click', applySuggestion);
 $('dlAnim').addEventListener('click', download);
 $('addEvent').addEventListener('click', addEvent);
 $('eventTable').addEventListener('input', (e) => { const tr = e.target.closest('tr'); if (tr) eventEdited(tr, false); });

@@ -51,10 +51,13 @@ export async function run(api) {
   const a15 = anim.export(animSource, { fps: 15, loop: true });
   out['anim.export.tiny-anim.fps15loop'] = { report: a15.report, lines: a15.lines, rate: a15.rate, bytes: digest(a15.bytes) };
   a15.free();
+  // 'file' is the default, spelled out: the same bytes.
   const aFile = anim.export(animSource, { fps: 'file' });
   out['anim.export.tiny-anim.fileRate'] = { rate: aFile.rate, same: same(aFile.bytes, a.bytes) };
   aFile.free();
+  out['anim.export.tiny-anim.names'] = { name: a.name, fileName: a.fileName, def: a.def };
   out['anim.errors.fps'] = caught(() => anim.export(animSource, { fps: 'sometimes' }));
+  out['anim.errors.fpsAuto'] = caught(() => anim.export(animSource, { fps: 'auto' }));
   // The exported mesh as the skeleton: the same bones, the same clip.
   const meshFile = mod.openFile(animSource.export().bytes);
   const aMesh = anim.export(animSource, { skeleton: meshFile.handle });
@@ -65,15 +68,17 @@ export async function run(api) {
   out['anim.file.info'] = clip.info;
   out['anim.file.boneNames'] = clip.boneNames();
   out['anim.file.name'] = clip.name();
+  out['anim.file.def'] = [clip.def('tiny-anim.anim'), clip.def()];
   out['anim.file.pose'] = same(clip.pose(meshFile, 0.5), a.pose(0.5));
   out['anim.file.header'] = same(api.utf8Encode(clip.header()), api.utf8Encode(a.header));
   clip.free();
   meshFile.free();
   // A rig with no L/R pair mirrors in place and says so.
   const aMirror = anim.export(animSource, { mirror: true });
-  out['anim.export.tiny-anim.mirror.warns'] = { report: { mirrorPairs: aMirror.report.mirrorPairs, mirrorAsymmetric: aMirror.report.mirrorAsymmetric }, line: aMirror.lines.find(l => l.startsWith('Mirror:')), pose: aMirror.pose(1) };
+  out['anim.export.tiny-anim.mirror.warns'] = { report: aMirror.report.mirror, line: aMirror.lines.find(l => l.startsWith('Mirror:')), pose: aMirror.pose(1) };
   aMirror.free();
-  out['anim.loopPoints.tiny-anim'] = anim.loopPoints(animSource);
+  // Where the take cycles: a one-way turn does not.
+  out['anim.suggestLoop.tiny-anim'] = anim.suggestLoop(animSource);
   out['anim.errors.noStack'] = caught(() => anim.export(animSource, { stack: 3 }));
   out['anim.errors.noSkin'] = caught(() => anim.export(mod.open('tiny.fbx', plainBytes)));
   out['anim.errors.loopFrame'] = caught(() => anim.export(animSource, { loopFrame: 'sometimes' }));
@@ -109,7 +114,12 @@ export async function run(api) {
   out['anim.export.tiny-cycle.range.report'] = summary(cRange);
   out['anim.export.tiny-cycle.range.pose0'] = close(cRange.pose(0), c0.pose(0.5));
   cRange.free();
-  // A loop: the last frame does not repeat the first, so a frame is appended.
+  // A start f32 cannot hold: the params carry seconds as f64, so the bytes
+  // are venus-mesh-tool's (an f32 block wrote 9b4c2342 here).
+  const cInexact = anim.export(cycle, { range: [0.1, 1.1] });
+  out['anim.export.tiny-cycle.rangeInexact'] = cInexact.bytes;
+  cInexact.free();
+  // A loop: the arms' one-second period closes it on the take's last frame.
   const cLoop = anim.export(cycle, { loop: true });
   out['anim.export.tiny-cycle.loop'] = cLoop.bytes;
   out['anim.export.tiny-cycle.loop.report'] = summary(cLoop);
@@ -173,13 +183,22 @@ export async function run(api) {
   out['anim.export.tiny-cycle.named'] = cNamed.bytes;
   out['anim.export.tiny-cycle.named.header'] = cNamed.header;
   cNamed.free();
+  // The name as venus stores it (a Name: 30 bytes) is the file's and the
+  // def entry's, quoted where YAML needs it.
+  out['anim.export.tiny-cycle.names'] = ['Walk Cycle', 'Walk #2', '-lead', 'a_clip_name_well_past_thirty_bytes_long'].map(name => {
+    const e = anim.export(cycle, { name });
+    const r = { name: e.name, cut: e.report.nameCut, fileName: e.fileName, def: e.def };
+    e.free();
+    return r;
+  });
   const events = [{ time: 1.5, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', id: 7 }];
   const cEvents = anim.export(cycle, { events });
   out['anim.export.tiny-cycle.events'] = cEvents.bytes;
   out['anim.export.tiny-cycle.events.readback'] = cEvents.events;
   out['anim.export.tiny-cycle.events.report'] = summary(cEvents);
-  // Every op at once: the order gate.
-  const everything = { range: [0.25, 1.75], loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, name: 'Walk Cycle', events, fps: 60 };
+  // Every op at once: the order gate. The events sit within the 1.3 s the
+  // 0.2 s overlap leaves of the 1.5 s range.
+  const everything = { range: [0.25, 1.75], loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, name: 'Walk Cycle', events: [{ time: 1.0, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', id: 7 }], fps: 60 };
   const cAll = anim.export(cycle, everything);
   out['anim.export.tiny-cycle.everything'] = cAll.bytes;
   out['anim.export.tiny-cycle.everything.report'] = summary(cAll);
@@ -191,9 +210,10 @@ export async function run(api) {
   const cAgain = anim.export(cycle);
   out['anim.export.tiny-cycle.defaultsAgain'] = same(cAgain.bytes, c0.bytes);
   cAgain.free();
-  // Loop points: the arms' period once the root is out of the way.
-  out['anim.loopPoints.tiny-cycle'] = anim.loopPoints(cycle);
-  out['anim.loopPoints.tiny-cycle.long'] = caught(() => anim.loopPoints(cycle, {}, 5));
+  // The suggested loop: the arms' period once the root is out of the way;
+  // none for a take shorter than the shortest cycle asked for.
+  out['anim.suggestLoop.tiny-cycle'] = anim.suggestLoop(cycle);
+  out['anim.suggestLoop.tiny-cycle.long'] = anim.suggestLoop(cycle, {}, 5);
   // The files read back: events, root motion, metadata, and the pose on the cycle's own mesh.
   const cycleMesh = mod.openFile(cycle.export().bytes);
   const fEvents = anim.openFile(cEvents.bytes);
@@ -227,15 +247,6 @@ export async function run(api) {
   out['anim.errors.eventBadId'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: 'x', id: 1.5 }] }));
   cycle.free();
 
-  // Names and the def entry.
-  out['clips.slug'] = ['Walk Cycle', 'mixamo.com', 'Take 001', ' a/b:c ', ''].map(api.slug);
-  out['clips.defaultName'] = [
-    api.defaultName('Samba Dancing.fbx', { name: 'mixamo.com' }, 2), api.defaultName('walk.fbx', { name: 'Take 001' }, 1),
-    api.defaultName('walk.fbx', { name: 'Take 001' }, 3), api.defaultName('', null, 1), api.defaultName('.fbx', null, 1),
-  ];
-  out['clips.outputName'] = ['walk', 'Walk Cycle', '', 'a.b'].map(api.outputName);
-  out['clips.yaml'] = [api.clipsYaml('walk', true), api.clipsYaml('Idle Pose', false), api.clipsYaml('hit', false, 'clips/hit.anim')];
-
   // Events: sorted, checked, parsed.
   out['clips.validateEvents.ok'] = api.validateEvents([{ time: 0.5, name: 'b' }, { time: 0.25, name: 'a', id: 7 }, { time: 0.5, name: 'c', id: '-3' }], 1);
   out['clips.validateEvents.errors'] = [
@@ -253,8 +264,8 @@ export async function run(api) {
   out['clips.parseRange.errors'] = ['1', '2:1', 'a:b', '-1:2', '1:2:3'].map(s => caught(() => api.parseRange(s)));
   out['clips.parseRootMotion'] = [api.parseRootMotion('xz,yaw'), api.parseRootMotion('yaw y xz'), api.parseRootMotion(''), api.parseRootMotion('none'), api.parseRootMotion('XZ')];
   out['clips.parseRootMotion.errors'] = ['xz,up', 'all'].map(s => caught(() => api.parseRootMotion(s)));
-  out['clips.parseFps'] = [api.parseFps('auto'), api.parseFps('file'), api.parseFps('30'), api.parseFps(24)];
-  out['clips.parseFps.errors'] = ['29.97', '0', 'sometimes', '-5'].map(s => caught(() => api.parseFps(s)));
+  out['clips.parseFps'] = [api.parseFps('file'), api.parseFps('30'), api.parseFps(24)];
+  out['clips.parseFps.errors'] = ['auto', '29.97', '0', 'sometimes', '-5'].map(s => caught(() => api.parseFps(s)));
   out['clips.argv.default'] = api.paramsToArgv(api.defaultAnimParams());
   out['clips.argv.everything'] = api.paramsToArgv({
     stack: 1, fps: 60, loop: true, loopFrame: 'append', range: [0.5, 1.5], loopBlend: 0.2, mirror: true, additive: 'bind',
@@ -287,11 +298,17 @@ export async function run(api) {
   const src2 = mod.open('tiny-anim.fbx', tinyFBX({ skinned: true, animated: true }));
   const e = anim.export(src2, { loop: true });
   const stack = anim.stacks(src2)[0];
-  out['report.summary.default'] = api.summaryRows({ report: e.report, rate: e.rate, params: e.report.params, stack, fileName: 'tiny-anim.fbx', bytes: e.bytes.length, elapsed: 0.25 });
-  out['report.summary.everything'] = api.summaryRows({ report: e.report, rate: e.rate, params: { ...e.report.params, fps: 60, name: 'walk', range: [0.25, 0.75], loopBlend: 0.1, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'root', events: [{ time: 0.5, name: 'x' }] }, bytes: 1096 });
-  out['report.summary.fileRate'] = api.summaryRows({ report: e.report, rate: e.rate, params: { ...e.report.params, fps: 'file', loop: false } });
-  out['report.rateLine'] = [api.rateLine(e.rate), api.rateLine(e.rate, 'file'), api.rateLine(e.rate, 24), api.rateLine({ ...e.rate, gapDeg: null, capped: true }), api.rateLine(null)];
-  out['report.health'] = [api.healthItems(e.report, e.warnings, e.report.params), api.healthItems(e.report, ['a warning'], { loop: false }), api.healthItems({ ...e.report, loopDeltaDeg: 0, loopDeltaPos: 0, rotationStep: 0, variableRotation: e.report.bones }, [], { loop: false })];
+  const suggestion = anim.suggestLoop(src2);
+  out['report.summary.default'] = api.summaryRows({ report: e.report, rate: e.rate, params: e.report.params, name: e.name, stack, fileName: 'tiny-anim.fbx', bytes: e.bytes.length, elapsed: 0.25 });
+  out['report.summary.everything'] = api.summaryRows({ report: { ...e.report, loopBlend: { seconds: 0.1, frames: 3, cut: false } }, rate: e.rate, params: { ...e.report.params, fps: 60, name: 'walk', range: [0.25, 0.75], loopBlend: 0.1, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'root', events: [{ time: 0.5, name: 'x' }] }, name: 'walk', bytes: 1096 });
+  out['report.summary.notALoop'] = api.summaryRows({ report: { ...e.report, loop: { ...e.report.loop, close: 'none' } }, rate: e.rate, params: { ...e.report.params, loop: false } });
+  out['report.rateLine'] = [api.rateLine(e.rate), api.rateLine({ ...e.rate, fps: 60, file: false }), api.rateLine({ ...e.rate, gapDeg: null }), api.rateLine(null)];
+  out['report.loopLine'] = [api.loopLine(e.report.loop), api.loopLine({ close: 'oneShort', easedFrames: 1, speed: 1 / 0.971 }), api.loopLine({ close: 'none' }), api.loopLine(null)];
+  out['report.health'] = [
+    api.healthItems({ report: e.report, warnings: e.warnings, lines: e.lines, suggestion }),
+    api.healthItems({ report: e.report, warnings: ['a warning'] }),
+    api.healthItems({ report: { ...e.report, rotationStep: 0, variableRotation: e.report.bones } }),
+  ];
   out['report.status'] = api.statusLine(e.report, 0.42);
   e.free();
   src2.free();
