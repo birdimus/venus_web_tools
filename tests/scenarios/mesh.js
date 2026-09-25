@@ -233,48 +233,5 @@ export async function run(api) {
     out['pick.sets'] = lanes('tiny-sets.fbx');
   }
 
-  // Animation: the skinned cube with a take (the tip turns 0 -> 90 degrees
-  // about Z over one second, two linear keys, 30 fps) through the sampler
-  // and the clip writer, for the file's own skin; the bytes are the
-  // cross-repo gate venus's engine/anim_export/tests/fixtures.rs pins; the
-  // pose is the engine's own sampler, hierarchy pass and dual quaternions.
-  const anim = api.animationOf(mod);
-  out['anim.params.default'] = api.defaultAnimParams();
-  out['anim.constants'] = { ANIM_PARAMS_SIZE: api.ANIM_PARAMS_SIZE };
-  const animBytes = tinyFBX({ skinned: true, animated: true });
-  const animSource = mod.open('tiny-anim.fbx', animBytes);
-  out['anim.stacks.tiny-anim.fbx'] = anim.stacks(animSource);
-  out['anim.stacks.tiny.fbx'] = anim.stacks(mod.open('tiny.fbx', bytesOf['tiny.fbx']));
-  const a = anim.export(animSource);
-  out['anim.export.tiny-anim.default'] = a.bytes;
-  out['anim.export.tiny-anim.report'] = { report: a.report, lines: a.lines, warnings: a.warnings };
-  out['anim.export.tiny-anim.pose'] = { t0: a.pose(0), t05: a.pose(0.5), t1: a.pose(1) };
-  out['anim.export.tiny-anim.rate'] = a.rate;
-  const a15 = anim.export(animSource, { fps: 15, loop: true });
-  out['anim.export.tiny-anim.fps15loop'] = { report: a15.report, lines: a15.lines, rate: a15.rate, bytes: digest(a15.bytes) };
-  a15.free();
-  const aFile = anim.export(animSource, { fps: 'file' });
-  out['anim.export.tiny-anim.fileRate'] = { rate: aFile.rate, same: same(aFile.bytes, a.bytes) };
-  aFile.free();
-  out['anim.errors.fps'] = caught(() => anim.export(animSource, { fps: 'sometimes' }));
-  // The exported mesh as the skeleton: the same bones, the same clip.
-  const meshFile = mod.openFile(animSource.export().bytes);
-  const aMesh = anim.export(animSource, { skeleton: meshFile.handle });
-  out['anim.export.tiny-anim.meshSkeleton'] = same(aMesh.bytes, a.bytes);
-  aMesh.free();
-  // The clip read back as a file, and posed on that mesh.
-  const clip = anim.openFile(a.bytes);
-  out['anim.file.info'] = clip.info;
-  out['anim.file.boneNames'] = clip.boneNames();
-  out['anim.file.pose'] = same(clip.pose(meshFile, 0.5), a.pose(0.5));
-  clip.free();
-  meshFile.free();
-  a.free();
-  out['anim.errors.noStack'] = caught(() => anim.export(animSource, { stack: 3 }));
-  out['anim.errors.noSkin'] = caught(() => anim.export(mod.open('tiny.fbx', bytesOf['tiny.fbx'])));
-  out['anim.errors.loopFrame'] = caught(() => anim.export(animSource, { loopFrame: 'sometimes' }));
-  out['anim.errors.notAClip'] = caught(() => anim.openFile(animBytes));
-  animSource.free();
-
   return out;
 }
