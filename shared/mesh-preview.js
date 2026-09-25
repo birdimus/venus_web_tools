@@ -9,10 +9,21 @@
 // per corner (a .mesh file's are per vertex; both are accepted). Maps upload
 // as baked, row 0 first, and are sampled at (u, 1 − v) for the baker (row 0
 // is v = 1) or at (u, v) for a .mesh (venus stores v down). `setMarker` puts
-// a dot on a point of the mesh (the importer's vertex inspector), on top.
+// a dot on a point of the mesh (the importer's vertex inspector), on top;
+// `setPose` skins it with the engine's dual quaternions (the Animation
+// Importer).
 import { createOrbit, program, bounds } from './orbit.js';
 import { tokenRGB } from './ui.js';
 
+// venus_animation's MAX_BONE_CURVES: a clip poses up to this many bones.
+export const MAX_BONES = 128;
+
+// With a pose set, the vertex is skinned as venus's skin_transform.vert.hlsl
+// skins it: the four bones' dual quaternions blended by weight with the sign
+// of each corrected against the first's, normalised by the real part,
+// applied to the position (TransformPositionDQ) and, by the real part alone,
+// to the normal and the tangent. The pose is the engine's own per-bone
+// dual quaternions (world × inverse bind), one UBO of 128 bones.
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
@@ -23,10 +34,26 @@ layout(location=5) in vec4 aBone;
 layout(location=6) in vec4 aWeight;
 uniform mat4 uMVP;
 uniform float uPointSize;
+uniform int uSkinned;
+layout(std140) uniform Bones { vec4 uDQ[${2 * MAX_BONES}]; };
 out vec3 vPos; out vec3 vN; out vec4 vT; out vec2 vUV; out vec4 vCol; out vec4 vBone; out vec4 vWeight;
+vec3 rotateQ(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 transformDQ(vec3 p, vec4 r, vec4 d) { return rotateQ(r, p) + 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz)); }
 void main() {
-  vPos = aPos; vN = aNrm; vT = aTan; vUV = aUV; vCol = aCol; vBone = aBone; vWeight = aWeight;
-  gl_Position = uMVP * vec4(aPos, 1.0);
+  vec3 p = aPos, n = aNrm, t = aTan.xyz;
+  if (uSkinned == 1) {
+    ivec4 b = ivec4(aBone + 0.5) * 2;
+    vec4 r0 = uDQ[b.x], r1 = uDQ[b.y], r2 = uDQ[b.z], r3 = uDQ[b.w];
+    // A zero dot keeps the bone (sign(0) would drop it), as the engine's sign() does not.
+    float w0 = aWeight.x, w1 = aWeight.y * sign(dot(r0, r1) + 1e-20), w2 = aWeight.z * sign(dot(r0, r2) + 1e-20), w3 = aWeight.w * sign(dot(r0, r3) + 1e-20);
+    vec4 real = r0 * w0 + r1 * w1 + r2 * w2 + r3 * w3;
+    vec4 dual = uDQ[b.x + 1] * w0 + uDQ[b.y + 1] * w1 + uDQ[b.z + 1] * w2 + uDQ[b.w + 1] * w3;
+    float len = max(length(real), 1e-6);
+    real /= len; dual /= len;
+    p = transformDQ(aPos, real, dual); n = rotateQ(real, aNrm); t = rotateQ(real, aTan.xyz);
+  }
+  vPos = p; vN = n; vT = vec4(t, aTan.w); vUV = aUV; vCol = aCol; vBone = aBone; vWeight = aWeight;
+  gl_Position = uMVP * vec4(p, 1.0);
   gl_PointSize = uPointSize;
 }`;
 
@@ -124,8 +151,15 @@ const STRIDE = 24;
 // `available` is false without WebGL2.
 export function createMeshPreview(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
-  if (!gl) return { available: false, setMesh() {}, setMaps() {}, setView() {}, setMarker() {}, render() {}, setZUp() {}, clear() {} };
+  if (!gl) return { available: false, setMesh() {}, setMaps() {}, setView() {}, setMarker() {}, setPose() {}, render() {}, setZUp() {}, clear() {} };
   const prog = program(gl, VS, FS);
+  // The pose: one uniform block of MAX_BONES dual quaternions, bound once.
+  const bones = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, bones);
+  gl.bufferData(gl.UNIFORM_BUFFER, MAX_BONES * 32, gl.DYNAMIC_DRAW);
+  gl.uniformBlockBinding(prog.p, gl.getUniformBlockIndex(prog.p, 'Bones'), 0);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, bones);
+  let skinned = false;
   const back = tokenRGB('--well').map(c => c / 255);
   const wireColor = tokenRGB('--accent').map(c => c / 255);
   let requested = 0, count = 0, meshReady = false, vDown = false, hasColor = false, hasWeights = false;
@@ -198,6 +232,7 @@ export function createMeshPreview(canvas) {
     count = corners;
     vDown = down;
     marker = null;
+    skinned = false;
     meshReady = true;
     orbit.cam.zUp = zUp;
     orbit.frame(bounds(m.positions));
@@ -209,6 +244,20 @@ export function createMeshPreview(canvas) {
   function setMaps(next) {
     maps = { normal: null, ao: null, view: null, objectSpace: false, directx: false, ...next };
     for (const [t, m] of [[texNormal, maps.normal], [texAO, maps.ao], [texView, maps.view]]) if (m) upload(t, m.w, m.h, m.channels, m.u8);
+    request();
+  }
+
+  // The pose to skin with: Float32Array(8 × bones) of dual quaternions (real
+  // xyzw, dual xyzw per bone, as venus's vertex shader reads them), or null
+  // for the rest pose. Bones beyond the mesh's are ignored; more than
+  // MAX_BONES is refused.
+  function setPose(dq) {
+    if (dq) {
+      if (dq.length > MAX_BONES * 8) throw new Error(`mesh-preview: ${dq.length / 8} bones; the preview skins up to ${MAX_BONES}`);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, bones);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, dq);
+    }
+    skinned = !!dq;
     request();
   }
 
@@ -260,6 +309,7 @@ export function createMeshPreview(canvas) {
     gl.uniform1i(u.uCull, view.cull ? 1 : 0);
     gl.uniform1i(u.uHasColor, hasColor ? 1 : 0);
     gl.uniform1i(u.uHasWeights, hasWeights ? 1 : 0);
+    gl.uniform1i(u.uSkinned, skinned && hasWeights ? 1 : 0);
     gl.uniform1i(u.uWire, 0);
     [texNormal, texAO, texView].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     gl.uniform1i(u.uNormal, 0); gl.uniform1i(u.uAO, 1); gl.uniform1i(u.uView, 2);
@@ -275,6 +325,7 @@ export function createMeshPreview(canvas) {
     if (marker) {
       gl.disable(gl.DEPTH_TEST);
       gl.uniform1i(u.uWire, 2);
+      gl.uniform1i(u.uSkinned, 0);
       gl.uniform1f(u.uPointSize, 13 * Math.min(devicePixelRatio || 1, 2));
       gl.bindVertexArray(markerVao);
       gl.drawArrays(gl.POINTS, 0, 1);
@@ -284,7 +335,7 @@ export function createMeshPreview(canvas) {
   function request() { if (!requested) requested = requestAnimationFrame(render); }
 
   return {
-    available: true, orbit, setMesh, setMaps, setView, setMarker,
+    available: true, orbit, setMesh, setMaps, setView, setMarker, setPose,
     // { roughness, light (degrees), texture (show the view map unlit) }
     render(next) { if (next) params = { ...params, ...next }; request(); },
     setZUp(z) { orbit.setZUp(z); orbit.frame(); request(); },
