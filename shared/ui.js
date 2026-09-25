@@ -7,7 +7,9 @@ export function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function setupDrop(zone, onFile, dragClass = 'is-drag') {
+// Drops on `zone` call `onFile(file)` with the first file, or with every
+// file as an array when `multiple` is set (a clip list takes many at once).
+export function setupDrop(zone, onFile, dragClass = 'is-drag', { multiple = false } = {}) {
   for (const type of ['dragenter', 'dragover']) {
     zone.addEventListener(type, (e) => { e.preventDefault(); zone.classList.add(dragClass); });
   }
@@ -15,8 +17,9 @@ export function setupDrop(zone, onFile, dragClass = 'is-drag') {
     zone.addEventListener(type, (e) => { e.preventDefault(); zone.classList.remove(dragClass); });
   }
   zone.addEventListener('drop', (e) => {
-    const file = e.dataTransfer && e.dataTransfer.files[0];
-    if (file) onFile(file);
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (!files.length) return;
+    if (multiple) onFile(files); else onFile(files[0]);
   });
 }
 
