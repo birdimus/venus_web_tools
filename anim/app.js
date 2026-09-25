@@ -5,6 +5,7 @@ import { formatBytes } from '../mesh/lib/report.js';
 import { defaultName, outputName, isAnimFile, validateEvents, clipsYaml, ROOT_LANES } from './lib/clips.js';
 import { snapFrame, clampRange, wrapTime, formatTime } from './lib/timeline-model.js';
 import { summaryRows, healthItems, statusLine } from './lib/report.js';
+import { rootMotionAt, applyRootMotion } from './lib/root-pose.js';
 import { createTimeline } from './timeline.js';
 import { createMeshPreview } from '../shared/mesh-preview.js';
 import { downloadBlob, setupDrop, initRanges, syncRange } from '../shared/ui.js';
@@ -430,6 +431,7 @@ function showResult(c) {
   $('headerText').textContent = r ? r.header : v ? v.header || 'A V1 clip: no YAML header.' : '';
   $('dlAnim').disabled = !r;
   $('addEvent').disabled = !r;
+  $('applyRoot').disabled = !((r && r.rootMotion) || (v && v.rootMotion));
   const canPose = (r || (v && state.rig && v.info.bones === state.rig.bones)) && preview && preview.available;
   for (const id of ['playPause', 'frameBack', 'frameForward']) $(id).disabled = !canPose;
   $('previewStage').classList.remove('is-stale');
@@ -513,7 +515,13 @@ async function postPose() {
   const time = c.kind === 'file' ? t.time : Math.max(0, Math.min(clipLength(c), t.time - clipStart(c)));
   try {
     const r = await request({ type: 'pose', id: c.id, time });
-    if (!r.skipped && selected() === c) preview.setPose(r.bones ? r.dq : null);
+    if (!r.skipped && selected() === c) {
+      let dq = r.bones ? r.dq : null;
+      // The extracted root motion put back: the rig walks off as a character would.
+      const rm = c.export ? c.export.rootMotion : c.view ? c.view.rootMotion : null;
+      if (dq && rm && $('applyRoot').checked) dq = applyRootMotion(dq, rootMotionAt(rm, fpsOf(c), time));
+      preview.setPose(dq);
+    }
   } catch (e) { /* a removed clip, or a restart */ }
   t.inflight = false;
   if (t.again) { t.again = false; postPose(); }
@@ -657,6 +665,7 @@ $('frameForward').addEventListener('click', () => stepFrame(1));
 for (const r of document.querySelectorAll('input[name="speed"]')) r.addEventListener('change', () => { state.transport.speed = Number(radio('speed')); });
 for (const r of document.querySelectorAll('input[name="viewMode"]')) r.addEventListener('change', applyView);
 $('wireframe').addEventListener('change', applyView);
+$('applyRoot').addEventListener('change', () => postPose());
 $('cull').addEventListener('change', applyView);
 $('upAxis').addEventListener('change', () => { if (preview && preview.available) preview.setZUp($('upAxis').value === 'z'); });
 document.addEventListener('keydown', (e) => {

@@ -158,14 +158,22 @@ key-override arm in `yaml_impl!`, which was declined).
 | 11 | site | the page, the worker, the chrome, this file |
 | 12 | site | `nyx anim`, `nyx.anim()`, `llms.txt`, the skill, the parity goldens |
 
-Follow-ups, listed not built: the C# event surface (`sample_with_events`
-wired into `SkinnedMeshRenderer` and `smr_sample`, `AnimationClip.EventName`),
-a root-motion consumer (`AnimState.RootDelta` or a renderer flag integrating
-the section into the transform, wrap-aware), an additive-layer mismatch
-warning in `check_skeleton`, retargeting by name map (prefix strip such as
-`mixamorig:`), glTF skins and animations in `core/mesh_import`, the preview
-re-applying extracted root travel, and a header that writes its keys only
-when non-default (to keep older readers happy for clips using no addition).
+Follow-ups, discussed 2026-09-25 and decided: **built** — the engine's
+consumers of the additions (venus `engine/animation/CLAUDE.md` "What a sample
+fires and moves": the last sample's events in a fixed eight-slot list on the
+controller, not a queue, read in LateUpdate because a `play_on_start` rig
+now samples between the scripts' Update and LateUpdate; the root-motion step
+in the entity's own frame, yaw-compensated and wrap-aware, blended across
+states, applied by nothing but a script's mover; the additive-mismatch
+warning once per state; the loop hint re-read each sample, since a YAML
+controller binds before its clips load; C# `AnimController.FiredEvents` /
+`RootDelta`, `AnimationClip.Event*`) and the preview's Root motion check
+(`lib/root-pose.js`: the sample lerped at the transport's time and
+`T(d) · R_y(yaw)` as one dual quaternion on the left of every bone's, so the
+rig walks off and snaps back at the wrap). **Not built, by decision**:
+retargeting by name map (matching stays exact), glTF skins and clips, and a
+header that writes its keys only when non-default (no reader outside this
+repo, and every digest would move again).
 
 ## Status
 
@@ -178,4 +186,5 @@ quantiser `e447d39b` and `ac103e93`, the design doc's §11 and the crate docs
 the skill, `anim.parity*` and `browser.flat.anim*` holding the CLI and the
 flat call to the page's driver). The fourteen clip digests (`tiny-anim`,
 thirteen `tiny-cycle` ops) are pinned identically in both repos; the suite
-is 1104 checks. Every step of §4 is done; §5 lists what is not built.
+is 1104 checks. Every step of §4 is done; its follow-ups paragraph says what
+was built after and what was decided against.

@@ -146,6 +146,24 @@ export async function run(api) {
   out['anim.export.tiny-cycle.rootAll.rootMotion'] = cRoot.rootMotion;
   out['anim.export.tiny-cycle.rootAll.report'] = summary(cRoot);
   out['anim.export.tiny-cycle.rootAll.pose'] = cRoot.pose(2);
+  // The preview puts the root motion back: the sample at a time, lerped
+  // between keyframes, and the pose with `T(d) · R_y(yaw)` applied after
+  // every bone. At the end of the take the root has travelled to (0, 0, 2)
+  // and turned 90° (arm_L sits at (1, 1, 0) in the rig: turned about +Y it
+  // faces −Z, so its posed point lands near (0, 1, 2 − 1)).
+  {
+    const fps = cRoot.report.fps;
+    out['rootPose.at'] = { t0: api.rootMotionAt(cRoot.rootMotion, fps, 0), mid: api.rootMotionAt(cRoot.rootMotion, fps, 1 + 0.5 / fps), end: api.rootMotionAt(cRoot.rootMotion, fps, 2), past: api.rootMotionAt(cRoot.rootMotion, fps, 9) };
+    out['rootPose.dq'] = api.rootDQ([1, 2, 3, Math.PI / 2]);
+    const identity = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0]);
+    const moved = api.applyRootMotion(identity, [1, 2, 3, Math.PI / 2]);
+    out['rootPose.applyIdentity'] = { dq: moved, point: api.transformPoint(moved.subarray(0, 4), moved.subarray(4, 8), [1, 0, 0]) };
+    const end = api.rootMotionAt(cRoot.rootMotion, fps, 2);
+    const posed = api.applyRootMotion(cRoot.pose(2), end);
+    out['rootPose.applied'] = posed;
+    out['rootPose.applied.armL'] = api.transformPoint(posed.subarray(8, 12), posed.subarray(12, 16), [1, 1, 0]);
+    out['rootPose.applied.length'] = `${posed.length} = ${cRoot.pose(2).length}`;
+  }
   const cBone = anim.export(cycle, { rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'arm_L' });
   out['anim.export.tiny-cycle.rootBone'] = cBone.bytes;
   out['anim.export.tiny-cycle.rootBone.report'] = summary(cBone);
