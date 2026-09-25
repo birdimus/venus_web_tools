@@ -21,6 +21,8 @@ import { createFont, runFontJob, MODE } from '../../font/lib/font-job.js';
 import { resolve } from '../../font/lib/charset.js';
 import { createBake, runBakeJob, defaultParams, utf8Encode } from '../../bake/lib/bake-job.js';
 import { createMesh, runMeshJob, defaultParams as defaultMeshParams } from '../../mesh/lib/mesh-job.js';
+import { animationOf, defaultAnimParams } from '../../mesh/lib/anim-job.js';
+import { paramsToArgv } from '../../anim/lib/clips.js';
 
 const noYield = () => Promise.resolve();
 const same = (a, b) => {
@@ -420,6 +422,80 @@ export async function run(api) {
       ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
   }
 
+  // ---------- anim ----------
+  // The cycle fixture through nyx anim: the default clip pinned, every flag
+  // exercised, the refusals worded as venus and the page word them, and the
+  // parity with the page's driver — for the file's own skin, for a .mesh
+  // skeleton, and with every op at once.
+  {
+    const cycleBytes = tinyFBX({ cycle: true });
+    const cycle = { 'tiny-cycle.fbx': cycleBytes };
+    const run = await api.cli(['anim', 'tiny-cycle.fbx', '--quiet'], cycle);
+    out['anim.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`anim.file.${path}`] = bytes;
+    const loud = await api.cli(['anim', 'tiny-cycle.fbx', '--json'], cycle);
+    out['anim.json'] = { exit: loud.exit, stdout: loud.stdout, stderr: loud.stderr };
+
+    const meshWasm = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
+    const rig = runMeshJob(meshWasm, 'tiny-cycle.fbx', cycleBytes, defaultMeshParams()).bytes;
+    const everything = ['--skeleton', 'rig.mesh', '--stack', 'cycle', '--fps', '60', '--loop', '--loop-frame', 'append', '--range', '0.25:1.75', '--loop-blend', '0.2',
+      '--mirror', '--additive', 'bind', '--root-motion', 'xz,yaw', '--root-bone', 'root', '--name', 'Walk Cycle', '--event', '0.5:footstep_l', '--event', '1.5:footstep_r:17'];
+    const options = await api.cli(['anim', 'tiny-cycle.fbx', ...everything, '--out', 'out/walk.anim', '--json', '--quiet'], { ...cycle, 'rig.mesh': rig });
+    out['anim.options'] = { exit: options.exit, stdout: options.stdout, stderr: options.stderr, paths: options.paths };
+    for (const [path, bytes] of Object.entries(options.written)) out[`anim.options.file.${path}`] = bytes;
+    const detect = await api.cli(['anim', 'tiny-cycle.fbx', '--detect-loop', '--quiet'], cycle);
+    out['anim.detectLoop'] = { exit: detect.exit, stdout: detect.stdout, paths: detect.paths };
+    const byName = await api.cli(['anim', 'tiny-cycle.fbx', '--stack', 'cycle', '--quiet'], cycle);
+    out['anim.stackByName'] = same(byName.written['tiny-cycle.anim'], run.written['tiny-cycle.anim']);
+    const named = await api.cli(['anim', 'tiny-cycle.fbx', '--name', 'Walk Cycle', '--quiet'], cycle);
+    out['anim.named'] = named.paths;
+    out['anim.badStack'] = await api.cli(['anim', 'tiny-cycle.fbx', '--stack', 'nope', '--quiet'], cycle);
+    out['anim.badStackIndex'] = await api.cli(['anim', 'tiny-cycle.fbx', '--stack', '4', '--quiet'], cycle);
+    out['anim.badFps'] = await api.cli(['anim', 'tiny-cycle.fbx', '--fps', '29.97'], cycle);
+    out['anim.badRange'] = await api.cli(['anim', 'tiny-cycle.fbx', '--range', '2:1'], cycle);
+    out['anim.rangeOutside'] = await api.cli(['anim', 'tiny-cycle.fbx', '--range', '5:6', '--quiet'], cycle);
+    out['anim.badEvent'] = await api.cli(['anim', 'tiny-cycle.fbx', '--event', 'footstep'], cycle);
+    out['anim.eventOutside'] = await api.cli(['anim', 'tiny-cycle.fbx', '--event', '9:late', '--quiet'], cycle);
+    out['anim.badRootMotion'] = await api.cli(['anim', 'tiny-cycle.fbx', '--root-motion', 'up'], cycle);
+    out['anim.badRootBone'] = await api.cli(['anim', 'tiny-cycle.fbx', '--root-motion', 'xz', '--root-bone', 'tail', '--quiet'], cycle);
+    out['anim.badAdditive'] = await api.cli(['anim', 'tiny-cycle.fbx', '--additive', 'sometimes'], cycle);
+    out['anim.conflict'] = await api.cli(['anim', 'tiny-cycle.fbx', '--flip-yz', '--axes', '-y z -x'], cycle);
+    out['anim.notAClip'] = await api.cli(['anim', 'shape.png', '--quiet'], { 'shape.png': shapePNG });
+    out['anim.noTakes'] = await api.cli(['anim', 'cube.fbx', '--quiet'], { 'cube.fbx': tinyFBX() });
+    out['anim.noSkin'] = await api.cli(['anim', 'still.fbx', '--quiet'], { 'still.fbx': tinyFBX({ animated: true }) });
+    out['anim.missingSkeleton'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'nope.mesh', '--quiet'], cycle);
+    out['anim.badSkeleton'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'shape.png', '--quiet'], { ...cycle, 'shape.png': shapePNG });
+    out['anim.help'] = (await api.cli(['anim', '--help'])).stdout;
+
+    // Parity: the same jobs off the page's driver, and the CLI's defaults
+    // against the page's.
+    const anim = animationOf(meshWasm);
+    const source = meshWasm.open('tiny-cycle.fbx', cycleBytes);
+    const direct = anim.export(source, { name: 'tiny-cycle' });
+    out['anim.parity'] = same(run.written['tiny-cycle.anim'], direct.bytes);
+    direct.free();
+    const rigFile = meshWasm.openFile(rig);
+    const { spec, paramsFrom } = await import('../../cli/anim.js');
+    const parsed = api.parseArgs(spec, ['tiny-cycle.fbx', ...everything]);
+    const params = { ...paramsFrom(parsed.opts, parsed.given), stack: 0, skeleton: rigFile.handle };
+    const all = anim.export(source, params);
+    out['anim.parity.everything'] = same(options.written['out/walk.anim'], all.bytes);
+    all.free();
+    // The page's argv for the same params comes back to the same bytes.
+    const argv = paramsToArgv({ ...params, skeleton: 0 }, { clipPath: 'tiny-cycle.fbx', skeleton: 'rig.mesh', stackName: 'cycle' });
+    const viaArgv = await api.cli(['anim', ...argv, '--quiet'], { ...cycle, 'rig.mesh': rig });
+    out['anim.parity.argv'] = { argv, same: same(viaArgv.written['Walk-Cycle.anim'], options.written['out/walk.anim']) };
+    const withMesh = anim.export(source, { name: 'tiny-cycle', skeleton: rigFile.handle });
+    const viaMesh = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'rig.mesh', '--quiet'], { ...cycle, 'rig.mesh': rig });
+    out['anim.parity.mesh'] = same(viaMesh.written['tiny-cycle.anim'], withMesh.bytes);
+    withMesh.free();
+    rigFile.free();
+    source.free();
+    const cliDefaults = paramsFrom(api.parseArgs(spec, ['x']).opts);
+    out['anim.parity.defaults'] = JSON.stringify(cliDefaults) === JSON.stringify(defaultAnimParams())
+      ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
+  }
+
   // ---------- the flag tables ----------
   // llms.txt and the /cli/ page both write out every flag a tool takes. One
   // that has fallen behind is a wrong answer, not a stale document.
@@ -507,6 +583,18 @@ export async function run(api) {
     out['browser.flat.mesh'] = { ok: flatMesh.ok, paths: Object.keys(flatMesh.files) };
     out['browser.flat.mesh.parity'] = same(api.toBytes(flatMesh.file), meshShell.written['cube.mesh']);
     out['browser.flat.mesh.bare'] = Object.keys((await api.browserTool('mesh', tinyFBX(), { quiet: true })).files);
+    // nyx.anim takes { clip, skeleton }; the clip's name is the output's stem.
+    const cycleBytes = tinyFBX({ cycle: true });
+    const animShell = await api.cli(['anim', 'tiny-cycle.fbx', '--loop', '--quiet'], { 'tiny-cycle.fbx': cycleBytes });
+    const flatAnim = await api.browserTool('anim', { clip: { 'tiny-cycle.fbx': cycleBytes }, skeleton: 'self' }, { loop: true, quiet: true });
+    out['browser.flat.anim'] = { ok: flatAnim.ok, paths: Object.keys(flatAnim.files) };
+    out['browser.flat.anim.parity'] = same(api.toBytes(flatAnim.file), animShell.written['tiny-cycle.anim']);
+    const rigBytes = runMeshJob(await createMesh(readFile('mesh/mesh.wasm', 'binary')), 'tiny-cycle.fbx', cycleBytes, defaultMeshParams()).bytes;
+    const flatAnimMesh = await api.browserTool('anim', { clip: cycleBytes, skeleton: { 'rig.mesh': rigBytes } }, { rootMotion: 'xz,yaw', event: ['0.5:step'], quiet: true });
+    out['browser.flat.anim.mesh'] = { ok: flatAnimMesh.ok, paths: Object.keys(flatAnimMesh.files), stderr: flatAnimMesh.stderr };
+    out['browser.flat.anim.badInput'] = await (async () => {
+      try { await api.browserTool('anim', cycleBytes); return 'NO THROW'; } catch (e) { return e.message; }
+    })();
 
     // What an array means is the tool's table's business: --eq is one
     // comma-separated value, --map is the flag again.

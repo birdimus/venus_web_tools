@@ -9,7 +9,7 @@
 //
 // Pure: it takes a `readText(path)` callback and touches nothing itself.
 
-export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js', 'cli/bake.js', 'cli/mesh.js'];
+export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js', 'cli/bake.js', 'cli/mesh.js', 'cli/anim.js'];
 
 // Loaded by path at run time, so the import walk cannot see them: every tool
 // picks its wasm from a string, the -simd twins depend on the engine, and
@@ -24,10 +24,12 @@ export const WASM = [
   'sdf/sdf.wasm',
 ];
 
-// What one tool can ask for: its own directory's, and for bake the Mesh
-// Importer's reader as well. api/nyx.js fetches this before a run.
+// What one tool can ask for: its own directory's, and for bake and anim the
+// Mesh Importer's module as well (anim is its animation half). api/nyx.js
+// fetches this before a run.
+const SHARED = { bake: ['mesh/mesh.wasm'], anim: ['mesh/mesh.wasm'] };
 export function wasmFor(tool) {
-  return WASM.filter((path) => path.startsWith(`${tool}/`) || (tool === 'bake' && path === 'mesh/mesh.wasm'));
+  return WASM.filter((path) => path.startsWith(`${tool}/`) || (SHARED[tool] || []).includes(path));
 }
 
 // The launcher, and the one document an agent should read before running it.

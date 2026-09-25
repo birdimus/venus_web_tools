@@ -11,6 +11,7 @@ export const TOOLS = {
   font: { module: '../font.js', blurb: 'TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas' },
   bake: { module: '../bake.js', blurb: 'high + low mesh → normal, height, AO, thickness, bent-normal maps' },
   mesh: { module: '../mesh.js', blurb: 'FBX, OBJ or glTF → venus .mesh' },
+  anim: { module: '../anim.js', blurb: 'FBX take + rig → venus .anim: trim, loop, mirror, additive, root motion, events' },
 };
 
 export function topHelp() {
@@ -28,7 +29,7 @@ export function topHelp() {
     'Each tool runs the page\'s own modules and wasm, and its defaults are the',
     'page\'s controls, so a default run writes what the page\'s download button',
     'writes. Input is PNG (any bit depth or colour type, non-interlaced); bake',
-    'and mesh read meshes (OBJ, glTF, GLB, FBX).',
+    'and mesh read meshes (OBJ, glTF, GLB, FBX), anim an FBX with takes.',
     '',
     'examples:',
     '  nyx normals height.png --out-dir out/',
@@ -37,6 +38,7 @@ export function topHelp() {
     '  nyx font Inter.ttf --mode msdf --em 48',
     '  nyx bake rock_high.obj rock_low.obj --all',
     '  nyx mesh dog.fbx --scale 0.1',
+    '  nyx anim walk.fbx --skeleton dog.mesh --loop',
     '',
     'exit codes: 0 success · 1 usage error · 2 runtime failure',
   ].join('\n');

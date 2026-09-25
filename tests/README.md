@@ -17,8 +17,9 @@ jsc -m tests/bench.js -- normals   # timings per stage at 512/1024/2048 px (not 
 jsc -m tests/bench.js -- sdf       # timings per mode at 1024/2048 px input
 jsc -m tests/bench.js -- font      # timings per mode and em size on a real TTF (path optional)
 jsc -m tests/bench.js -- mesh      # open, export and read-back of a generated 100k-triangle OBJ
+jsc -m tests/bench.js -- anim      # the cycle fixture: open, the default and every-op exports, loop detection, 300 poses
 jsc -m tests/tiny-ttf.js -- out.ttf   # writes the harness's generated test font (--ttc for two faces)
-jsc -m tests/tiny-mesh.js -- dir/    # writes the harness's mesh fixtures: the cube as FBX (five variants), GLB and OBJ
+jsc -m tests/tiny-mesh.js -- dir/    # writes the harness's fixtures: the cube as FBX (seven variants), GLB and OBJ, and the two animated takes
 ```
 
 `scenarios/<page>.js` feeds synthetic inputs through the page's lib functions

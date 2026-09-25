@@ -97,7 +97,9 @@ function parseJSON(stdout) {
 // and nyx bake its meshes, `{ high, low, cage }`, each bytes or a one-entry
 // `{ 'rock.obj': bytes }` (the low mesh's name is the maps'); nyx mesh one
 // mesh, bytes or `{ 'dog.fbx': bytes }` (the name picks the format and the
-// output's stem).
+// output's stem); nyx anim `{ clip, skeleton }`: the clip FBX (bytes or a
+// one-entry `{ 'walk.fbx': bytes }`, the name is the clip's) and the rig as
+// `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin).
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
 
 export const normals = (input, options) => runTool('normals', input, options);
@@ -106,6 +108,7 @@ export const dxt = (input, options) => runTool('dxt', input, options);
 export const font = (input, options) => runTool('font', input, options);
 export const bake = (input, options) => runTool('bake', input, options);
 export const mesh = (input, options) => runTool('mesh', input, options);
+export const anim = (input, options) => runTool('anim', input, options);
 
 async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
@@ -164,6 +167,7 @@ const looksLikeBytes = (v) =>
 function toolInputs(tool, input) {
   const files = {}, args = [];
   if (tool === 'bake') return meshInputs(input);
+  if (tool === 'anim') return animInputs(input);
   if (input === undefined || input === null) return { files, args };
   if (looksLikeBytes(input)) {
     files[INPUT_NAME[tool]] = input;
@@ -199,6 +203,33 @@ function meshInputs(input) {
     if (files[name] !== undefined && files[name] !== bytes) throw new Error(`nyx bake: two meshes are called "${name}"`);
     files[name] = bytes;
     args.push(...(slot === 'cage' ? ['--cage', name] : [name]));
+  }
+  return { files, args };
+}
+
+// nyx anim's clip and rig: the clip is the positional, the rig its
+// --skeleton flag (a .mesh), or 'self' for the clip file's own skin.
+function animInputs(input) {
+  const files = {}, args = [];
+  const bad = input === undefined || input === null || looksLikeBytes(input) || !input.clip;
+  if (bad) throw new Error('nyx anim: pass { clip, skeleton }: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
+  for (const key of Object.keys(input)) {
+    if (!['clip', 'skeleton'].includes(key)) throw new Error(`nyx anim: "${key}" is not an input (clip or skeleton)`);
+  }
+  const one = (slot, value, fallback) => {
+    if (looksLikeBytes(value)) return [fallback, value];
+    const entries = Object.entries(value);
+    if (entries.length !== 1) throw new Error(`nyx anim: ${slot} wants bytes or one { "name": bytes }`);
+    return entries[0];
+  };
+  const [clipName, clipBytes] = one('clip', input.clip, 'clip.fbx');
+  files[clipName] = clipBytes;
+  args.push(clipName);
+  if (input.skeleton !== undefined && input.skeleton !== null && input.skeleton !== 'self') {
+    const [name, bytes] = one('skeleton', input.skeleton, 'rig.mesh');
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`nyx anim: the clip and the skeleton are both called "${name}"`);
+    files[name] = bytes;
+    args.push('--skeleton', name);
   }
   return { files, args };
 }
@@ -262,5 +293,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.nyx ??= { normals, dxt, sdf, font, bake, mesh, run, spec, preload, toBase64, toBytes };
+  globalThis.nyx ??= { normals, dxt, sdf, font, bake, mesh, anim, run, spec, preload, toBase64, toBytes };
 }

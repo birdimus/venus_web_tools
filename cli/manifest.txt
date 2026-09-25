@@ -8,7 +8,9 @@ nyx.sh
 cli/README.md
 
 # modules (the CLI, and the page libraries it drives)
+anim/lib/clips.js
 bake/lib/bake-job.js
+cli/anim.js
 cli/bake.js
 cli/dxt.js
 cli/font.js
@@ -34,8 +36,10 @@ dxt/lib/views.js
 font/lib/charset.js
 font/lib/font-job.js
 font/lib/layout.js
+mesh/lib/anim-job.js
 mesh/lib/axes.js
 mesh/lib/mesh-job.js
+mesh/lib/report.js
 normals/lib/eq.js
 normals/lib/heightfield.js
 sdf/lib/preview.js

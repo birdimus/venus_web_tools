@@ -146,6 +146,34 @@ async function benchBake() {
 
 // The importer on a generated OBJ grid (224 x 224 quads is 100 352
 // triangles): open (the scan), export (parse, MikkTSpace, the writer) and
+// The Animation Importer on the cycle fixture: open, the default export and
+// one with every op, loop detection, and 300 poses (the transport's budget).
+async function benchAnim() {
+  const { createMesh } = await import('../mesh/lib/mesh-job.js');
+  const { animationOf } = await import('../mesh/lib/anim-job.js');
+  const { tinyFBX } = await import('./lib/harness.js');
+  const mod = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
+  const anim = animationOf(mod);
+  const bytes = tinyFBX({ cycle: true });
+  let t = Date.now();
+  const source = mod.open('tiny-cycle.fbx', bytes);
+  const open = Date.now() - t;
+  t = Date.now();
+  const plain = anim.export(source);
+  const dflt = Date.now() - t;
+  t = Date.now();
+  const all = anim.export(source, { fps: 60, loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, events: [{ time: 0.5, name: 'step' }] });
+  const every = Date.now() - t;
+  t = Date.now();
+  anim.loopPoints(source);
+  const loop = Date.now() - t;
+  t = Date.now();
+  for (let i = 0; i < 300; i++) all.pose(i / 150);
+  const pose = (Date.now() - t) / 300;
+  print(`mesh/mesh.wasm anim (${bytes.length} B FBX, ${plain.report.bones} bones): open ${open}ms, default export ${dflt}ms (${plain.bytes.length} B), every op ${every}ms (${all.bytes.length} B), loop points ${loop}ms, pose ${pose.toFixed(3)}ms each`);
+  all.free(); plain.free(); source.free();
+}
+
 // the engine's reader on the result, as one run of the page or nyx mesh.
 async function benchMesh() {
   const { createMesh, fileSummary } = await import('../mesh/lib/mesh-job.js');
@@ -181,4 +209,5 @@ else if (page === 'sdf') await benchSdf();
 else if (page === 'font') await benchFont();
 else if (page === 'bake') await benchBake();
 else if (page === 'mesh') await benchMesh();
+else if (page === 'anim') await benchAnim();
 else throw new Error(`unknown page ${page}`);

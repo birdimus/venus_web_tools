@@ -1,14 +1,15 @@
 # NYX Graphics — icosahedra.com
 
 > Normal maps, BCn/DDS texture compression, signed distance fields, SDF/MSDF
-> font atlases, high-to-low mesh baking and FBX/OBJ/glTF import to the venus
-> .mesh format. Everything runs locally — the pages in a tab, the same tools in
-> a headless browser or a shell. Nothing is uploaded.
+> font atlases, high-to-low mesh baking, FBX/OBJ/glTF import to the venus
+> .mesh format and FBX animation import to venus .anim clips. Everything runs
+> locally — the pages in a tab, the same tools in a headless browser or a
+> shell. Nothing is uploaded.
 
 ## Agents: do not automate the tool pages
 
-/normals/, /dxt/, /sdf/, /font/, /bake/ and /mesh/ only give results back as
-browser downloads.
+/normals/, /dxt/, /sdf/, /font/, /bake/, /mesh/ and /anim/ only give results
+back as browser downloads.
 Use one of the two routes below; both run the pages' own modules and the same
 wasm, so the bytes are identical to what the download buttons produce.
 
@@ -27,7 +28,7 @@ From your own page or worker, any origin:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx          # 46 files, ~2.5 MB, no build step
+sh install.sh ./nyx          # 50 files, ~2.5 MB, no build step
 ./nyx/nyx.sh sdf logo.png --chan 3 --size 256
 ```
 
@@ -41,6 +42,7 @@ input       base64 | data: URL | Uint8Array | ArrayBuffer
             nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
             nyx.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
             nyx.mesh takes one mesh: bytes or { 'dog.fbx': bytes } (the name picks the format and the output's stem)
+            nyx.anim takes { clip, skeleton }: the clip FBX (bytes or { 'walk.fbx': bytes }) and the rig as .mesh bytes, { 'hero.mesh': bytes } or 'self'
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
             an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
@@ -258,6 +260,49 @@ nyx mesh <file> [options]
   --quiet                   off      no mesh warnings on stderr
 ```
 
+## nyx anim · nyx.anim({ clip, skeleton }, options)
+
+An FBX take becomes a venus .anim clip for a skeleton — a venus .mesh's
+bones (matched by name), or the clip file's own skin — with the authoring
+ops the /anim/ page has: trim to a range, loop with an appended frame or a
+blend into the first frame, loop detection, mirror (the YZ plane, Left/Right
+pairs swapped), additive deltas over the first frame or the bind pose, root
+motion (planar travel, height, yaw out of the root's track into the file's
+root_motion section) and events (at most 64; a missing id is FNV-1a of the
+name, the same in every clip). The rate is chosen by measure unless set.
+Times are the file's seconds; events are seconds of the clip. The clip is
+written in the rig's space, so pass the scale and axes the mesh was imported
+with. The bytes are byte-identical to venus-mesh-tool anim's for the same
+file and settings, and the file is read back through the engine's loader
+before it is written. In a browser: nyx.anim({ clip, skeleton }, options);
+the output is <name>.anim.
+
+```
+nyx anim <clip> [options]
+  clip                  the animation: an FBX 7.x (binary or ASCII) with takes, with or without its skin
+
+  --skeleton <rig.mesh|self>  self     the venus .mesh whose bones the clip is written for (matched by name), or self: the clip file's own skin
+  --out <file>              —        where the .anim lands (default <name>.anim in the current directory)
+  --stack <name|index>      0        which take, by index or by name
+  --fps <auto|file|n>       auto     the clip's frame rate: auto picks the smallest of 1-8x the file's whose lerp stays within a quarter degree between frames; file is the file's; or a whole number
+  --loop                    off      the clip is a cycle: the file says so, and the last frame is made to meet the first
+  --loop-frame <auto|append|never>  auto  append the first frame after the last: auto does it for a loop whose last frame does not repeat its first
+  --range <A:B>             —        seconds of the take to keep, both ends inclusive; frame 0 lands on A (a split is two runs)
+  --loop-blend <n>          0        seconds eased into the first frame at the end, so the wrap is seamless without an appended frame
+  --detect-loop             off      find where the limbs cycle (the root left out) and take it as --range and --loop
+  --mirror                  off      reflect across the YZ plane and swap the Left/Right bone pairs
+  --additive <off|first|bind>  off   write deltas over the first frame or the bind pose, for an additive layer
+  --root-motion <xz,y,yaw>  —        take the root's planar travel, height and/or yaw out of its track into the file's root_motion section
+  --root-bone <name>        —        the bone the root motion is taken from (default: the skeleton's first root)
+  --name <path>             —        the clip's name in the file (default: the file's stem, and the take's name when there are several)
+  --event <T:NAME[:ID]>     —        an event at T seconds of the clip; say it again for another; a missing id is FNV-1a of the name
+  --scale <n>               1        the rig's scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)
+  --axes <x y z>            x y z    the rig's axes: the SAME signed permutation the mesh was imported with
+  --flip-yz                 off      the "x z -y" preset (Z-up to Y-up), venus-mesh-tool's flip_yz
+  --json                    off      print the summary as JSON on stdout
+  --quiet                   off      no warnings on stderr
+```
+
 ## Pages
 
 - <https://icosahedra.com/normals/> — normal, height and cavity-AO maps, five-band EQ, 16-bit, optional on-device AI depth (browser only)
@@ -266,6 +311,7 @@ nyx mesh <file> [options]
 - <https://icosahedra.com/font/> — SDF/MSDF/MTSDF atlases, msdf-atlas-gen JSON, venus .font
 - <https://icosahedra.com/bake/> — normal, height, AO, thickness and bent-normal maps from a high mesh onto a low mesh, cage editor, lit preview
 - <https://icosahedra.com/mesh/> — FBX, OBJ, glTF or GLB into a venus .mesh, with a report and a preview of what the engine loads
+- <https://icosahedra.com/anim/> — FBX takes onto a rig as venus .anim clips: trim, loop, mirror, additive, root motion, events, the rig posed by the engine's own sampler
 - <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.nyx`
 - <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
 - <https://icosahedra.com/credits/> — third-party notices and licenses
