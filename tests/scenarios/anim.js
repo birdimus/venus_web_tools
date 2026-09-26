@@ -1,6 +1,6 @@
 // Golden scenarios for the Animation Importer: the harness's animated
 // fixtures through mesh.wasm's animation half (venus's sampler, clip writer,
-// loader and pose), and the DOM-free helpers the page and `nyx anim` share.
+// loader and pose), and the DOM-free helpers the page and `ico anim` share.
 // `anim.export.<fixture>.default` digests are the cross-repo byte gate:
 // venus's engine/anim_export/tests/fixtures.rs pins the same strings for the
 // same files.

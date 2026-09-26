@@ -1,6 +1,6 @@
 # icosahedra.com — everything here is public and static.
 # Agents: /llms.txt describes the two supported ways to use these tools from a
-# program — nyx.run(argv, files) on /cli/, which needs only a browser, and the
+# program — ico.run(argv, files) on /cli/, which needs only a browser, and the
 # install, which needs a shell. Please do not automate the tool pages: their
 # only way out is a browser download.
 

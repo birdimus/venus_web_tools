@@ -1,4 +1,4 @@
-// nyx normals — the Normal Map Generator (/normals/) without a browser.
+// ico normals — the Normal Map Generator (/normals/) without a browser.
 //
 // Same modules as the page: normals/lib/heightfield.js drives heightfield.wasm
 // with the params controlParams() builds out of the control values, and
@@ -14,7 +14,7 @@ import { readDepth, writePNG8, writeNormal16, writeGray16, asBytes } from './lib
 import { joinPath, baseName } from './lib/runtime.js';
 
 export const spec = {
-  usage: 'nyx normals <depth.png> [options]',
+  usage: 'ico normals <depth.png> [options]',
   summary: 'Normal, height and cavity-AO maps from a height or depth image.',
   positional: [{ name: 'depth.png', required: true, help: 'height or depth image; a 16-bit PNG keeps full precision, anything else is 8-bit luminance' }],
   options: {
@@ -45,9 +45,9 @@ export const spec = {
     'The EQ radii adapt to the image (4 px up to the short edge / 8), so the same gains mean different cutoffs at different sizes, exactly as in the widget.',
   ],
   examples: [
-    'nyx normals height.png',
-    'nyx normals depth16.png --all --out-dir out/ --convention dx',
-    'nyx normals rock.png --smooth 2 --sharpen 0.6 --eq 3,2.5,2,1.5,1 --power 1.8',
+    'ico normals height.png',
+    'ico normals depth16.png --all --out-dir out/ --convention dx',
+    'ico normals rock.png --smooth 2 --sharpen 0.6 --eq 3,2.5,2,1.5,1 --power 1.8',
   ],
 };
 

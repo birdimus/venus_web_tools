@@ -6,9 +6,9 @@
 // and host-free as */lib/ is: tests/scenarios/cli.js runs them against an
 // in-memory io and never touches the disk.
 //
-// nyx.sh passes two internal arguments, which are stripped here:
-//   --nyx-root=<dir>    the repo root, so the wasm files are found from any cwd
-//   --nyx-status=<file> where to leave the exit code, because jsc's quit()
+// ico.sh passes two internal arguments, which are stripped here:
+//   --ico-root=<dir>    the repo root, so the wasm files are found from any cwd
+//   --ico-status=<file> where to leave the exit code, because jsc's quit()
 //                       cannot set one (it always exits 0; an uncaught throw
 //                       exits 3).
 
@@ -21,8 +21,8 @@ function splitInternal(argv) {
   const rest = [];
   let root = '.', status = null;
   for (const a of argv) {
-    if (a.startsWith('--nyx-root=')) root = a.slice(11);
-    else if (a.startsWith('--nyx-status=')) status = a.slice(13);
+    if (a.startsWith('--ico-root=')) root = a.slice(11);
+    else if (a.startsWith('--ico-status=')) status = a.slice(13);
     else rest.push(a);
   }
   return { argv: rest, root, status };

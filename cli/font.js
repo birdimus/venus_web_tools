@@ -1,4 +1,4 @@
-// nyx font — the Font Atlas Generator (/font/) without a browser.
+// ico font — the Font Atlas Generator (/font/) without a browser.
 //
 // Same modules as the page: font/lib/font-job.js drives font.wasm, charset.js
 // resolves the code points and layout.js writes msdf-atlas-gen's JSON. The
@@ -15,7 +15,7 @@ import { joinPath, baseName, writeText } from './lib/runtime.js';
 const MODES = { sdf: MODE.SDF, msdf: MODE.MSDF, mtsdf: MODE.MTSDF };
 
 export const spec = {
-  usage: 'nyx font <font.ttf> [options]',
+  usage: 'ico font <font.ttf> [options]',
   summary: 'SDF, MSDF or MTSDF glyph atlas with metrics and kerning, straight from a TTF, OTF or TTC.',
   positional: [{ name: 'font.ttf', required: true, help: 'TrueType, OpenType or a TrueType collection (WOFF is not supported)' }],
   options: {
@@ -48,10 +48,10 @@ export const spec = {
     '--json names the layout file; the run summary is --json-summary.',
   ],
   examples: [
-    'nyx font Inter.ttf',
-    'nyx font Inter.ttf --mode sdf --em 64 --all --out-dir atlas/',
-    'nyx font NotoSans.ttf --charset latin,greek,cyrillic --ranges "U+2190-21FF"',
-    'nyx font Fonts.ttc --face 2 --info',
+    'ico font Inter.ttf',
+    'ico font Inter.ttf --mode sdf --em 64 --all --out-dir atlas/',
+    'ico font NotoSans.ttf --charset latin,greek,cyrillic --ranges "U+2190-21FF"',
+    'ico font Fonts.ttc --face 2 --info',
   ],
 };
 

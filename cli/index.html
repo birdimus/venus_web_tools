@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
-  <title>Command line · NYX Graphics</title>
-  <meta name="description" content="Run the NYX Graphics normal map, BCn texture, SDF, font atlas, texture baking and mesh import tools without their interface: call nyx.run on this page from a headless browser, or install the CLI and run it from a terminal. Same code as the web pages, same output, nothing uploaded." />
+  <title>Command line · ICO Graphics</title>
+  <meta name="description" content="Run the ICO Graphics normal map, BCn texture, SDF, font atlas, texture baking and mesh import tools without their interface: call ico.run on this page from a headless browser, or install the CLI and run it from a terminal. Same code as the web pages, same output, nothing uploaded." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -18,7 +18,7 @@
 <body>
   <!-- shared:header -->
   <header class="suitebar">
-    <a class="suite-wordmark" href="/" aria-label="NYX Graphics home"><span>NYX</span><small>GRAPHICS</small></a>
+    <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
       <a href="/normals/">Normals</a>
       <a href="/dxt/">BCn Export</a>
@@ -34,11 +34,11 @@
   <main class="shell">
     <article class="cli">
       <header class="cli-head">
-        <p class="cli-kicker">nyx</p>
+        <p class="cli-kicker">ico</p>
         <h1>The same tools, without the interface</h1>
         <p class="lede">
           Every page here works in your browser tab — good for one texture, poor for four hundred.
-          <strong>nyx</strong> is the same code with the interface taken off: call it on this page
+          <strong>ico</strong> is the same code with the interface taken off: call it on this page
           from a headless browser, or install it and run it from a shell. Batch a directory, add a
           step to a build, or let an agent do it.
         </p>
@@ -51,22 +51,22 @@
           call — bytes in, bytes out, with no file input to fill and no download to catch.
         </p>
         <pre class="cli-code"><code>await page.goto('https://icosahedra.com/cli/');
-const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
+const out = await page.evaluate(`ico.sdf('${pngBase64}', { chan: 3, size: 256 })`);
 
 out.file     // the PNG, base64 — the run wrote one file
 out.ok       // false when it failed; out.exitCode is 0, 1 usage, 2 runtime
 out.stderr   // what the shell would have printed
 out.json     // the --json summary, parsed, when you asked for one</code></pre>
         <p>One call per tool, an option per flag:</p>
-        <pre class="cli-code"><code>nyx.normals(depth, { all: true, convention: 'dx', smooth: 2 })
-nyx.sdf(shape, { chan: 3, size: 256, spread: 8 })
-nyx.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
-nyx.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
-nyx.bake({ high, low: { 'rock.obj': low } }, { all: true })
-nyx.mesh(fbx, { scale: 0.1, flipV: true })
-nyx.anim({ clip: walkFbx, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
+        <pre class="cli-code"><code>ico.normals(depth, { all: true, convention: 'dx', smooth: 2 })
+ico.sdf(shape, { chan: 3, size: 256, spread: 8 })
+ico.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
+ico.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
+ico.bake({ high, low: { 'rock.obj': low } }, { all: true })
+ico.mesh(fbx, { scale: 0.1, flipV: true })
+ico.anim({ clip: walkFbx, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
 
-nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the seven miss</code></pre>
+ico.run('sdf in.png --chan 3', { 'in.png': png })   // anything the seven miss</code></pre>
         <p class="note">
           An option becomes its flag — <code>atlasMax: 4096</code> is
           <code>--atlas-max 4096</code>, <code>psnr: true</code> is <code>--psnr</code>,
@@ -74,22 +74,22 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the seven miss</
           takes (<code>eq: [3, 2.5, 2, 1.5, 1]</code> is one comma-separated value,
           <code>map: […]</code> is <code>--map</code> again). An option a tool does not have
           comes back naming every option it does have, and
-          <code>await nyx.spec('sdf')</code> is the same table as data, so a caller with no
+          <code>await ico.spec('sdf')</code> is the same table as data, so a caller with no
           documentation in front of it can ask instead of guessing. So every flag on this page is
-          reachable, and <code>nyx.run</code> takes the command line itself when that is easier.
+          reachable, and <code>ico.run</code> takes the command line itself when that is easier.
         </p>
         <p class="note">
           Input is base64, a data: URL, a <code>Uint8Array</code> or an <code>ArrayBuffer</code>.
           Pass <code>{ 'logo.png': bytes }</code> instead of bare bytes when the name matters —
-          <code>nyx dxt</code> names its DDS after the source, <code>nyx mesh</code> its <code>.mesh</code> after the file. Files come back as base64, which
+          <code>ico dxt</code> names its DDS after the source, <code>ico mesh</code> its <code>.mesh</code> after the file. Files come back as base64, which
           survives <code>page.evaluate</code>; <code>{ binary: true }</code> gives
           <code>Uint8Array</code>s, which is what you want when you have imported the module.
         </p>
         <p class="note">
           Your own page or worker can import it directly instead, from any origin:
-          <code>const { sdf } = await import('https://icosahedra.com/api/nyx.js')</code>. The first
+          <code>const { sdf } = await import('https://icosahedra.com/api/ico.js')</code>. The first
           call to each tool fetches that tool's wasm (up to 760 KB, for bake) and keeps it for the
-          life of the page; <code>nyx.preload()</code> fetches all nine binaries, about 2.3 MB, ahead of time. The work runs on the calling thread,
+          life of the page; <code>ico.preload()</code> fetches all nine binaries, about 2.3 MB, ahead of time. The work runs on the calling thread,
           so a large atlas holds the tab still while it goes — put it in a worker if that matters.
         </p>
       </section>
@@ -97,8 +97,8 @@ nyx.run('sdf in.png --chan 3', { 'in.png': png })   // anything the seven miss</
       <section class="cli-install" aria-labelledby="install">
         <h2 id="install">Or install it, if you have a shell</h2>
         <pre class="cli-code"><code>curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx
-./nyx/nyx.sh --help</code></pre>
+sh install.sh ./ico
+./ico/ico.sh --help</code></pre>
         <p class="note">
           Faster than the browser route, scriptable, and the only way to work on files in place.
           50 files, about 2.5 MB. No build step, no package manager, no repository to clone: this site
@@ -110,21 +110,21 @@ sh install.sh ./nyx
         <p class="note">
           Needs <strong>JavaScriptCore</strong>, which ships with macOS, or <strong>Node 22.7+</strong>.
           The launcher uses whichever it finds. Put it on your path with
-          <code>ln -s "$PWD/nyx/nyx.sh" /usr/local/bin/nyx</code>.
+          <code>ln -s "$PWD/ico/ico.sh" /usr/local/bin/ico</code>.
         </p>
       </section>
 
       <section aria-labelledby="tools">
         <h2 id="tools">The tools</h2>
         <dl class="cli-tools">
-          <dt><code>nyx normals</code> <code>nyx.normals()</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
+          <dt><code>ico normals</code> <code>ico.normals()</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
           <dd>
             <p>A height or depth image becomes normal, height and cavity-AO maps. Five-band detail EQ,
               levels, unsharp, GL or DirectX green, 8- or 16-bit out.</p>
-            <pre class="cli-code"><code>nyx normals height.png --all --out-dir out/
-nyx normals rock.png --smooth 2 --eq 3,2.5,2,1.5,1 --convention dx</code></pre>
+            <pre class="cli-code"><code>ico normals height.png --all --out-dir out/
+ico normals rock.png --smooth 2 --eq 3,2.5,2,1.5,1 --convention dx</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx normals arguments</caption>
+              <caption class="visually-hidden">ico normals arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;depth.png&gt;</code></th><td>required</td><td>height or depth image; a 16-bit PNG keeps full precision, anything else is 8-bit luminance</td></tr>
@@ -153,15 +153,15 @@ nyx normals rock.png --smooth 2 --eq 3,2.5,2,1.5,1 --convention dx</code></pre>
             </table>
           </dd>
 
-          <dt><code>nyx dxt</code> <code>nyx.dxt()</code> <a class="cli-page-link" href="/dxt/">BCn Texture Exporter</a></dt>
+          <dt><code>ico dxt</code> <code>ico.dxt()</code> <a class="cli-page-link" href="/dxt/">BCn Texture Exporter</a></dt>
           <dd>
             <p>Pack up to four sources into RGBA channels and compress to BC1, BC3, BC4, BC5 or BC7.
               Writes a DDS with mips and an sRGB tag; <code>--psnr</code> decodes it back and measures
               the damage.</p>
-            <pre class="cli-code"><code>nyx dxt -a albedo.png --preset passthrough --psnr
-nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
+            <pre class="cli-code"><code>ico dxt -a albedo.png --preset passthrough --psnr
+ico dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx dxt arguments</caption>
+              <caption class="visually-hidden">ico dxt arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>-a &lt;png&gt;</code></th><td>—</td><td>source slot A</td></tr>
@@ -188,13 +188,13 @@ nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
             </table>
           </dd>
 
-          <dt><code>nyx sdf</code> <code>nyx.sdf()</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
+          <dt><code>ico sdf</code> <code>ico.sdf()</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
           <dd>
             <p>A shape image becomes a 1-channel distance field, a 2-channel convex-corner field, or a
               3-channel MSDF that keeps corners sharp under magnification.</p>
-            <pre class="cli-code"><code>nyx sdf logo.png --chan 3 --size 256 --spread 8</code></pre>
+            <pre class="cli-code"><code>ico sdf logo.png --chan 3 --size 256 --spread 8</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx sdf arguments</caption>
+              <caption class="visually-hidden">ico sdf arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;input.png&gt;</code></th><td>required</td><td>the shape: alpha when it has any, otherwise luminance</td></tr>
@@ -212,14 +212,14 @@ nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
             </table>
           </dd>
 
-          <dt><code>nyx font</code> <code>nyx.font()</code> <a class="cli-page-link" href="/font/">Font Atlas Generator</a></dt>
+          <dt><code>ico font</code> <code>ico.font()</code> <a class="cli-page-link" href="/font/">Font Atlas Generator</a></dt>
           <dd>
             <p>A TTF, OTF or TTC becomes an SDF, MSDF or MTSDF glyph atlas with metrics and kerning,
               plus msdf-atlas-gen JSON that most engine importers already read.</p>
-            <pre class="cli-code"><code>nyx font Inter.ttf --mode msdf --em 48
-nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pre>
+            <pre class="cli-code"><code>ico font Inter.ttf --mode msdf --em 48
+ico font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx font arguments</caption>
+              <caption class="visually-hidden">ico font arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;font.ttf&gt;</code></th><td>required</td><td>TrueType, OpenType or a TrueType collection (WOFF is not supported)</td></tr>
@@ -248,16 +248,16 @@ nyx font NotoSans.ttf --charset latin,greek,cyrillic --atlas-max 4096</code></pr
               </tbody>
             </table>
           </dd>
-          <dt><code>nyx bake</code> <code>nyx.bake()</code> <a class="cli-page-link" href="/bake/">Texture Baker</a></dt>
+          <dt><code>ico bake</code> <code>ico.bake()</code> <a class="cli-page-link" href="/bake/">Texture Baker</a></dt>
           <dd>
             <p>A high-poly and a low-poly mesh (OBJ, glTF, GLB, FBX or a venus .mesh) become normal, height, ambient
               occlusion, thickness and bent-normal maps on the low mesh&#x27;s UVs, with MikkTSpace
               tangents and an optional cage. In a browser the meshes go in as
               <code>{ high, low, cage }</code>.</p>
-            <pre class="cli-code"><code>nyx bake rock_high.obj rock_low.obj --all --size 2048
-nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16</code></pre>
+            <pre class="cli-code"><code>ico bake rock_high.obj rock_low.obj --all --size 2048
+ico bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx bake arguments</caption>
+              <caption class="visually-hidden">ico bake arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;high&gt;</code></th><td>required</td><td>the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh</td></tr>
@@ -296,16 +296,16 @@ nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits
               </tbody>
             </table>
           </dd>
-          <dt><code>nyx mesh</code> <code>nyx.mesh()</code> <a class="cli-page-link" href="/mesh/">Mesh Importer</a></dt>
+          <dt><code>ico mesh</code> <code>ico.mesh()</code> <a class="cli-page-link" href="/mesh/">Mesh Importer</a></dt>
           <dd>
             <p>An FBX, OBJ, glTF or GLB becomes a venus <code>.mesh</code>: the engine&#x27;s vertex
               format, MikkTSpace tangents, bounds, and the skeleton of an FBX skin. The bytes are
               <code>venus-mesh-tool</code>&#x27;s for the same file and settings. In a browser the mesh goes
               in as bytes or <code>{ 'dog.fbx': bytes }</code>.</p>
-            <pre class="cli-code"><code>nyx mesh dog.fbx --scale 0.1
-nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></pre>
+            <pre class="cli-code"><code>ico mesh dog.fbx --scale 0.1
+ico mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx mesh arguments</caption>
+              <caption class="visually-hidden">ico mesh arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;file&gt;</code></th><td>required</td><td>the mesh: OBJ, FBX 7.x (binary or ASCII), glTF (buffers inside) or GLB</td></tr>
@@ -323,17 +323,17 @@ nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></
               </tbody>
             </table>
           </dd>
-          <dt><code>nyx anim</code> <code>nyx.anim()</code> <a class="cli-page-link" href="/anim/">Animation Importer</a></dt>
+          <dt><code>ico anim</code> <code>ico.anim()</code> <a class="cli-page-link" href="/anim/">Animation Importer</a></dt>
           <dd>
             <p>An FBX take becomes a venus <code>.anim</code> clip for a skeleton — a venus
               <code>.mesh</code>&#x27;s bones, matched by name, or the clip file&#x27;s own skin — with the page&#x27;s
               ops: trim, loop (the loop frame read off the take&#x27;s ends, or a crossfade), mirror,
               additive, root motion and events; every run prints where the take cycles. The bytes are <code>venus-mesh-tool anim</code>&#x27;s for the same file and
               settings. In a browser the inputs go in as <code>{ clip, skeleton }</code>.</p>
-            <pre class="cli-code"><code>nyx anim walk.fbx --skeleton hero.mesh --loop
-nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l</code></pre>
+            <pre class="cli-code"><code>ico anim walk.fbx --skeleton hero.mesh --loop
+ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l</code></pre>
             <table class="flags">
-              <caption class="visually-hidden">nyx anim arguments</caption>
+              <caption class="visually-hidden">ico anim arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
               <tbody>
               <tr><th scope="row"><code>&lt;clip&gt;</code></th><td>required</td><td>the animation: an FBX 7.x (binary or ASCII) with takes, with or without its skin</td></tr>
@@ -362,7 +362,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
         </dl>
         <p class="note">
           Every argument each tool takes is below, with its default. The same tables come back from
-          <code>nyx &lt;tool&gt; --help</code>, and <a href="/llms.txt">/llms.txt</a> carries them as
+          <code>ico &lt;tool&gt; --help</code>, and <a href="/llms.txt">/llms.txt</a> carries them as
           plain text for agents. In a browser an argument is an option —
           <code>--atlas-max 4096</code> is <code>atlasMax: 4096</code>, <code>--no-simd</code> is
           <code>simd: false</code>. Exit codes: 0 success, 1 usage error, 2 runtime failure.
@@ -397,7 +397,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
         <p class="note">
           Three things do differ, on purpose: PNG files are compressed by our own deflate rather than a
           browser's, so the pixels match but the bytes of the container do not; resizing a source in
-          <code>nyx dxt</code> uses our filter instead of the browser's canvas; and the AI depth pass in
+          <code>ico dxt</code> uses our filter instead of the browser's canvas; and the AI depth pass in
           the Normal Map Generator is a WebGPU runtime with no offline equivalent — feed the CLI a depth
           image instead. <a href="/cli/README.md">The README</a> has the details.
         </p>
@@ -407,7 +407,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
         <h2 id="input">What it reads</h2>
         <p>
           PNG, in any bit depth or colour type, as long as it is not interlaced — 16-bit input keeps its
-          full precision in <code>nyx normals</code>. Fonts are TTF, OTF or TTC. Meshes are OBJ, binary
+          full precision in <code>ico normals</code>. Fonts are TTF, OTF or TTC. Meshes are OBJ, binary
           FBX 7.x, glTF with its buffers inside, or GLB. There is no JPEG or WebP decoder off the
           browser, so convert those first.
         </p>
@@ -418,7 +418,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
         <p>
           Use one of the two routes above rather than driving the tool pages. Those pages are a file
           input, a canvas and a worker: their result leaves as a browser download, which is awkward
-          to collect and tells you nothing when it fails. <code>nyx.run</code> on this page hands you
+          to collect and tells you nothing when it fails. <code>ico.run</code> on this page hands you
           the bytes and an exit code in the same call, and needs no shell; the install is the better
           one when you have a shell, and carries a skill file per tool under
           <code>cli/skills/</code>. <a href="/llms.txt">/llms.txt</a> is the short version of this
@@ -428,7 +428,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
     </article>
   </main>
 
-  <script type="module" src="/api/nyx.js"></script>
+  <script type="module" src="/api/ico.js"></script>
 
   <!-- shared:footer -->
   <footer class="suitefoot"><a href="/cli/">CLI</a><a href="/credits/">Credits &amp; licenses</a></footer>

@@ -41,7 +41,7 @@ if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "NYX Graphics at http://localhost:$port/   (Ctrl+C to stop)"
+echo "ICO Graphics at http://localhost:$port/   (Ctrl+C to stop)"
 if [ "$bind" = 0.0.0.0 ]; then
   ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
   [ -n "$ip" ] && echo "On this network:  http://$ip:$port/"

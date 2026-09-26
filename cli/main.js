@@ -1,6 +1,6 @@
-// nyx — the icosahedra.com tools on the command line.
+// ico — the icosahedra.com tools on the command line.
 //
-//   ./nyx.sh <tool> [options]         from anywhere (the launcher finds the repo)
+//   ./ico.sh <tool> [options]         from anywhere (the launcher finds the repo)
 //   jsc -m cli/main.js -- <tool> ...  from the repo root
 //
 // Each tool imports the page's own */lib/ modules and drives the same wasm

@@ -10,7 +10,7 @@ import { main, topHelp, TOOLS } from '../../cli/lib/router.js';
 import { resampleRGBA, formatBytes } from '../../cli/lib/image.js';
 import { cliDeflate } from '../../cli/lib/pngio.js';
 import { manifestText, moduleGraph, WASM, EXTRAS } from '../../cli/lib/manifest.js';
-import * as web from '../../api/nyx.js';
+import * as web from '../../api/ico.js';
 import { encodePNG8 } from '../../shared/png.js';
 import { concatBytes } from '../lib/harness.js';
 
@@ -33,7 +33,7 @@ export const api = {
     return concatBytes(await encodePNG8(w, h, channels, bytes, cliDeflate, filter));
   },
 
-  // One `nyx ...` invocation. inputs: extra files by path.
+  // One `ico ...` invocation. inputs: extra files by path.
   async cli(argv, inputs = {}) {
     const files = wasmFiles();
     for (const [path, bytes] of Object.entries(inputs)) files.set(path, bytes);
@@ -50,7 +50,7 @@ export const api = {
     };
   },
 
-  // The same invocation through api/nyx.js, the browser host. It fetches its
+  // The same invocation through api/ico.js, the browser host. It fetches its
   // wasm, so the loader is the one thing the test has to supply.
   toBase64: web.toBase64, toBytes: web.toBytes,
   async browser(command, inputs = {}) {

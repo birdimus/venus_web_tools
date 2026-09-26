@@ -69,7 +69,7 @@ venus space after `axes` and `scale` is Y-up. Every op runs in
 parent) after `tracks::build`, in this order: **mirror → root motion → loop
 crossfade → additive** — extraction before the crossfade so a travelling
 root is not slid back to frame 0 over the blend, mirror first so the
-extracted displacement comes out mirrored. The page, `nyx anim` and
+extracted displacement comes out mirrored. The page, `ico anim` and
 `venus-mesh-tool anim` call the same function with the same options, and
 the goldens hold all three to the same bytes.
 
@@ -183,7 +183,7 @@ key-override arm in `yaml_impl!`, which was declined).
 | 5–9 | venus | `engine/animation` (the format), `core/mesh_import` (the range), `engine/anim_export` (`ops.rs`, the writer, the verification, the report, the deterministic quantiser), `mesh_tool anim` (the keys), `engine/mesh_export_wasm` (`AnimParams` v2) |
 | 10 | site | the driver's v2 params, `tinyFBX({ cycle })`, the op goldens pinned in both repos |
 | 11 | site | the page, the worker, the chrome, this file |
-| 12 | site | `nyx anim`, `nyx.anim()`, `llms.txt`, the skill, the parity goldens |
+| 12 | site | `ico anim`, `ico.anim()`, `llms.txt`, the skill, the parity goldens |
 
 Follow-ups, discussed 2026-09-25 and decided: **built** — the engine's
 consumers of the additions (venus `engine/animation/CLAUDE.md` "What a sample
@@ -208,8 +208,8 @@ Built 2026-09-24. venus: format additions `77e2979f`, the range `5b7fbf45`,
 the ops `f66c68aa`, the tool keys `9159a378`, the wasm ABI `fbc4bd55`, loop
 detection without the root and the cycle pins `f9ae5f88`, the deterministic
 quantiser `e447d39b` and `ac103e93`, the design doc's §11 and the crate docs
-`9356730b`. Site: steps 1–4 and 10–12 as commits on `main`, `nyx anim` /
-`nyx.anim()` last (`e1d341a`: the flag table in `llms.txt` and on `/cli/`,
+`9356730b`. Site: steps 1–4 and 10–12 as commits on `main`, `ico anim` /
+`ico.anim()` last (`e1d341a`: the flag table in `llms.txt` and on `/cli/`,
 the skill, `anim.parity*` and `browser.flat.anim*` holding the CLI and the
 flat call to the page's driver). The fourteen clip digests (`tiny-anim`,
 thirteen `tiny-cycle` ops) are pinned identically in both repos; the suite

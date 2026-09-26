@@ -1,4 +1,4 @@
-# NYX Graphics — icosahedra.com
+# ICO Graphics — icosahedra.com
 
 > Normal maps, BCn/DDS texture compression, signed distance fields, SDF/MSDF
 > font atlases, high-to-low mesh baking, FBX/OBJ/glTF import to the venus
@@ -14,35 +14,35 @@ Use one of the two routes below; both run the pages' own modules and the same
 wasm, so the bytes are identical to what the download buttons produce.
 
 **A browser, nothing installed.** <https://icosahedra.com/cli/> loads the CLI
-as `window.nyx`:
+as `window.ico`:
 
 ```js
 await page.goto('https://icosahedra.com/cli/');
-const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
+const out = await page.evaluate(`ico.sdf('${pngBase64}', { chan: 3, size: 256 })`);
 ```
 
 From your own page or worker, any origin:
-`const { sdf, run } = await import('https://icosahedra.com/api/nyx.js')`
+`const { sdf, run } = await import('https://icosahedra.com/api/ico.js')`
 
 **A shell**, with JavaScriptCore (ships with macOS) or Node 22.7+:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx          # 50 files, ~2.5 MB, no build step
-./nyx/nyx.sh sdf logo.png --chan 3 --size 256
+sh install.sh ./ico          # 50 files, ~2.5 MB, no build step
+./ico/ico.sh sdf logo.png --chan 3 --size 256
 ```
 
 ## API
 
 ```
-nyx.<tool>(input, options) -> { ok, file, files, json, stdout, stderr, exitCode }
+ico.<tool>(input, options) -> { ok, file, files, json, stdout, stderr, exitCode }
 
 input       base64 | data: URL | Uint8Array | ArrayBuffer
-            { 'logo.png': bytes } when the name matters — nyx dxt names its DDS after it
-            nyx.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
-            nyx.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
-            nyx.mesh takes one mesh: bytes or { 'dog.fbx': bytes } (the name picks the format and the output's stem)
-            nyx.anim takes { clip, skeleton }: the clip FBX (bytes or { 'walk.fbx': bytes }) and the rig as .mesh bytes, { 'hero.mesh': bytes } or 'self'
+            { 'logo.png': bytes } when the name matters — ico dxt names its DDS after it
+            ico.dxt takes source slots: { a: bytes, b: bytes, c: bytes, d: bytes }
+            ico.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
+            ico.mesh takes one mesh: bytes or { 'dog.fbx': bytes } (the name picks the format and the output's stem)
+            ico.anim takes { clip, skeleton }: the clip FBX (bytes or { 'walk.fbx': bytes }) and the rig as .mesh bytes, { 'hero.mesh': bytes } or 'self'
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
             an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
@@ -53,15 +53,15 @@ json        stdout parsed, when the run printed JSON (--json; --json-summary for
 exitCode    0 ok · 1 usage error · 2 runtime failure · ok === (exitCode === 0)
 stderr      progress and errors, as the shell would have printed them
 
-nyx.spec('sdf')      every option of one tool, with its default, range and help,
+ico.spec('sdf')      every option of one tool, with its default, range and help,
                      keyed the way you would write it — ask rather than guess
-nyx.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
-nyx.preload()                                         fetch every tool's wasm (~2.3 MB) early
+ico.run('sdf in.png --chan 3', { 'in.png': bytes })   any flag, same result object
+ico.preload()                                         fetch every tool's wasm (~2.3 MB) early
 
 An option a tool does not have comes back as exitCode 1 and a stderr naming
 every option it does have, so a wrong guess costs one call, not a lookup.
 
-shell: nyx <tool> [options] — same flags, same defaults, same exit codes,
+shell: ico <tool> [options] — same flags, same defaults, same exit codes,
        --help per tool, files written to disk instead of returned
 ```
 
@@ -71,12 +71,12 @@ runs on the calling thread, so use a worker if the caller has a UI to keep
 alive. Defaults below are the web page's controls, so a default run reproduces
 the page.
 
-## nyx normals · nyx.normals(input, options)
+## ico normals · ico.normals(input, options)
 
 Normal, height and cavity-AO maps from a height or depth image.
 
 ```
-nyx normals <depth.png> [options]
+ico normals <depth.png> [options]
   depth.png             height or depth image; a 16-bit PNG keeps full precision, anything else is 8-bit luminance
 
   --out-dir <dir>      .          where the default names land
@@ -102,12 +102,12 @@ nyx normals <depth.png> [options]
   --quiet              off        no progress on stderr
 ```
 
-## nyx dxt · nyx.dxt(input, options)
+## ico dxt · ico.dxt(input, options)
 
 Pack up to four sources into RGBA, compress to BC1/3/4/5/7 and write a DDS.
 
 ```
-nyx dxt -a <source.png> [-b/-c/-d ...] [options]
+ico dxt -a <source.png> [-b/-c/-d ...] [options]
 
   -a <png>          —       source slot A
   -b <png>          —       source slot B
@@ -131,12 +131,12 @@ nyx dxt -a <source.png> [-b/-c/-d ...] [options]
   --quiet           off     no progress on stderr
 ```
 
-## nyx sdf · nyx.sdf(input, options)
+## ico sdf · ico.sdf(input, options)
 
 Signed distance field from a shape image: 1-channel SDF, 2-channel convex-corner field or 3-channel MSDF.
 
 ```
-nyx sdf <input.png> [options]
+ico sdf <input.png> [options]
   input.png             the shape: alpha when it has any, otherwise luminance
 
   --out <path>     —       output PNG (default sdf-<chan>ch-<w>x<h>.png in --out-dir)
@@ -151,12 +151,12 @@ nyx sdf <input.png> [options]
   --quiet          off     no progress on stderr
 ```
 
-## nyx font · nyx.font(input, options)
+## ico font · ico.font(input, options)
 
 SDF, MSDF or MTSDF glyph atlas with metrics and kerning, straight from a TTF, OTF or TTC.
 
 ```
-nyx font <font.ttf> [options]
+ico font <font.ttf> [options]
   font.ttf              TrueType, OpenType or a TrueType collection (WOFF is not supported)
 
   --out-dir <dir>         .       where the default names land
@@ -183,10 +183,10 @@ nyx font <font.ttf> [options]
   --quiet                 off     no progress on stderr
 ```
 
-## nyx bake · nyx.bake({ high, low, cage }, options)
+## ico bake · ico.bake({ high, low, cage }, options)
 
 Normal, height, ambient occlusion, thickness and bent-normal maps of a high
-mesh, on a low mesh's UVs. Meshes are OBJ, glTF, GLB, FBX or a venus .mesh (nyx
+mesh, on a low mesh's UVs. Meshes are OBJ, glTF, GLB, FBX or a venus .mesh (ico
 mesh's output, its v flipped back up on the way in: venus stores v down, the
 baker works v up); in a browser each is bytes, or { 'rock_low.obj': bytes } to
 name the outputs (<low>-<map>.png).
@@ -195,7 +195,7 @@ Tangent space is MikkTSpace: decode with B = sign · cross(N, T) from the
 interpolated, unnormalised N and T.
 
 ```
-nyx bake <high> <low> [options]
+ico bake <high> <low> [options]
   high                  the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh
   low                   the mesh the maps are for, with UVs; names the outputs
 
@@ -232,7 +232,7 @@ nyx bake <high> <low> [options]
   --quiet                   off      no progress or mesh warnings on stderr
 ```
 
-## nyx mesh · nyx.mesh(input, options)
+## ico mesh · ico.mesh(input, options)
 
 An FBX, OBJ, glTF or GLB becomes a venus .mesh: the engine's 64-byte vertex
 format, MikkTSpace tangents on uv0 (vertices split where corners disagree),
@@ -244,7 +244,7 @@ venus.z = -in.y. OBJ and FBX store V up and venus samples V down, so
 --flip-v for sources not already in venus space; glTF stores V down already.
 
 ```
-nyx mesh <file> [options]
+ico mesh <file> [options]
   file                  the mesh: OBJ, FBX 7.x (binary or ASCII), glTF (buffers inside) or GLB
 
   --out <file>              —        where the .mesh lands (default <file>.mesh in the current directory)
@@ -260,7 +260,7 @@ nyx mesh <file> [options]
   --quiet                   off      no mesh warnings on stderr
 ```
 
-## nyx anim · nyx.anim({ clip, skeleton }, options)
+## ico anim · ico.anim({ clip, skeleton }, options)
 
 An FBX take becomes a venus .anim clip for a skeleton — a venus .mesh's
 bones (matched by name), or the clip file's own skin — with the authoring
@@ -277,11 +277,11 @@ are the file's seconds; events are seconds of the clip. The clip is
 written in the rig's space, so pass the scale and axes the mesh was imported
 with. The bytes are byte-identical to venus-mesh-tool anim's for the same
 file and settings, and the file is read back through the engine's loader
-before it is written. In a browser: nyx.anim({ clip, skeleton }, options);
+before it is written. In a browser: ico.anim({ clip, skeleton }, options);
 the output is <name>.anim.
 
 ```
-nyx anim <clip> [options]
+ico anim <clip> [options]
   clip                  the animation: an FBX 7.x (binary or ASCII) with takes, with or without its skin
 
   --skeleton <rig.mesh|self>  self     the venus .mesh whose bones the clip is written for (matched by name), or self: the clip file's own skin
@@ -314,7 +314,7 @@ nyx anim <clip> [options]
 - <https://icosahedra.com/bake/> — normal, height, AO, thickness and bent-normal maps from a high mesh onto a low mesh, cage editor, lit preview
 - <https://icosahedra.com/mesh/> — FBX, OBJ, glTF or GLB into a venus .mesh, with a report and a preview of what the engine loads
 - <https://icosahedra.com/anim/> — FBX takes onto a rig as venus .anim clips: trim, loop (with a suggested loop), mirror, additive, root motion, events, the rig posed by the engine's own sampler
-- <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.nyx`
+- <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.ico`
 - <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
 - <https://icosahedra.com/credits/> — third-party notices and licenses
 

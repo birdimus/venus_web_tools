@@ -1,9 +1,9 @@
 ---
-name: nyx-mesh
-description: Convert an FBX, OBJ, glTF or GLB into a venus .mesh headless with the nyx CLI: the engine's 64-byte vertex format, MikkTSpace tangents, bounds, the skeleton of an FBX skin, byte-identical to venus-mesh-tool. Use whenever a mesh file has to become a venus asset, or an FBX has to be checked for what it carries before it does.
+name: ico-mesh
+description: Convert an FBX, OBJ, glTF or GLB into a venus .mesh headless with the ico CLI: the engine's 64-byte vertex format, MikkTSpace tangents, bounds, the skeleton of an FBX skin, byte-identical to venus-mesh-tool. Use whenever a mesh file has to become a venus asset, or an FBX has to be checked for what it carries before it does.
 ---
 
-# nyx mesh
+# ico mesh
 
 The Mesh Importer on icosahedra.com without the page: `mesh.wasm` is
 venus-mesh-tool's own import and export code (venus_engine `core/mesh_import`
@@ -14,8 +14,8 @@ The defaults are the page's controls, and the output is byte-identical to
 ## Command
 
 ```bash
-nyx mesh <file> [options]
-nyx mesh --help             # the full flag table with defaults
+ico mesh <file> [options]
+ico mesh --help             # the full flag table with defaults
 ```
 
 - Input: OBJ, FBX 7.x binary or ASCII (FBX 6.x is refused: re-export as 7.x), glTF
@@ -64,8 +64,8 @@ nyx mesh --help             # the full flag table with defaults
 ## Examples
 
 ```bash
-nyx mesh dog.fbx --scale 0.1
-nyx mesh rock.obj --flip-yz --flip-v --out content/rock.mesh
-nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v --json
-nyx mesh scene.fbx --mesh Door_01
+ico mesh dog.fbx --scale 0.1
+ico mesh rock.obj --flip-yz --flip-v --out content/rock.mesh
+ico mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v --json
+ico mesh scene.fbx --mesh Door_01
 ```

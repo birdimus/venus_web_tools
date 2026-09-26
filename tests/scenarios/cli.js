@@ -345,7 +345,7 @@ export async function run(api) {
     // FBX goes through import.wasm.
     const fbx = await api.cli(['bake', 'cube.fbx', 'cube.fbx', '--size', '16', '--json', '--quiet'], { 'cube.fbx': tinyFBX() });
     out['bake.fbx'] = { exit: fbx.exit, stdout: fbx.stdout, paths: fbx.paths };
-    // A venus .mesh (the OBJ cube through nyx mesh, v flipped down as venus
+    // A venus .mesh (the OBJ cube through ico mesh, v flipped down as venus
     // stores it) goes through mesh/mesh.wasm's reader, in the shell and in
     // the browser, where the run has to fetch that wasm for bake.
     const cubeMesh = runMeshJob(await createMesh(readFile('mesh/mesh.wasm', 'binary')), 'cube.obj', utf8Encode(tinyOBJ()), { flipV: true }).bytes;
@@ -376,7 +376,7 @@ export async function run(api) {
   }
 
   // ---------- mesh ----------
-  // The fixture cube as FBX, OBJ and GLB through nyx mesh; the .mesh bytes
+  // The fixture cube as FBX, OBJ and GLB through ico mesh; the .mesh bytes
   // pinned, the option set exercised, the refusals worded as venus words them.
   {
     const cube = { 'cube.fbx': tinyFBX() };
@@ -423,7 +423,7 @@ export async function run(api) {
   }
 
   // ---------- anim ----------
-  // The cycle fixture through nyx anim: the default clip pinned, every flag
+  // The cycle fixture through ico anim: the default clip pinned, every flag
   // exercised, the refusals worded as venus and the page word them, and the
   // parity with the page's driver — for the file's own skin, for a .mesh
   // skeleton, and with every op at once.
@@ -506,9 +506,9 @@ export async function run(api) {
       return rest.slice(0, rest.indexOf(to, from.length));
     };
     const sources = {
-      llms: (tool) => section(api.llms(), `## nyx ${tool} `, '```').slice(0, -3) +
-        section(api.llms().slice(api.llms().indexOf(`## nyx ${tool} `)), '```', '```'),
-      page: (tool) => section(api.page(), `<dt><code>nyx ${tool}</code>`, '</dd>'),
+      llms: (tool) => section(api.llms(), `## ico ${tool} `, '```').slice(0, -3) +
+        section(api.llms().slice(api.llms().indexOf(`## ico ${tool} `)), '```', '```'),
+      page: (tool) => section(api.page(), `<dt><code>ico ${tool}</code>`, '</dd>'),
     };
     const pattern = { llms: /^\s+-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/gm, page: /<code>-{1,2}(?:\[no-\])?([a-z0-9][a-z0-9-]*)/g };
     for (const tool of api.toolNames()) {
@@ -525,7 +525,7 @@ export async function run(api) {
   }
 
   // ---------- the browser host ----------
-  // api/nyx.js is this router with a different transport, so the transport is
+  // api/ico.js is this router with a different transport, so the transport is
   // what to check: a job through it comes back as the bytes the shell wrote.
   {
     const argv = ['sdf', 'shape.png', '--size', '32', '--spread', '6', '--quiet'];
@@ -546,8 +546,8 @@ export async function run(api) {
     out['browser.help'] = (await api.browser(['--help'])).stdout === api.topHelp() ? 'same as the shell' : 'DIFFERS';
 
     // A command string has to tokenize to the same argv, quotes and a leading
-    // `nyx` included.
-    const quoted = await api.browser("nyx sdf 'my shape.png' --size 32 --spread 6 --quiet", { 'my shape.png': shapePNG });
+    // `ico` included.
+    const quoted = await api.browser("ico sdf 'my shape.png' --size 32 --spread 6 --quiet", { 'my shape.png': shapePNG });
     out['browser.string.parity'] = same(api.toBytes(quoted.files[name]), shell.written[name]);
     out['browser.string.paths'] = Object.keys(quoted.files);
     out['browser.unbalancedQuote'] = await (async () => {
@@ -570,7 +570,7 @@ export async function run(api) {
     out['browser.flat.dxt'] = { ok: flatDxt.ok, paths: Object.keys(flatDxt.files) };
     const flatFont = await api.browserTool('font', tinyTTF(), { mode: 'sdf', em: 16, charset: 'ascii', quiet: true });
     out['browser.flat.font'] = { ok: flatFont.ok, paths: Object.keys(flatFont.files) };
-    // nyx.bake takes named meshes; the low one's name is the output's.
+    // ico.bake takes named meshes; the low one's name is the output's.
     const bakeShell = await api.cli(['bake', 'hf-high.obj', 'hf-low.obj', '--size', '32', '--front', '0.15', '--quiet'], meshes);
     const flatBake = await api.browserTool('bake', { high: hfHigh, low: { 'hf-low.obj': hfLow } }, { size: '32', front: 0.15, quiet: true });
     out['browser.flat.bake'] = { ok: flatBake.ok, paths: Object.keys(flatBake.files) };
@@ -578,13 +578,13 @@ export async function run(api) {
     out['browser.flat.bake.badInput'] = await (async () => {
       try { await api.browserTool('bake', hfHigh); return 'NO THROW'; } catch (e) { return e.message; }
     })();
-    // nyx.mesh takes one mesh; its name is the output's stem.
+    // ico.mesh takes one mesh; its name is the output's stem.
     const meshShell = await api.cli(['mesh', 'cube.fbx', '--scale', '0.5', '--quiet'], { 'cube.fbx': tinyFBX() });
     const flatMesh = await api.browserTool('mesh', { 'cube.fbx': tinyFBX() }, { scale: 0.5, quiet: true });
     out['browser.flat.mesh'] = { ok: flatMesh.ok, paths: Object.keys(flatMesh.files) };
     out['browser.flat.mesh.parity'] = same(api.toBytes(flatMesh.file), meshShell.written['cube.mesh']);
     out['browser.flat.mesh.bare'] = Object.keys((await api.browserTool('mesh', tinyFBX(), { quiet: true })).files);
-    // nyx.anim takes { clip, skeleton }; the clip's name is the output's stem.
+    // ico.anim takes { clip, skeleton }; the clip's name is the output's stem.
     const cycleBytes = tinyFBX({ cycle: true });
     const animShell = await api.cli(['anim', 'tiny-cycle.fbx', '--loop', '--quiet'], { 'tiny-cycle.fbx': cycleBytes });
     const flatAnim = await api.browserTool('anim', { clip: { 'tiny-cycle.fbx': cycleBytes }, skeleton: 'self' }, { loop: true, quiet: true });

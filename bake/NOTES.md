@@ -37,7 +37,7 @@ Importer's reader) the way it fetches `import.wasm` for FBX, reads the file
 with the engine's own loader and moves the decoded arrays across; venus
 stores v down and §2 has the baker v up, so v is flipped on the way in as
 glTF's is (`meshFromVenus`). `loadMesh` in `lib/bake-job.js` is now the one
-loader the worker, `nyx bake` and `nyx.bake()` share; the goldens hold a
+loader the worker, `ico bake` and `ico.bake()` share; the goldens hold a
 `.mesh` cube's positions and UVs to the OBJ it came from (the normals come
 back octahedral, so a bake from a `.mesh` is not bit-identical to one from
 its source). No venus change.
@@ -114,7 +114,7 @@ What building it changed, each also corrected in place below:
   measured rate, not by the last step's time: rows outside the islands cost
   nothing, and time-based sizing grew a step to 16 rows of full AO before a
   cancel could land.
-- `nyx bake` has `venus-mesh-tool bake`'s flags (`--size N|WxH`, no
+- `ico bake` has `venus-mesh-tool bake`'s flags (`--size N|WxH`, no
   `--simd`); both write to the current directory by default.
 - Findings for venus: its UVs run v down, so its normal maps are DirectX
   convention (noted in `venus_common.hlsl`); 99.3% of the Unreal bench
@@ -128,7 +128,7 @@ What building it changed, each also corrected in place below:
 cage; bake normal (tangent or object space), height, ambient occlusion,
 thickness and bent-normal maps onto the low mesh's UVs; preview the result
 on the mesh; download 8- or 16-bit PNGs. Inputs are OBJ, glTF/GLB and FBX.
-The same bake runs headless as `nyx bake` and natively in venus as
+The same bake runs headless as `ico bake` and natively in venus as
 `venus-mesh-tool bake`, and the golden suite proves the three write the same
 bytes.
 
@@ -226,7 +226,7 @@ wasm thread does 1.2 M closest-hit and 0.6 M AO any-hit rays/s on a
 64-ray AO is 110 s at 1024² and 7.5 min at 2048². So:
 
 - **CPU reference: `core/bake` → `bake/bake.wasm` in one module worker.**
-  Defines the answer. Golden-tested under jsc, drives `nyx bake`, drives the
+  Defines the answer. Golden-tested under jsc, drives `ico bake`, drives the
   page's one-ray maps (normal, height) and is the fallback for the rest.
   Native, over rayon, it is `venus-mesh-tool bake`.
 - **GPU accelerator: WebGPU compute, `bake/bake-gpu.js` + `bake/kernels.wgsl`,
@@ -319,7 +319,7 @@ test) and the two crates above. Modules:
 - `testgeo`: the analytic heightfield over a quad and the sphere over a
   cube, from the prototype; tests pin the angular error against the analytic
   normal (0.63° median at 96² / 64², as measured with the corrected ray).
-- `venus-mesh-tool bake`: the native CLI over rayon, same flags as `nyx bake`.
+- `venus-mesh-tool bake`: the native CLI over rayon, same flags as `ico bake`.
 
 ### 4.4 `core/bake_wasm`
 
@@ -454,7 +454,7 @@ health report. **`tests/bench.js -- bake`**: rays/s per map at 512² / 1024² /
 **`cli/bake.js`**, spec-driven like the others:
 
 ```
-nyx bake <high> <low> [options]
+ico bake <high> <low> [options]
   --cage <file>              cage mesh in the low mesh's vertex order
   --out-dir <dir>            where the default names land
   --normal --height --ao --thickness --bent   which maps (default: normal)
@@ -469,9 +469,9 @@ nyx bake <high> <low> [options]
 ```
 
 Defaults are the page's controls and `bake.parity` proves it, map by map.
-`nyx.bake({ high, low, cage }, opts)` in `api/nyx.js` takes three named
-inputs like `nyx.dxt`'s slots. `llms.txt` gets the flag table (the
-`llms.flags.bake` golden checks it), `cli/skills/nyx-bake/SKILL.md` the
+`ico.bake({ high, low, cage }, opts)` in `api/ico.js` takes three named
+inputs like `ico.dxt`'s slots. `llms.txt` gets the flag table (the
+`llms.flags.bake` golden checks it), `cli/skills/ico-bake/SKILL.md` the
 skill, `cli/lib/manifest.js` the three wasm files, `jsc -m tests/manifest.js`
 the regenerated manifest.
 
@@ -514,7 +514,7 @@ Three tracks; V and G can start now, W after V4.
 | W0 | `bake/lib/cage.js`, `testgeo.js` as modules; `preview-gl.js` and `cage-editor.js` reworked against the test pairs (no wasm needed yet) | the preview shows the prototype's canonical map the right way up on the cube |
 | W1 | `index.html`, `bake.css`, `app.js`, `bake-worker.js` on V4 | a test pair bakes normal and height end to end on the page |
 | W2 | AO, thickness, bent through G2 with the wasm fallback; downloads; stale handling | the status line names the backend; cancel works on both |
-| C | `cli/bake.js`, `api/nyx.js`, `llms.txt`, skill, manifest, parity goldens | `jsc -m tests/run.js` passes with `bake` and `cli` |
+| C | `cli/bake.js`, `api/ico.js`, `llms.txt`, skill, manifest, parity goldens | `jsc -m tests/run.js` passes with `bake` and `cli` |
 | S | §7 | the sync check prints 1 per block; credits updated |
 
 ---

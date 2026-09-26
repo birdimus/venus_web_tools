@@ -1,4 +1,4 @@
-// nyx dxt — the BCn Texture Exporter (/dxt/) without a browser.
+// ico dxt — the BCn Texture Exporter (/dxt/) without a browser.
 //
 // Same modules as the page: dxt/lib/pack.js packs the channels, mips.js builds
 // the chain, bcn-codec.js drives bcn.wasm and dds.js writes the container. The
@@ -25,7 +25,7 @@ const FORMAT_NAMES = { bc1: 1, bc3: 3, bc4: 4, bc5: 5, bc7: 7, 1: 1, 3: 3, 4: 4,
 const CHANNEL_SOURCES = ['R', 'G', 'B', 'A', 'LUMA', 'ONE', 'ZERO'];
 
 export const spec = {
-  usage: 'nyx dxt -a <source.png> [-b/-c/-d ...] [options]',
+  usage: 'ico dxt -a <source.png> [-b/-c/-d ...] [options]',
   summary: 'Pack up to four sources into RGBA, compress to BC1/3/4/5/7 and write a DDS.',
   options: {
     a: { type: 'string', def: null, value: 'png', help: 'source slot A' },
@@ -58,10 +58,10 @@ export const spec = {
     'Sources of different sizes are resampled to the output size by cli/lib/image.js, which is not the browser\'s canvas filter: only a run that resizes nothing matches the page byte for byte.',
   ],
   examples: [
-    'nyx dxt -a albedo.png --preset passthrough',
-    'nyx dxt -a ao.png -b rough.png -c metal.png --preset ue-orm --psnr',
-    'nyx dxt -a normal.png --format bc5 --map R=A.R --map G=A.G --map B=ZERO --map A=ONE',
-    'nyx dxt -a height.png --format bc4 --map R=A.LUMA --no-mips --dds height-bc4.dds',
+    'ico dxt -a albedo.png --preset passthrough',
+    'ico dxt -a ao.png -b rough.png -c metal.png --preset ue-orm --psnr',
+    'ico dxt -a normal.png --format bc5 --map R=A.R --map G=A.G --map B=ZERO --map A=ONE',
+    'ico dxt -a height.png --format bc4 --map R=A.LUMA --no-mips --dds height-bc4.dds',
   ],
 };
 

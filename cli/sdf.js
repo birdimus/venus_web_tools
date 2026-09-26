@@ -1,4 +1,4 @@
-// nyx sdf — the SDF Generator (/sdf/) without a browser.
+// ico sdf — the SDF Generator (/sdf/) without a browser.
 //
 // Same modules as the page: sdf/lib/sdf-job.js drives sdf.wasm, and the export
 // is sdf/lib/preview.js fieldsToRGBA with unused channels at 255, exactly what
@@ -11,7 +11,7 @@ import { readImage, writePNG8, asBytes } from './lib/pngio.js';
 import { joinPath } from './lib/runtime.js';
 
 export const spec = {
-  usage: 'nyx sdf <input.png> [options]',
+  usage: 'ico sdf <input.png> [options]',
   summary: 'Signed distance field from a shape image: 1-channel SDF, 2-channel convex-corner field or 3-channel MSDF.',
   positional: [{ name: 'input.png', required: true, help: 'the shape: alpha when it has any, otherwise luminance' }],
   options: {
@@ -27,12 +27,12 @@ export const spec = {
     quiet: { type: 'flag', def: false, help: 'no progress on stderr' },
   },
   notes: [
-    'The input is a rasterized shape, not a font: for glyph atlases use `nyx font`, which evaluates the outline itself.',
+    'The input is a rasterized shape, not a font: for glyph atlases use `ico font`, which evaluates the outline itself.',
     'A crop stops one texel short of half the output size, the same limit the page enforces.',
   ],
   examples: [
-    'nyx sdf logo.png',
-    'nyx sdf logo.png --chan 3 --size 256 --spread 8 --out logo-msdf.png',
+    'ico sdf logo.png',
+    'ico sdf logo.png --chan 3 --size 256 --spread 8 --out logo-msdf.png',
   ],
 };
 

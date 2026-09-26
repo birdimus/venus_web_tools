@@ -1,9 +1,9 @@
 ---
-name: nyx-anim
-description: Bring an FBX animation take onto a rig as a venus .anim clip headless with the nyx CLI — trimmed, looped, mirrored, made additive, its root motion extracted, its events authored — byte-identical to venus-mesh-tool anim. Use whenever an FBX animation has to become a venus clip, or a take has to be inspected for what it carries before it does.
+name: ico-anim
+description: Bring an FBX animation take onto a rig as a venus .anim clip headless with the ico CLI — trimmed, looped, mirrored, made additive, its root motion extracted, its events authored — byte-identical to venus-mesh-tool anim. Use whenever an FBX animation has to become a venus clip, or a take has to be inspected for what it carries before it does.
 ---
 
-# nyx anim
+# ico anim
 
 The Animation Importer on icosahedra.com without the page: the animation
 half of `mesh.wasm` is venus's own FBX sampler and `venus-mesh-tool anim`'s
@@ -14,8 +14,8 @@ is byte-identical to `venus-mesh-tool anim` for the same file and settings.
 ## Command
 
 ```bash
-nyx anim <clip> [options]
-nyx anim --help             # the full flag table with defaults
+ico anim <clip> [options]
+ico anim --help             # the full flag table with defaults
 ```
 
 - Input: an FBX 7.x (binary or ASCII) with at least one animation take, with
@@ -86,8 +86,8 @@ nyx anim --help             # the full flag table with defaults
 ## Examples
 
 ```bash
-nyx anim walk.fbx --skeleton hero.mesh --loop
-nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r
-nyx anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba
-nyx anim hit.fbx --skeleton hero.mesh --additive first --json
+ico anim walk.fbx --skeleton hero.mesh --loop
+ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r
+ico anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba
+ico anim hit.fbx --skeleton hero.mesh --additive first --json
 ```

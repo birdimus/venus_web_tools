@@ -1,9 +1,9 @@
 ---
-name: nyx-font
-description: Build an SDF, MSDF or MTSDF glyph atlas with metrics and kerning from a TTF, OTF or TTC, headless, with the nyx CLI. Writes the atlas PNG, msdf-atlas-gen-compatible JSON and venus .font bytes. Use whenever text has to be rendered from a texture atlas.
+name: ico-font
+description: Build an SDF, MSDF or MTSDF glyph atlas with metrics and kerning from a TTF, OTF or TTC, headless, with the ico CLI. Writes the atlas PNG, msdf-atlas-gen-compatible JSON and venus .font bytes. Use whenever text has to be rendered from a texture atlas.
 ---
 
-# nyx font
+# ico font
 
 Glyph atlases straight from a font file, with the same generator as the Font
 Atlas Generator on icosahedra.com: `font.wasm` (venus-font, ttf-parser plus the
@@ -13,10 +13,10 @@ msdf-atlas-gen's shape, which most engine importers already read.
 ## Command
 
 ```bash
-nyx font <font.ttf> [options]
-nyx font --help             # the full flag table with defaults
-nyx font <f> --info         # face, metrics, glyph count, charset coverage; no atlas
-nyx font --list-charsets    # the charset presets and their sizes
+ico font <font.ttf> [options]
+ico font --help             # the full flag table with defaults
+ico font <f> --info         # face, metrics, glyph count, charset coverage; no atlas
+ico font --list-charsets    # the charset presets and their sizes
 ```
 
 - `--mode sdf|msdf|mtsdf` — 1, 3 or 4 channels (default msdf)
@@ -57,9 +57,9 @@ nyx font --list-charsets    # the charset presets and their sizes
 ## Examples
 
 ```bash
-nyx font Inter.ttf --info
-nyx font Inter.ttf --mode msdf --em 48
-nyx font Inter.ttf --mode sdf --em 64 --all --out-dir atlas/
-nyx font NotoSans.ttf --charset latin,greek,cyrillic --ranges "U+2190-21FF" --atlas-max 4096
-nyx font Fonts.ttc --face 2 --mode mtsdf --em 32 --json-summary
+ico font Inter.ttf --info
+ico font Inter.ttf --mode msdf --em 48
+ico font Inter.ttf --mode sdf --em 64 --all --out-dir atlas/
+ico font NotoSans.ttf --charset latin,greek,cyrillic --ranges "U+2190-21FF" --atlas-max 4096
+ico font Fonts.ttc --face 2 --mode mtsdf --em 32 --json-summary
 ```

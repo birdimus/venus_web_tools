@@ -174,7 +174,7 @@ async function benchAnim() {
   all.free(); plain.free(); source.free();
 }
 
-// the engine's reader on the result, as one run of the page or nyx mesh.
+// the engine's reader on the result, as one run of the page or ico mesh.
 async function benchMesh() {
   const { createMesh, fileSummary } = await import('../mesh/lib/mesh-job.js');
   const grid = args.length ? +args[0] : 224;

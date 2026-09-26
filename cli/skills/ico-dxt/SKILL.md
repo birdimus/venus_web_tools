@@ -1,9 +1,9 @@
 ---
-name: nyx-dxt
-description: Pack channels from up to four PNGs and compress to a BC1/BC3/BC4/BC5/BC7 DDS with mips, headless, with the nyx CLI. Use when a task needs a GPU-ready compressed texture, an ORM/mask atlas, or a PSNR check on a compression choice.
+name: ico-dxt
+description: Pack channels from up to four PNGs and compress to a BC1/BC3/BC4/BC5/BC7 DDS with mips, headless, with the ico CLI. Use when a task needs a GPU-ready compressed texture, an ORM/mask atlas, or a PSNR check on a compression choice.
 ---
 
-# nyx dxt
+# ico dxt
 
 Channel packing and BCn compression, with the same pipeline as the BCn Texture
 Exporter on icosahedra.com: `dxt/lib/pack.js` → `mips.js` → venus-bcn
@@ -13,9 +13,9 @@ the page's download.
 ## Command
 
 ```bash
-nyx dxt -a <source.png> [-b/-c/-d <png>] [options]
-nyx dxt --help            # the full flag table with defaults
-nyx dxt --list-presets    # the preset table: format, channel layout, slot roles
+ico dxt -a <source.png> [-b/-c/-d <png>] [options]
+ico dxt --help            # the full flag table with defaults
+ico dxt --list-presets    # the preset table: format, channel layout, slot roles
 ```
 
 - `-a -b -c -d` the four source slots; an unused slot reads as 0
@@ -58,9 +58,9 @@ nyx dxt --list-presets    # the preset table: format, channel layout, slot roles
 ## Examples
 
 ```bash
-nyx dxt -a albedo.png --preset passthrough --psnr
-nyx dxt -a ao.png -b roughness.png -c metallic.png --preset ue-orm
-nyx dxt -a normal.png --format bc5 --map R=A.R --map G=A.G --map B=ZERO --map A=ONE
-nyx dxt -a height.png --format bc4 --map R=A.LUMA --no-mips --dds height-bc4.dds
-nyx dxt -a mask.png --format bc7 --map R=A.R,black=12,white=240,gamma=1.7 --json
+ico dxt -a albedo.png --preset passthrough --psnr
+ico dxt -a ao.png -b roughness.png -c metallic.png --preset ue-orm
+ico dxt -a normal.png --format bc5 --map R=A.R --map G=A.G --map B=ZERO --map A=ONE
+ico dxt -a height.png --format bc4 --map R=A.LUMA --no-mips --dds height-bc4.dds
+ico dxt -a mask.png --format bc7 --map R=A.R,black=12,white=240,gamma=1.7 --json
 ```

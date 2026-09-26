@@ -1,4 +1,4 @@
-// `nyx <tool> ...`: the dispatch, kept apart from cli/main.js so the tests can
+// `ico <tool> ...`: the dispatch, kept apart from cli/main.js so the tests can
 // run it against an in-memory io.
 
 import { EXIT_OK, EXIT_USAGE, EXIT_FAIL } from './runtime.js';
@@ -17,11 +17,11 @@ export const TOOLS = {
 export function topHelp() {
   const rows = Object.entries(TOOLS).map(([name, t]) => `  ${name.padEnd(9)}${t.blurb}`);
   return [
-    'nyx — the icosahedra.com image tools, without a browser.',
+    'ico — the icosahedra.com image tools, without a browser.',
     '',
     'usage:',
-    '  nyx <tool> [options]',
-    '  nyx <tool> --help        that tool\'s flags and defaults',
+    '  ico <tool> [options]',
+    '  ico <tool> --help        that tool\'s flags and defaults',
     '',
     'tools:',
     ...rows,
@@ -32,13 +32,13 @@ export function topHelp() {
     'and mesh read meshes (OBJ, glTF, GLB, FBX), anim an FBX with takes.',
     '',
     'examples:',
-    '  nyx normals height.png --out-dir out/',
-    '  nyx dxt -a albedo.png --preset passthrough --format bc7',
-    '  nyx sdf glyph.png --chan 3 --size 256',
-    '  nyx font Inter.ttf --mode msdf --em 48',
-    '  nyx bake rock_high.obj rock_low.obj --all',
-    '  nyx mesh dog.fbx --scale 0.1',
-    '  nyx anim walk.fbx --skeleton dog.mesh --loop',
+    '  ico normals height.png --out-dir out/',
+    '  ico dxt -a albedo.png --preset passthrough --format bc7',
+    '  ico sdf glyph.png --chan 3 --size 256',
+    '  ico font Inter.ttf --mode msdf --em 48',
+    '  ico bake rock_high.obj rock_low.obj --all',
+    '  ico mesh dog.fbx --scale 0.1',
+    '  ico anim walk.fbx --skeleton dog.mesh --loop',
     '',
     'exit codes: 0 success · 1 usage error · 2 runtime failure',
   ].join('\n');
@@ -50,8 +50,8 @@ export async function main(io) {
   if (!first || first === '--help' || first === '-h' || first === 'help') {
     io.out(topHelp());
   } else if (!TOOLS[first]) {
-    io.err(`nyx: unknown tool "${first}" (expected one of: ${Object.keys(TOOLS).join(', ')})`);
-    io.err('run `nyx --help` for usage.');
+    io.err(`ico: unknown tool "${first}" (expected one of: ${Object.keys(TOOLS).join(', ')})`);
+    io.err('run `ico --help` for usage.');
     code = EXIT_USAGE;
   } else {
     const rest = argv.slice(1);
@@ -61,8 +61,8 @@ export async function main(io) {
       else await tool.run(io, rest);
     } catch (error) {
       const usage = error instanceof UsageError;
-      io.err(`nyx ${first}: ${error && error.message ? error.message : error}`);
-      if (usage) io.err(`run \`nyx ${first} --help\` for usage.`);
+      io.err(`ico ${first}: ${error && error.message ? error.message : error}`);
+      if (usage) io.err(`run \`ico ${first} --help\` for usage.`);
       code = usage ? EXIT_USAGE : EXIT_FAIL;
     }
   }

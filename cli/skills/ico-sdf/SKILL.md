@@ -1,9 +1,9 @@
 ---
-name: nyx-sdf
-description: Generate a 1-, 2- or 3-channel signed distance field from a rasterized shape PNG, headless, with the nyx CLI. Use when a task needs a distance field for a logo, icon or decal. For glyph atlases from a font file, use nyx-font instead.
+name: ico-sdf
+description: Generate a 1-, 2- or 3-channel signed distance field from a rasterized shape PNG, headless, with the ico CLI. Use when a task needs a distance field for a logo, icon or decal. For glyph atlases from a font file, use ico-font instead.
 ---
 
-# nyx sdf
+# ico sdf
 
 Distance fields from a shape image, with the same generator as the SDF Generator
 on icosahedra.com: `sdf.wasm` (venus-sdf) driven by `sdf/lib/sdf-job.js`. The
@@ -12,8 +12,8 @@ three-channel mode is the msdfgen port with its error correction.
 ## Command
 
 ```bash
-nyx sdf <input.png> [options]
-nyx sdf --help        # the full flag table with defaults
+ico sdf <input.png> [options]
+ico sdf --help        # the full flag table with defaults
 ```
 
 - `--chan 1|2|3` — 1 standard SDF (default), 2 convex corners (Green 2007),
@@ -30,7 +30,7 @@ nyx sdf --help        # the full flag table with defaults
 ## Operating rules
 
 1. **The input is a rasterized shape, not a font.** For glyph atlases use
-   `nyx font`, which evaluates the outline itself and is 1.5–3× more accurate
+   `ico font`, which evaluates the outline itself and is 1.5–3× more accurate
    than rasterizing first.
 2. **Alpha wins where the image has it**, luminance otherwise. Feed a clean
    binary-ish mask; `--threshold` is the cutoff, not a soft ramp.
@@ -48,8 +48,8 @@ nyx sdf --help        # the full flag table with defaults
 ## Examples
 
 ```bash
-nyx sdf logo.png
-nyx sdf logo.png --chan 3 --size 256 --spread 8 --out logo-msdf.png
-nyx sdf icon.png --size 128 --pad 8 --threshold 160 --json
-nyx sdf decal.png --chan 2 --sign outside
+ico sdf logo.png
+ico sdf logo.png --chan 3 --size 256 --spread 8 --out logo-msdf.png
+ico sdf icon.png --size 128 --pad 8 --threshold 160 --json
+ico sdf decal.png --chan 2 --sign outside
 ```

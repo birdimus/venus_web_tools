@@ -1,9 +1,9 @@
 ---
-name: nyx-normals
-description: Generate tangent-space normal maps, processed height views and cavity AO from a height or depth PNG, headless, with the nyx CLI. Use when a task needs a normal map from a heightfield or depth image, or when comparing GL and DirectX green-channel conventions.
+name: ico-normals
+description: Generate tangent-space normal maps, processed height views and cavity AO from a height or depth PNG, headless, with the ico CLI. Use when a task needs a normal map from a heightfield or depth image, or when comparing GL and DirectX green-channel conventions.
 ---
 
-# nyx normals
+# ico normals
 
 Normal, height and cavity-AO maps from a height or depth image, with the same
 pipeline as the Normal Map Generator on icosahedra.com: `heightfield.wasm`
@@ -13,8 +13,8 @@ a default run writes what the page's download button writes.
 ## Command
 
 ```bash
-nyx normals <depth.png> [options]
-nyx normals --help          # the full flag table with defaults
+ico normals <depth.png> [options]
+ico normals --help          # the full flag table with defaults
 ```
 
 Outputs (with no output flag, the normal map goes to `<input>-normal-<gl|dx>.png`):
@@ -56,8 +56,8 @@ written) on stdout; `--quiet` silences the progress lines on stderr.
 ## Examples
 
 ```bash
-nyx normals height.png
-nyx normals depth16.png --all --out-dir out/ --convention dx
-nyx normals rock.png --smooth 2 --sharpen 0.6 --eq 3,2.5,2,1.5,1 --power 1.8 --json
-nyx normals plate.png --normal16 plate-normal-16.png --ao plate-ao.png
+ico normals height.png
+ico normals depth16.png --all --out-dir out/ --convention dx
+ico normals rock.png --smooth 2 --sharpen 0.6 --eq 3,2.5,2,1.5,1 --power 1.8 --json
+ico normals plate.png --normal16 plate-normal-16.png --ao plate-ao.png
 ```

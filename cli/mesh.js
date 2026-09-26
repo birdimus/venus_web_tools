@@ -1,4 +1,4 @@
-// nyx mesh — the Mesh Importer (/mesh/) without a browser.
+// ico mesh — the Mesh Importer (/mesh/) without a browser.
 //
 // Same modules as the page: mesh/lib/mesh-job.js drives mesh.wasm, which is
 // venus-mesh-tool's own import and export code (venus_engine
@@ -14,7 +14,7 @@ import { baseName, joinPath } from './lib/runtime.js';
 const FLIP_YZ = PRESETS.find(p => p.id === 'zup').axes;
 
 export const spec = {
-  usage: 'nyx mesh <file> [options]',
+  usage: 'ico mesh <file> [options]',
   summary: 'An FBX, OBJ, glTF or GLB into a venus .mesh: MikkTSpace tangents, the engine\'s vertex format, byte-identical to venus-mesh-tool.',
   positional: [
     { name: 'file', required: true, help: 'the mesh: OBJ, FBX 7.x (binary or ASCII), glTF (buffers inside) or GLB' },
@@ -39,10 +39,10 @@ export const spec = {
     'Byte-identical to venus-mesh-tool for the same file and settings. --bake-transform applies the owner model\'s world transform (pivots, pre- and post-rotation, the geometric transform) in f64 before scale and axes; a mirroring transform reverses the triangles. Bind poses are left as stored.',
   ],
   examples: [
-    'nyx mesh dog.fbx --scale 0.1',
-    'nyx mesh rock.obj --flip-yz --flip-v --out content/rock.mesh',
-    'nyx mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v',
-    'nyx mesh scene.fbx --mesh Door_01 --json',
+    'ico mesh dog.fbx --scale 0.1',
+    'ico mesh rock.obj --flip-yz --flip-v --out content/rock.mesh',
+    'ico mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v',
+    'ico mesh scene.fbx --mesh Door_01 --json',
   ],
 };
 

@@ -1,4 +1,4 @@
-// nyx anim — the Animation Importer (/anim/) without a browser.
+// ico anim — the Animation Importer (/anim/) without a browser.
 //
 // Same modules as the page: mesh/lib/anim-job.js drives the animation half
 // of mesh.wasm, which is venus's own sampler and venus-mesh-tool anim's
@@ -18,7 +18,7 @@ import { joinPath } from './lib/runtime.js';
 const FLIP_YZ = PRESETS.find(p => p.id === 'zup').axes;
 
 export const spec = {
-  usage: 'nyx anim <clip> [options]',
+  usage: 'ico anim <clip> [options]',
   summary: 'An FBX take onto a rig as a venus .anim: trim, loop, mirror, additive, root motion and events, byte-identical to venus-mesh-tool anim.',
   positional: [
     { name: 'clip', required: true, help: 'the animation: an FBX 7.x (binary or ASCII) with takes, with or without its skin' },
@@ -52,10 +52,10 @@ export const spec = {
     'Byte-identical to venus-mesh-tool anim for the same file and settings; the file is read back through the engine\'s loader and sampled before it is written.',
   ],
   examples: [
-    'nyx anim walk.fbx --skeleton hero.mesh --loop',
-    'nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r',
-    'nyx anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba',
-    'nyx anim hit.fbx --skeleton hero.mesh --additive first --json',
+    'ico anim walk.fbx --skeleton hero.mesh --loop',
+    'ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r',
+    'ico anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba',
+    'ico anim hit.fbx --skeleton hero.mesh --additive first --json',
   ],
 };
 

@@ -231,7 +231,7 @@ function tinyTables(style) {
   const maxp = new BE().u32(0x00010000).u16(n).u16(12).u16(2).u16(0).u16(0).u16(1).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0);
   const os2 = new BE().u16(4).i16(600).u16(400).u16(5).u16(0)
     .i16(650).i16(600).i16(0).i16(75).i16(650).i16(600).i16(0).i16(350).i16(50).i16(300)
-    .i16(0).bytes(new Array(10).fill(0)).u32(0).u32(0).u32(0).u32(0).tag('NYXG').u16(0x40).u16(0x20).u16(0x44)
+    .i16(0).bytes(new Array(10).fill(0)).u32(0).u32(0).u32(0).u32(0).tag('ICOG').u16(0x40).u16(0x20).u16(0x44)
     .i16(800).i16(-200).i16(100).u16(800).u16(200).u32(0).u32(0).i16(500).i16(700).u16(0).u16(32).u16(2);
   const hmtx = new BE();
   for (const g of TINY_GLYPHS) hmtx.u16(g.adv).i16(g.lsb);

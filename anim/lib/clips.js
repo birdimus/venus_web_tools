@@ -1,6 +1,6 @@
 // The Animation Importer's clip model, DOM-free and network-free: the .anim
-// sniff, event validation, the flag parsers the page and `nyx anim` share,
-// and the one params -> `nyx anim` argv mapping the parity golden holds the
+// sniff, event validation, the flag parsers the page and `ico anim` share,
+// and the one params -> `ico anim` argv mapping the parity golden holds the
 // CLI to. The clip's default name, its file name and its anim_clips.yaml
 // entry are venus's (the driver reads them back from an export). It may
 // import mesh/lib (the driver lives there, because it is mesh.wasm's);
@@ -104,7 +104,7 @@ export function parseFps(v) {
 
 const sameRange = (a, b) => (a == null && b == null) || (a && b && a[0] === b[0] && a[1] === b[1]);
 
-// The `nyx anim` argv that reproduces `params` (the page's control values)
+// The `ico anim` argv that reproduces `params` (the page's control values)
 // for `clipPath`, against `skeleton` (a .mesh path or 'self'): every flag
 // whose value differs from the defaults, spelled as cli/anim.js reads it.
 export function paramsToArgv(params, { clipPath = 'clip.fbx', skeleton = 'self', stackName = null } = {}) {

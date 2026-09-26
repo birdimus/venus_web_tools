@@ -1,4 +1,4 @@
-# nyx — the tools without a browser
+# ico — the tools without a browser
 
 `cli/` is the icosahedra.com tools on the command line, for batch work and
 for agents. It is built the way `tests/` is built: it **imports each page's own
@@ -7,55 +7,55 @@ is copied and nothing can drift. Rebuild `font.wasm`, edit `dxt/lib/pack.js`,
 and the next CLI run has it.
 
 ```sh
-./nyx.sh --help                 # the tools
-./nyx.sh <tool> --help          # that tool's flags and defaults
-./nyx.sh sdf logo.png --chan 3 --size 256
+./ico.sh --help                 # the tools
+./ico.sh <tool> --help          # that tool's flags and defaults
+./ico.sh sdf logo.png --chan 3 --size 256
 ```
 
 ## Running it in a browser
 
-`api/nyx.js` is the same router with `fetch` and base64 where `cli/lib/runtime.js`
+`api/ico.js` is the same router with `fetch` and base64 where `cli/lib/runtime.js`
 has `readFile` and `writeFile`. `/cli/` loads it, so an agent with a headless
 browser and no shell needs no install at all:
 
 ```js
 await page.goto('https://icosahedra.com/cli/');
-const out = await page.evaluate(`nyx.sdf('${pngBase64}', { chan: 3, size: 256 })`);
+const out = await page.evaluate(`ico.sdf('${pngBase64}', { chan: 3, size: 256 })`);
 // out.file is the PNG, base64; out.ok, out.exitCode, out.stdout, out.stderr and
 // out.json (the --json summary, parsed) are what the shell would have given you
 ```
 
-One call per tool, an option per flag, and `nyx.run` for anything the seven miss:
+One call per tool, an option per flag, and `ico.run` for anything the seven miss:
 
 ```js
-nyx.normals(depth, { all: true, convention: 'dx', smooth: 2 })
-nyx.sdf(shape, { chan: 3, size: 256, spread: 8 })
-nyx.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
-nyx.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
-nyx.bake({ high: highObj, low: { 'rock.obj': lowObj } }, { all: true, size: 2048 })
-nyx.mesh({ 'dog.fbx': fbx }, { scale: 0.1, flipV: true })
-nyx.anim({ clip: { 'walk.fbx': fbx }, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
-nyx.run('sdf in.png --chan 3', { 'in.png': png })
+ico.normals(depth, { all: true, convention: 'dx', smooth: 2 })
+ico.sdf(shape, { chan: 3, size: 256, spread: 8 })
+ico.font(ttf, { mode: 'msdf', em: 48, charset: 'latin' })
+ico.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
+ico.bake({ high: highObj, low: { 'rock.obj': lowObj } }, { all: true, size: 2048 })
+ico.mesh({ 'dog.fbx': fbx }, { scale: 0.1, flipV: true })
+ico.anim({ clip: { 'walk.fbx': fbx }, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
+ico.run('sdf in.png --chan 3', { 'in.png': png })
 ```
 
 The flat calls hold no flag table of their own: an option becomes `--kebab-case`,
 `true` becomes the flag, `false` the `--no-` form, and the tool rejects what it
 does not know with the message the shell would have given. The only thing copied
 is the seven names and the file name each tool's input gets (`depth.png`,
-`input.png`, `font.ttf`, `a.png`, `model.fbx`; `nyx.bake`'s meshes are `high`,
-`low` and `cage`; `nyx.anim`'s inputs are `clip` and `skeleton`), which is why `{ 'logo.png': bytes }` is there for when the
-name reaches the output — `nyx dxt` names its DDS after its source, `nyx bake`
-its maps after the low mesh, `nyx mesh` its `.mesh` after the file (and reads
+`input.png`, `font.ttf`, `a.png`, `model.fbx`; `ico.bake`'s meshes are `high`,
+`low` and `cage`; `ico.anim`'s inputs are `clip` and `skeleton`), which is why `{ 'logo.png': bytes }` is there for when the
+name reaches the output — `ico dxt` names its DDS after its source, `ico bake`
+its maps after the low mesh, `ico mesh` its `.mesh` after the file (and reads
 the format off the name). They read the tool's spec for two
 things: what an array means (`--eq` takes one comma-separated value, `--map`
 takes the flag again — the one place a projection of the command line can be
 wrong rather than merely unknown), and which options exist, so a wrong one comes
-back naming the right ones. `nyx.spec(tool)` hands that table over as data,
+back naming the right ones. `ico.spec(tool)` hands that table over as data,
 which is the only documentation a caller driving the page can actually read.
 
 Inputs are base64, a data: URL, a `Uint8Array` or an `ArrayBuffer`; outputs come
 back as base64 unless you pass `{ binary: true }`. Any page or worker can import
-it directly — `await import('https://icosahedra.com/api/nyx.js')` — from any
+it directly — `await import('https://icosahedra.com/api/ico.js')` — from any
 origin, since the wasm resolves against the module's own URL. The first call
 to a tool fetches that tool's binaries and keeps them (`preload()` fetches all
 nine, ~2.3 MB, early);
@@ -76,8 +76,8 @@ mirrors the 50 files it lists, about 2.5 MB:
 
 ```sh
 curl -fsSL https://icosahedra.com/cli/install.sh -o install.sh
-sh install.sh ./nyx
-./nyx/nyx.sh --help
+sh install.sh ./ico
+./ico/ico.sh --help
 ```
 
 `/llms.txt` gives agents both routes — the browser one first, because it needs
@@ -87,11 +87,11 @@ download. The golden
 suite fails when `manifest.txt` and the real import graph disagree, because a
 stale manifest is a broken install rather than a cosmetic slip.
 
-`nyx.sh` sits beside `serve.sh` and works from any directory, so a symlink on
+`ico.sh` sits beside `serve.sh` and works from any directory, so a symlink on
 `PATH` is the usual way to use it:
 
 ```sh
-ln -s "$PWD/nyx.sh" /usr/local/bin/nyx
+ln -s "$PWD/ico.sh" /usr/local/bin/ico
 ```
 
 Paths you pass are resolved against the directory you are in; the repo root is
@@ -101,16 +101,16 @@ passed to the CLI separately so the wasm is found either way.
 
 | Tool | Page | Writes |
 |---|---|---|
-| `nyx normals <depth.png>` | `/normals/` | normal, height and cavity-AO PNGs, 8- or 16-bit |
-| `nyx dxt -a <src.png> …` | `/dxt/` | a DDS (BC1/3/4/5/7, mips, sRGB tag) and the packed PNG |
-| `nyx sdf <shape.png>` | `/sdf/` | a 1-, 2- or 3-channel distance field PNG |
-| `nyx font <font.ttf>` | `/font/` | an SDF/MSDF/MTSDF atlas PNG, the layout JSON, and venus `.font` bytes |
-| `nyx bake <high> <low>` | `/bake/` | normal, height, AO, thickness and bent-normal PNGs, 8- or 16-bit, from OBJ, glTF, FBX or venus `.mesh` meshes |
-| `nyx mesh <file>` | `/mesh/` | a venus `.mesh` from an OBJ, FBX, glTF or GLB: MikkTSpace tangents, the engine's vertex format, byte-identical to `venus-mesh-tool` |
-| `nyx anim <clip>` | `/anim/` | a venus `.anim` from an FBX take, for a `.mesh`'s skeleton or the file's own skin: trim, loop, mirror, additive, root motion, events, byte-identical to `venus-mesh-tool anim` |
+| `ico normals <depth.png>` | `/normals/` | normal, height and cavity-AO PNGs, 8- or 16-bit |
+| `ico dxt -a <src.png> …` | `/dxt/` | a DDS (BC1/3/4/5/7, mips, sRGB tag) and the packed PNG |
+| `ico sdf <shape.png>` | `/sdf/` | a 1-, 2- or 3-channel distance field PNG |
+| `ico font <font.ttf>` | `/font/` | an SDF/MSDF/MTSDF atlas PNG, the layout JSON, and venus `.font` bytes |
+| `ico bake <high> <low>` | `/bake/` | normal, height, AO, thickness and bent-normal PNGs, 8- or 16-bit, from OBJ, glTF, FBX or venus `.mesh` meshes |
+| `ico mesh <file>` | `/mesh/` | a venus `.mesh` from an OBJ, FBX, glTF or GLB: MikkTSpace tangents, the engine's vertex format, byte-identical to `venus-mesh-tool` |
+| `ico anim <clip>` | `/anim/` | a venus `.anim` from an FBX take, for a `.mesh`'s skeleton or the file's own skin: trim, loop, mirror, additive, root motion, events, byte-identical to `venus-mesh-tool anim` |
 
 Every tool takes `--json` (a machine-readable summary on stdout; `--json-summary`
-in `nyx font`, where `--json` names the layout file) and `--quiet` (no progress
+in `ico font`, where `--json` names the layout file) and `--quiet` (no progress
 on stderr). Errors go to stderr. **Exit codes: 0 success, 1 usage error, 2
 runtime failure.**
 
@@ -129,7 +129,7 @@ Three things are deliberately different:
   because nothing off a browser can reproduce a browser's. The CLI deflates with
   `cli/lib/zlib.js` and picks a row filter per row, which lands within a few
   percent of what a browser writes.
-- **Resizing.** `nyx dxt --width/--height` resamples with `cli/lib/image.js`; the
+- **Resizing.** `ico dxt --width/--height` resamples with `cli/lib/image.js`; the
   page hands that to the browser's canvas. A run that resizes nothing is exact.
 - **AI depth.** `/normals/`'s "Generate depth" is an ONNX/WebGPU runtime in the
   tab. Feed the CLI a depth image instead.
@@ -140,26 +140,26 @@ PNG only, and non-interlaced: any bit depth (1/2/4/8/16), greyscale, RGB,
 palette, with or without alpha, `tRNS` in all three forms. There is no canvas
 here to decode JPEG or WebP, and no decoder for them is worth carrying. Colour
 chunks (`gAMA`, `iCCP`, `sRGB`) are ignored, so a file that carries one can
-differ from what a browser shows. `nyx bake` and `nyx mesh` read meshes: OBJ,
+differ from what a browser shows. `ico bake` and `ico mesh` read meshes: OBJ,
 FBX 7.x (binary or ASCII), glTF with its buffers inside, GLB.
 
-16-bit input keeps its precision in `nyx normals` (through `shared/png.js`
+16-bit input keeps its precision in `ico normals` (through `shared/png.js`
 `decodePNG16`, as on the page); elsewhere it is reduced to 8 bits by
 `round(v / 257)`.
 
 ## Layout
 
 ```
-nyx.sh              the launcher: finds the repo, runs jsc (or node), maps the exit code
+ico.sh              the launcher: finds the repo, runs jsc (or node), maps the exit code
 cli/main.js         the entry point
-cli/lib/router.js   `nyx <tool> ...` dispatch and the top-level help
+cli/lib/router.js   `ico <tool> ...` dispatch and the top-level help
 cli/lib/runtime.js  the host layer (args, file IO, stdout/stderr, exit) for jsc, node and the tests
 cli/lib/args.js     one flag table per tool: the parser and --help cannot disagree
 cli/lib/zlib.js     inflate and deflate, because jsc has no (De)CompressionStream
 cli/lib/png-read.js the PNG reader (there is no canvas here)
 cli/lib/png-filter.js  adaptive row filtering for the writers
 cli/lib/pngio.js    PNG in and out, over shared/png.js
-cli/lib/image.js    resampling for `nyx dxt --width/--height`
+cli/lib/image.js    resampling for `ico dxt --width/--height`
 cli/normals.js cli/dxt.js cli/sdf.js cli/font.js cli/bake.js cli/mesh.js cli/anim.js    one file per tool
 cli/skills/         a SKILL.md per tool, for agents
 cli/manifest.txt    every file an install needs; generated, drift-checked by the golden suite
@@ -182,7 +182,7 @@ jsc -m cli/main.js -- sdf logo.png      # from the repo root, without the launch
 jsc -m tests/run.js -- cli              # the CLI's golden tests
 ```
 
-`nyx.sh` falls back to `node` when jsc is missing. The code is plain ES modules
+`ico.sh` falls back to `node` when jsc is missing. The code is plain ES modules
 with no dependencies and no `package.json`, so Node needs module detection
 (Node 22.7+ does it by itself; the launcher passes
 `--experimental-detect-module` for older versions). **The Node path is not
@@ -194,9 +194,9 @@ create a directory, so `--out-dir` has to exist.
 
 ## Skills
 
-`cli/skills/nyx-<tool>/SKILL.md` is one skill per tool, written against the real
+`cli/skills/ico-<tool>/SKILL.md` is one skill per tool, written against the real
 flags. They are documentation until you install them:
 
 ```sh
-ln -s "$PWD/cli/skills/nyx-sdf" ~/.claude/skills/nyx-sdf     # and the other six
+ln -s "$PWD/cli/skills/ico-sdf" ~/.claude/skills/ico-sdf     # and the other six
 ```

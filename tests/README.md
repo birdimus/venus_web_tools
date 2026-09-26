@@ -61,9 +61,9 @@ under the page's default controls, and the digest strings in `golden.json`
 Byte identity with `venus-mesh-tool` is that equality, not a claim. The rest
 of the page's scenarios are the knobs, the engine's reader on the exported
 bytes, the refusals, and the axis and report formatters the page and
-`nyx mesh` share.
+`ico mesh` share.
 
-The `cli` page is different in kind: `scenarios/cli.js` runs whole `nyx ...`
+The `cli` page is different in kind: `scenarios/cli.js` runs whole `ico ...`
 invocations through the router against `memoryIO()` (the wasm and the input
 files go in as a Map, every write comes back as one) and pins the bytes of the
 files each one writes, along with stdout, stderr and the exit code. It ends with

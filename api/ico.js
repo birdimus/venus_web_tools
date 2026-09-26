@@ -1,8 +1,8 @@
-// nyx in the tab: the CLI's own router, with fetch and base64 where
+// ico in the tab: the CLI's own router, with fetch and base64 where
 // cli/lib/runtime.js has readFile and writeFile. /cli/ loads it, so a browser
 // with no shell behind it can run the tools — no file input, no download:
 //
-//   const out = await nyx.sdf(pngBase64, { chan: 3, size: 256 });   // out.file
+//   const out = await ico.sdf(pngBase64, { chan: 3, size: 256 });   // out.file
 //
 // It sits outside cli/ because that directory stays DOM-free and network-free.
 // See cli/README.md; the goldens compare a job run through here with the same
@@ -19,7 +19,7 @@ const assetURL = (path) => new URL('../' + path, import.meta.url).href;
 async function fetchBinary(path) {
   const url = assetURL(path);
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`nyx: cannot fetch ${url} (${response.status})`);
+  if (!response.ok) throw new Error(`ico: cannot fetch ${url} (${response.status})`);
   return new Uint8Array(await response.arrayBuffer());
 }
 
@@ -43,12 +43,12 @@ export async function preload(load = fetchBinary, paths = WASM) {
   return files;
 }
 
-// One `nyx ...` invocation: `command` is the line you would type or the argv
+// One `ico ...` invocation: `command` is the line you would type or the argv
 // it splits into, `inputs` the files it names. Written files come back as
 // base64, which survives page.evaluate; { binary: true } gives Uint8Arrays.
 export async function run(command, inputs = {}, { binary = false, load } = {}) {
   const argv = typeof command === 'string' ? tokenize(command) : Array.from(command, String);
-  if (argv[0] === 'nyx') argv.shift();
+  if (argv[0] === 'ico') argv.shift();
   const files = await preload(load, wasmFor(argv[0]));
   for (const [path, value] of Object.entries(inputs)) files.set(path, toBytes(value));
   const io = memoryIO({ argv, root: '.', files });
@@ -80,7 +80,7 @@ function tokenize(line) {
     else if (/\s/.test(ch)) { if (word || started) { argv.push(word); word = ''; started = false; } }
     else word += ch;
   }
-  if (quote) throw new Error('nyx: the command has an unbalanced quote');
+  if (quote) throw new Error('ico: the command has an unbalanced quote');
   if (word || started) argv.push(word);
   return argv;
 }
@@ -93,11 +93,11 @@ function parseJSON(stdout) {
 
 // One call per tool, returning what run() returns. `input` is the file the
 // tool reads, or `{ 'logo.png': bytes }` when the name matters — some outputs
-// are named after it; nyx dxt takes source slots, `{ a: bytes, b: bytes }`,
-// and nyx bake its meshes, `{ high, low, cage }`, each bytes or a one-entry
-// `{ 'rock.obj': bytes }` (the low mesh's name is the maps'); nyx mesh one
+// are named after it; ico dxt takes source slots, `{ a: bytes, b: bytes }`,
+// and ico bake its meshes, `{ high, low, cage }`, each bytes or a one-entry
+// `{ 'rock.obj': bytes }` (the low mesh's name is the maps'); ico mesh one
 // mesh, bytes or `{ 'dog.fbx': bytes }` (the name picks the format and the
-// output's stem); nyx anim `{ clip, skeleton }`: the clip FBX (bytes or a
+// output's stem); ico anim `{ clip, skeleton }`: the clip FBX (bytes or a
 // one-entry `{ 'walk.fbx': bytes }`, the name is the clip's) and the rig as
 // `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin).
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
@@ -156,7 +156,7 @@ function nearest(key, table) {
 }
 
 function usageError(tool, message) {
-  return { ok: false, exitCode: 1, file: null, files: {}, json: null, stdout: '', stderr: `nyx ${tool}: ${message}` };
+  return { ok: false, exitCode: 1, file: null, files: {}, json: null, stdout: '', stderr: `ico ${tool}: ${message}` };
 }
 
 // A plain object is a name -> bytes map, so it is not bytes itself.
@@ -177,19 +177,19 @@ function toolInputs(tool, input) {
   for (const [key, value] of Object.entries(input)) {
     if (tool === 'dxt' && /^[a-d]$/.test(key)) { files[`${key}.png`] = value; args.push(`-${key}`, `${key}.png`); }
     else if (key.includes('.')) { files[key] = value; args.push(...(tool === 'dxt' ? ['-a', key] : [key])); }
-    else throw new Error(`nyx ${tool}: "${key}" is not a file name${tool === 'dxt' ? ' or a source slot (a to d)' : ''}`);
+    else throw new Error(`ico ${tool}: "${key}" is not a file name${tool === 'dxt' ? ' or a source slot (a to d)' : ''}`);
   }
   return { files, args };
 }
 
-// nyx bake's three meshes: high and low are the positionals, cage its flag.
+// ico bake's three meshes: high and low are the positionals, cage its flag.
 // A mesh without a name is sniffed, so bytes alone are enough.
 function meshInputs(input) {
   const files = {}, args = [];
   const bad = input === undefined || input === null || looksLikeBytes(input) || !input.high || !input.low;
-  if (bad) throw new Error('nyx bake: pass { high, low } and optionally cage: each bytes, or { "name.obj": bytes }');
+  if (bad) throw new Error('ico bake: pass { high, low } and optionally cage: each bytes, or { "name.obj": bytes }');
   for (const key of Object.keys(input)) {
-    if (!['high', 'low', 'cage'].includes(key)) throw new Error(`nyx bake: "${key}" is not a mesh (high, low or cage)`);
+    if (!['high', 'low', 'cage'].includes(key)) throw new Error(`ico bake: "${key}" is not a mesh (high, low or cage)`);
   }
   for (const slot of ['high', 'low', 'cage']) {
     const value = input[slot];
@@ -197,29 +197,29 @@ function meshInputs(input) {
     let name = slot, bytes = value;
     if (!looksLikeBytes(value)) {
       const entries = Object.entries(value);
-      if (entries.length !== 1) throw new Error(`nyx bake: ${slot} wants bytes or one { "name": bytes }`);
+      if (entries.length !== 1) throw new Error(`ico bake: ${slot} wants bytes or one { "name": bytes }`);
       [name, bytes] = entries[0];
     }
-    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`nyx bake: two meshes are called "${name}"`);
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico bake: two meshes are called "${name}"`);
     files[name] = bytes;
     args.push(...(slot === 'cage' ? ['--cage', name] : [name]));
   }
   return { files, args };
 }
 
-// nyx anim's clip and rig: the clip is the positional, the rig its
+// ico anim's clip and rig: the clip is the positional, the rig its
 // --skeleton flag (a .mesh), or 'self' for the clip file's own skin.
 function animInputs(input) {
   const files = {}, args = [];
   const bad = input === undefined || input === null || looksLikeBytes(input) || !input.clip;
-  if (bad) throw new Error('nyx anim: pass { clip, skeleton }: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
+  if (bad) throw new Error('ico anim: pass { clip, skeleton }: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
   for (const key of Object.keys(input)) {
-    if (!['clip', 'skeleton'].includes(key)) throw new Error(`nyx anim: "${key}" is not an input (clip or skeleton)`);
+    if (!['clip', 'skeleton'].includes(key)) throw new Error(`ico anim: "${key}" is not an input (clip or skeleton)`);
   }
   const one = (slot, value, fallback) => {
     if (looksLikeBytes(value)) return [fallback, value];
     const entries = Object.entries(value);
-    if (entries.length !== 1) throw new Error(`nyx anim: ${slot} wants bytes or one { "name": bytes }`);
+    if (entries.length !== 1) throw new Error(`ico anim: ${slot} wants bytes or one { "name": bytes }`);
     return entries[0];
   };
   const [clipName, clipBytes] = one('clip', input.clip, 'clip.fbx');
@@ -227,7 +227,7 @@ function animInputs(input) {
   args.push(clipName);
   if (input.skeleton !== undefined && input.skeleton !== null && input.skeleton !== 'self') {
     const [name, bytes] = one('skeleton', input.skeleton, 'rig.mesh');
-    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`nyx anim: the clip and the skeleton are both called "${name}"`);
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico anim: the clip and the skeleton are both called "${name}"`);
     files[name] = bytes;
     args.push('--skeleton', name);
   }
@@ -276,14 +276,14 @@ export function toBytes(value) {
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   if (Array.isArray(value)) return Uint8Array.from(value);
-  if (typeof value !== 'string') throw new Error('nyx: expected base64, a Uint8Array or an ArrayBuffer');
+  if (typeof value !== 'string') throw new Error('ico: expected base64, a Uint8Array or an ArrayBuffer');
   const base64 = value.startsWith('data:') ? value.slice(value.indexOf(',') + 1) : value;
   const text = base64.replace(/[\s=]/g, '');
   const out = new Uint8Array((text.length * 3) >> 2);
   let bits = 0, held = 0, n = 0;
   for (let i = 0; i < text.length; i++) {
     const v = B64.indexOf(text[i]);
-    if (v < 0) throw new Error(`nyx: "${text[i]}" is not base64`);
+    if (v < 0) throw new Error(`ico: "${text[i]}" is not base64`);
     held = (held << 6) | v;
     bits += 6;
     if (bits >= 8) { bits -= 8; out[n++] = (held >> bits) & 255; }
@@ -293,5 +293,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.nyx ??= { normals, dxt, sdf, font, bake, mesh, anim, run, spec, preload, toBase64, toBytes };
+  globalThis.ico ??= { normals, dxt, sdf, font, bake, mesh, anim, run, spec, preload, toBase64, toBytes };
 }

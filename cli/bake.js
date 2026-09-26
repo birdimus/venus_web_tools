@@ -1,4 +1,4 @@
-// nyx bake — the Texture Baker (/bake/) without a browser.
+// ico bake — the Texture Baker (/bake/) without a browser.
 //
 // Same modules as the page: bake/lib/bake-job.js drives bake.wasm (OBJ and
 // glTF import, the baker), and import.wasm reads FBX; the maps go out through
@@ -13,7 +13,7 @@ import { writePNG8, writePNG16 } from './lib/pngio.js';
 import { joinPath, baseName } from './lib/runtime.js';
 
 export const spec = {
-  usage: 'nyx bake <high> <low> [options]',
+  usage: 'ico bake <high> <low> [options]',
   summary: 'Normal, height, ambient occlusion, thickness and bent-normal maps of a high mesh, on a low mesh\'s UVs.',
   positional: [
     { name: 'high', required: true, help: 'the detailed mesh: OBJ, glTF, GLB, FBX or venus .mesh' },
@@ -55,14 +55,14 @@ export const spec = {
   notes: [
     'Distances are fractions of the low mesh\'s bounding-box diagonal unless --units: 0.02 is 2%, the page\'s default. With a cage, rays start front beyond the cage and run in past the low surface by back.',
     'Tangent space is MikkTSpace on the low mesh as loaded; a renderer decodes with B = sign · cross(N, T) from the interpolated, unnormalised N and T.',
-    'A venus .mesh (nyx mesh\'s output) bakes as the engine loads it, its v flipped back up on the way in: venus stores v down, the baker works v up.',
+    'A venus .mesh (ico mesh\'s output) bakes as the engine loads it, its v flipped back up on the way in: venus stores v down, the baker works v up.',
     'glTF\'s UVs are flipped on import so every format bakes with v up: PNG row 0 is v = 1.',
   ],
   examples: [
-    'nyx bake rock_high.obj rock_low.obj',
-    'nyx bake rock_high.obj rock_low.obj --all --size 2048 --ao-rays 128',
-    'nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16',
-    'nyx bake hi.fbx lo.fbx --normal --ao --front 0.5 --back 0.1 --units',
+    'ico bake rock_high.obj rock_low.obj',
+    'ico bake rock_high.obj rock_low.obj --all --size 2048 --ao-rays 128',
+    'ico bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16',
+    'ico bake hi.fbx lo.fbx --normal --ao --front 0.5 --back 0.1 --units',
   ],
 };
 

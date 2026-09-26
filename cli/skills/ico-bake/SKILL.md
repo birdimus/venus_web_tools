@@ -1,9 +1,9 @@
 ---
-name: nyx-bake
-description: Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, headless, with the nyx CLI. Reads OBJ, glTF, GLB, FBX and venus .mesh; MikkTSpace tangents; optional cage. Use whenever a detailed mesh has to become texture maps for a game-ready one.
+name: ico-bake
+description: Bake normal, height, ambient occlusion, thickness and bent-normal maps from a high-poly mesh onto a low-poly mesh's UVs, headless, with the ico CLI. Reads OBJ, glTF, GLB, FBX and venus .mesh; MikkTSpace tangents; optional cage. Use whenever a detailed mesh has to become texture maps for a game-ready one.
 ---
 
-# nyx bake
+# ico bake
 
 High-to-low texture baking with the same baker as the Texture Baker on
 icosahedra.com: `bake.wasm` (venus-bake: a SAH BVH, a MikkTSpace port bit-exact
@@ -15,8 +15,8 @@ flags work natively as `venus-mesh-tool bake` in the venus engine.
 ## Command
 
 ```bash
-nyx bake <high> <low> [options]
-nyx bake --help             # the full flag table with defaults
+ico bake <high> <low> [options]
+ico bake --help             # the full flag table with defaults
 ```
 
 - Maps: `--normal` (the default when none is named) `--height` `--ao`
@@ -67,8 +67,8 @@ nyx bake --help             # the full flag table with defaults
 ## Examples
 
 ```bash
-nyx bake rock_high.obj rock_low.obj
-nyx bake rock_high.obj rock_low.obj --all --size 2048 --ao-rays 128 --out-dir maps/
-nyx bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16
-nyx bake hi.fbx lo.fbx --normal --ao --front 0.5 --back 0.1 --units --json
+ico bake rock_high.obj rock_low.obj
+ico bake rock_high.obj rock_low.obj --all --size 2048 --ao-rays 128 --out-dir maps/
+ico bake statue.glb statue_low.glb --cage statue_cage.obj --convention dx --bits 16
+ico bake hi.fbx lo.fbx --normal --ao --front 0.5 --back 0.1 --units --json
 ```

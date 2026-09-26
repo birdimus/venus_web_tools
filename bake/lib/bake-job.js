@@ -3,7 +3,7 @@
 // bake/import.wasm has the same import exports with FBX, and is fetched only
 // when an FBX arrives; a venus .mesh comes in through the Mesh Importer's
 // reader (mesh/mesh.wasm, mesh/lib/mesh-job.js), fetched only when one does.
-// `loadMesh` is the one loader the worker and `nyx bake` share. No fetch
+// `loadMesh` is the one loader the worker and `ico bake` share. No fetch
 // here: the caller supplies the module bytes, so the same code runs under jsc.
 //
 // A mesh is a handle over positions, normals, UVs (v up: glTF is flipped on
