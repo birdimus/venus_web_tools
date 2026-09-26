@@ -350,7 +350,7 @@ nyx anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
               <tr><th scope="row"><code>--root-motion &lt;xz,y,yaw&gt;</code></th><td>—</td><td>take the root&#x27;s planar travel, height and/or yaw out of its track into the file&#x27;s root_motion section</td></tr>
               <tr><th scope="row"><code>--root-bone &lt;name&gt;</code></th><td>—</td><td>the bone the root motion is taken from (default: the skeleton&#x27;s first root)</td></tr>
               <tr><th scope="row"><code>--name &lt;path&gt;</code></th><td>—</td><td>the clip&#x27;s name in the file (default: the file&#x27;s stem, and the take&#x27;s name when there are several)</td></tr>
-              <tr><th scope="row"><code>--event &lt;T:NAME[:ID]&gt;</code></th><td>—</td><td>an event at T seconds of the clip; say it again for another; a missing id is FNV-1a of the name, the same in every clip</td></tr>
+              <tr><th scope="row"><code>--event &lt;T:NAME[:VALUE]&gt;</code></th><td>—</td><td>an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another</td></tr>
               <tr><th scope="row"><code>--scale &lt;n&gt;</code></th><td>1</td><td>the rig&#x27;s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)</td></tr>
               <tr><th scope="row"><code>--axes &lt;x y z&gt;</code></th><td>x y z</td><td>the rig&#x27;s axes: the SAME signed permutation the mesh was imported with</td></tr>
               <tr><th scope="row"><code>--flip-yz</code></th><td>off</td><td>the &quot;x z -y&quot; preset (Z-up to Y-up), venus-mesh-tool&#x27;s flip_yz</td></tr>

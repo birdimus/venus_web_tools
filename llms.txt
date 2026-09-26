@@ -269,7 +269,7 @@ take's ends and landed on a frame at any rate, or the end crossfaded onto
 the start), mirror (the YZ plane, Left/Right pairs swapped), additive deltas
 over the first frame or the bind pose, root motion (planar travel, height,
 yaw out of the root's track into the file's root_motion section) and events
-(at most 64; a missing id is FNV-1a of the name, the same in every clip).
+(at most 64; each on a named track, carrying a whole-number value).
 The rate is the file's unless set; the report says what the engine's lerp
 misses between frames at it. Every run prints where the whole take cycles
 (the suggested loop), never applied: give it as --range and --loop. Times
@@ -297,7 +297,7 @@ nyx anim <clip> [options]
   --root-motion <xz,y,yaw>  —        take the root's planar travel, height and/or yaw out of its track into the file's root_motion section
   --root-bone <name>        —        the bone the root motion is taken from (default: the skeleton's first root)
   --name <path>             —        the clip's name in the file (default: the file's stem, and the take's name when there are several)
-  --event <T:NAME[:ID]>     —        an event at T seconds of the clip; say it again for another; a missing id is FNV-1a of the name
+  --event <T:NAME[:VALUE]>  —        an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another
   --scale <n>               1        the rig's scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)
   --axes <x y z>            x y z    the rig's axes: the SAME signed permutation the mesh was imported with
   --flip-yz                 off      the "x z -y" preset (Z-up to Y-up), venus-mesh-tool's flip_yz

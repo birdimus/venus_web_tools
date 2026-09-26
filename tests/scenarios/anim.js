@@ -191,14 +191,14 @@ export async function run(api) {
     e.free();
     return r;
   });
-  const events = [{ time: 1.5, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', id: 7 }];
+  const events = [{ time: 1.5, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', value: 7 }];
   const cEvents = anim.export(cycle, { events });
   out['anim.export.tiny-cycle.events'] = cEvents.bytes;
   out['anim.export.tiny-cycle.events.readback'] = cEvents.events;
   out['anim.export.tiny-cycle.events.report'] = summary(cEvents);
   // Every op at once: the order gate. The events sit within the 1.3 s the
   // 0.2 s overlap leaves of the 1.5 s range.
-  const everything = { range: [0.25, 1.75], loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, name: 'Walk Cycle', events: [{ time: 1.0, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', id: 7 }], fps: 60 };
+  const everything = { range: [0.25, 1.75], loop: true, loopBlend: 0.2, mirror: true, additive: 'bind', rootMotion: { xz: true, y: false, yaw: true }, name: 'Walk Cycle', events: [{ time: 1.0, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', value: 7 }], fps: 60 };
   const cAll = anim.export(cycle, everything);
   out['anim.export.tiny-cycle.everything'] = cAll.bytes;
   out['anim.export.tiny-cycle.everything.report'] = summary(cAll);
@@ -244,21 +244,21 @@ export async function run(api) {
   out['anim.errors.events65'] = caught(() => anim.export(cycle, { events: Array.from({ length: 65 }, (_, i) => ({ time: 0, name: `e${i}` })) }));
   out['anim.errors.eventOutside'] = caught(() => anim.export(cycle, { events: [{ time: 5, name: 'late' }] }));
   out['anim.errors.eventNoName'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: ' ' }] }));
-  out['anim.errors.eventBadId'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: 'x', id: 1.5 }] }));
+  out['anim.errors.eventBadValue'] = caught(() => anim.export(cycle, { events: [{ time: 0.5, name: 'x', value: 1.5 }] }));
   cycle.free();
 
   // Events: sorted, checked, parsed.
-  out['clips.validateEvents.ok'] = api.validateEvents([{ time: 0.5, name: 'b' }, { time: 0.25, name: 'a', id: 7 }, { time: 0.5, name: 'c', id: '-3' }], 1);
+  out['clips.validateEvents.ok'] = api.validateEvents([{ time: 0.5, name: 'b' }, { time: 0.25, name: 'a', value: 7 }, { time: 0.5, name: 'c', value: '-3' }], 1);
   out['clips.validateEvents.errors'] = [
     caught(() => api.validateEvents(Array.from({ length: 65 }, (_, i) => ({ time: i / 100, name: 'e' })), 1)),
     caught(() => api.validateEvents([{ time: 1.5, name: 'late' }], 1)),
     caught(() => api.validateEvents([{ time: 0.5, name: '  ' }], 1)),
-    caught(() => api.validateEvents([{ time: 0.5, name: 'x', id: 1.5 }], 1)),
+    caught(() => api.validateEvents([{ time: 0.5, name: 'x', value: 1.5 }], 1)),
     caught(() => api.validateEvents([{ time: -1, name: 'x' }], 1)),
-    caught(() => api.validateEvents([{ time: 0.5, name: 'x', id: 4294967296 }], 1)),
+    caught(() => api.validateEvents([{ time: 0.5, name: 'x', value: 4294967296 }], 1)),
     caught(() => api.validateEvents('nope', 1)),
   ];
-  out['clips.parseEvent'] = ['0.25:footstep_l', '0.5:foot:step:17', '1:hit:-2', '0:x:notanid'].map(api.parseEvent);
+  out['clips.parseEvent'] = ['0.25:footstep_l', '0.5:foot:step:17', '1:hit:-2', '0:x:notanumber'].map(api.parseEvent);
   out['clips.parseEvent.errors'] = ['footstep', '-1:x', '0.5:', '0.5:x:99999999999'].map(s => caught(() => api.parseEvent(s)));
   out['clips.parseRange'] = [api.parseRange('0.5:2'), api.parseRange(' 0 1.25 '), api.parseRange(''), api.parseRange(null)];
   out['clips.parseRange.errors'] = ['1', '2:1', 'a:b', '-1:2', '1:2:3'].map(s => caught(() => api.parseRange(s)));
@@ -269,7 +269,7 @@ export async function run(api) {
   out['clips.argv.default'] = api.paramsToArgv(api.defaultAnimParams());
   out['clips.argv.everything'] = api.paramsToArgv({
     stack: 1, fps: 60, loop: true, loopFrame: 'append', range: [0.5, 1.5], loopBlend: 0.2, mirror: true, additive: 'bind',
-    rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'Hips', name: 'walk', events: [{ time: 0.25, name: 'l' }, { time: 0.75, name: 'r', id: 9 }],
+    rootMotion: { xz: true, y: false, yaw: true }, rootBone: 'Hips', name: 'walk', events: [{ time: 0.25, name: 'l' }, { time: 0.75, name: 'r', value: 9 }],
     scale: 0.01, axes: 'x z -y',
   }, { clipPath: 'walk.fbx', skeleton: 'hero.mesh' });
   out['clips.argv.stackName'] = api.paramsToArgv({ stack: 2 }, { stackName: 'mixamo.com' });

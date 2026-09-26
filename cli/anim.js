@@ -37,7 +37,7 @@ export const spec = {
     'root-motion': { type: 'string', def: null, value: 'xz,y,yaw', help: 'take the root\'s planar travel, height and/or yaw out of its track into the file\'s root_motion section' },
     'root-bone': { type: 'string', def: null, value: 'name', help: 'the bone the root motion is taken from (default: the skeleton\'s first root)' },
     name: { type: 'string', def: null, help: 'the clip\'s name in the file (default: the file\'s stem, and the take\'s name when there are several)' },
-    event: { type: 'string', def: null, value: 'T:NAME[:ID]', repeat: true, help: 'an event at T seconds of the clip; say it again for another; a missing id is FNV-1a of the name, the same in every clip' },
+    event: { type: 'string', def: null, value: 'T:NAME[:VALUE]', repeat: true, help: 'an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another' },
     scale: { type: 'number', def: 1, min: 0, help: 'the rig\'s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)' },
     axes: { type: 'string', def: 'x y z', value: 'x y z', help: 'the rig\'s axes: the SAME signed permutation the mesh was imported with' },
     'flip-yz': { type: 'flag', def: false, help: 'the "x z -y" preset (Z-up to Y-up), venus-mesh-tool\'s flip_yz' },

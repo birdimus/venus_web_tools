@@ -28,9 +28,9 @@ export function isAnimFile(name, bytes) {
 
 const isInt32 = (v) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647;
 
-// Events as the file takes them: a sorted copy of { time, name, id? } with
-// the shape checked; `length` (seconds) bounds the times when given. Ids
-// are optional here: venus derives a missing one from the name.
+// Events as the file takes them: a sorted copy of { time, name, value? }
+// with the shape checked; `length` (seconds) bounds the times when given.
+// The name is the event's track; a missing value is 0.
 export function validateEvents(events, length) {
   if (!Array.isArray(events)) throw new Error('events must be a list');
   if (events.length > MAX_EVENTS) throw new Error(`at most ${MAX_EVENTS} events per clip, got ${events.length}`);
@@ -42,30 +42,30 @@ export function validateEvents(events, length) {
     const name = String(e.name == null ? '' : e.name).trim();
     if (!name) throw new Error(`event ${i + 1} at ${time} s needs a name`);
     const r = { time, name };
-    if (e.id !== undefined && e.id !== null && e.id !== '') {
-      const id = typeof e.id === 'string' ? Number(e.id) : e.id;
-      if (!isInt32(id)) throw new Error(`event '${name}': the id must be a whole 32-bit number, got ${e.id}`);
-      r.id = id;
+    if (e.value !== undefined && e.value !== null && e.value !== '') {
+      const value = typeof e.value === 'string' ? Number(e.value) : e.value;
+      if (!isInt32(value)) throw new Error(`event '${name}': the value must be a whole 32-bit number, got ${e.value}`);
+      r.value = value;
     }
     return r;
   });
   return out.map((e, i) => [e, i]).sort((a, b) => a[0].time - b[0].time || a[1] - b[1]).map(([e]) => e);
 }
 
-// "T:NAME" or "T:NAME:ID" (the CLI's --event).
+// "T:NAME" or "T:NAME:VALUE" (the CLI's --event).
 export function parseEvent(text) {
   const s = String(text == null ? '' : text).trim();
   const colon = s.indexOf(':');
-  if (colon < 0) throw new Error(`--event wants T:NAME[:ID], got "${text}"`);
+  if (colon < 0) throw new Error(`--event wants T:NAME[:VALUE], got "${text}"`);
   const time = Number(s.slice(0, colon));
   if (!Number.isFinite(time) || time < 0) throw new Error(`--event: the time must be seconds >= 0, got "${s.slice(0, colon)}"`);
   let rest = s.slice(colon + 1);
   const r = { time, name: rest };
   const last = rest.lastIndexOf(':');
-  if (last > 0 && /^-?\d+$/.test(rest.slice(last + 1))) { r.id = Number(rest.slice(last + 1)); r.name = rest.slice(0, last); }
+  if (last > 0 && /^-?\d+$/.test(rest.slice(last + 1))) { r.value = Number(rest.slice(last + 1)); r.name = rest.slice(0, last); }
   r.name = r.name.trim();
   if (!r.name) throw new Error(`--event: an event needs a name, got "${text}"`);
-  if (r.id !== undefined && !isInt32(r.id)) throw new Error(`--event: the id must fit 32 bits, got ${r.id}`);
+  if (r.value !== undefined && !isInt32(r.value)) throw new Error(`--event: the value must fit 32 bits, got ${r.value}`);
   return r;
 }
 
@@ -123,7 +123,7 @@ export function paramsToArgv(params, { clipPath = 'clip.fbx', skeleton = 'self',
   if (p.rootMotion) argv.push('--root-motion', ROOT_LANES.filter(k => p.rootMotion[k]).join(',') || 'none');
   if (p.rootBone) argv.push('--root-bone', p.rootBone);
   if (p.name) argv.push('--name', p.name);
-  for (const e of p.events || []) argv.push('--event', `${e.time}:${e.name}${e.id !== undefined ? `:${e.id}` : ''}`);
+  for (const e of p.events || []) argv.push('--event', `${e.time}:${e.name}${e.value !== undefined ? `:${e.value}` : ''}`);
   if (p.scale !== d.scale) argv.push('--scale', String(p.scale));
   if (p.axes !== d.axes) argv.push('--axes', p.axes);
   return argv;

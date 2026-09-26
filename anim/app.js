@@ -544,17 +544,14 @@ function renderEvents(c) {
   const tbody = $('eventTable').querySelector('tbody');
   tbody.replaceChildren();
   const list = c.kind === 'file' ? (c.view ? c.view.events : []) : c.params.events;
-  const readback = c.export ? c.export.events : [];
   list.forEach((e, i) => {
     const row = $('eventRow').content.cloneNode(true);
     const tr = row.querySelector('tr');
     tr.dataset.index = i;
     tr.querySelector('[data-field="time"]').value = fix(e.time);
     tr.querySelector('[data-field="name"]').value = e.name;
-    // A typed id is the value; the one venus derived from the name is the placeholder.
-    const idField = tr.querySelector('[data-field="id"]');
-    idField.value = e.id !== undefined ? e.id : '';
-    idField.placeholder = readback[i] && readback[i].name === e.name ? String(readback[i].id) : 'auto';
+    // An empty value is 0 (the placeholder).
+    tr.querySelector('[data-field="value"]').value = e.value !== undefined ? e.value : '';
     if (c.kind === 'file') for (const input of tr.querySelectorAll('input, button')) input.disabled = true;
     tbody.append(row);
   });
@@ -582,8 +579,8 @@ function eventEdited(tr, commit) {
   if (!e) return;
   e.time = Number(tr.querySelector('[data-field="time"]').value);
   e.name = tr.querySelector('[data-field="name"]').value;
-  const id = tr.querySelector('[data-field="id"]').value.trim();
-  if (id === '') delete e.id; else e.id = Number(id);
+  const value = tr.querySelector('[data-field="value"]').value.trim();
+  if (value === '') delete e.value; else e.value = Number(value);
   try {
     validateEvents(c.params.events, clipLength(c));
     tr.classList.remove('is-error');

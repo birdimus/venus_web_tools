@@ -130,10 +130,11 @@ the goldens hold all three to the same bytes.
   every export: the deltas composed over the references through the engine's
   `sample_additive` at weight 1 give the source back. The page shows that
   composition.
-- **Events**: `events: [{time, name, id}]`, at most 64, sorted, within the
-  clip; `id` is the authored one or 32-bit FNV-1a of the stored 30-byte
-  name reinterpreted as i32 (so `footstep` is one id in every clip),
-  computed in venus and read back. Names longer than 30 bytes are cut and
+- **Events**: named tracks, `events: [{name, keys: [{time, value}]}]`,
+  at most 64 tracks and 64 events, each key an i32 value (0 when none is
+  given), within the clip; the loader flattens them into one list in firing
+  order, times on a 1/8192 s grid, the track index packed beside the time.
+  Events of one name share a track. Names longer than 30 bytes are cut and
   reported.
 - **Clip metadata**: `clip.name` (the page's default: the file's stem, and
   the take's name when there are several; the CLI's the same), `clip.source`

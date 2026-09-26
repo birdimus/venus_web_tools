@@ -53,9 +53,10 @@ nyx anim --help             # the full flag table with defaults
   displacement since frame 0, the root's track left at x = z = 0 and frame
   0's height on those lanes; `--root-bone Hips` names the bone (default the
   skeleton's first root).
-- `--event 0.25:footstep_l` (repeatable; `T:NAME[:ID]`): an event at T
-  seconds of the clip. A missing id is FNV-1a of the name, so `footstep` is
-  one id in every clip; at most 64.
+- `--event 0.25:footstep:0` (repeatable; `T:NAME[:VALUE]`): an event at T
+  seconds of the clip on the track NAME, carrying VALUE (a whole number,
+  default 0): `0.25:footstep:0 0.75:footstep:1` is one track whose value
+  tells the feet apart; at most 64.
 - `--name walk` names the clip in the file (default: the file's stem, and the
   take's name when the file has several; the output file and the
   `anim_clips.yaml` entry are named from it); `--json` prints the summary

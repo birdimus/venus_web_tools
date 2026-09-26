@@ -24,11 +24,12 @@
 // mirror, additive 'off' | 'first' | 'bind', rootMotion null | { xz, y, yaw
 // }, rootBone (null = the skeleton's first root), name (null = venus's
 // default: the file's stem, and the take's name when the file has several),
-// events [{ time, name, id? }] (a missing id is FNV-1a of the name, computed
-// by venus). An export keeps its wasm handle for pose() until free(); the
-// bytes are a copy; `rate` says what was written and what the lerp misses;
-// `name`, `fileName` and `def` (the anim_clips.yaml entry) are venus's,
-// `events` and `rootMotion` read back from the written clip.
+// events [{ time, name, value? }] (an event on the track `name` carrying
+// `value`, 0 when none is given). An export keeps its wasm handle for
+// pose() until free(); the bytes are a copy; `rate` says what was written
+// and what the lerp misses; `name`, `fileName` and `def` (the
+// anim_clips.yaml entry) are venus's, `events` and `rootMotion` read back
+// from the written clip.
 import { utf8Encode, utf8Decode } from '../../shared/cabi.js';
 import { parseAxes, formatAxes } from './axes.js';
 
@@ -98,10 +99,10 @@ function resolveParams(params) {
     const name = String(e.name == null ? '' : e.name).trim();
     if (!name) throw new Error(`event ${i + 1} at ${time} s needs a name`);
     const r = { time, name };
-    if (e.id !== undefined && e.id !== null && e.id !== '') {
-      const id = typeof e.id === 'string' ? Number(e.id) : e.id;
-      if (!isInt32(id)) throw new Error(`event '${name}': the id must be a whole 32-bit number, got ${e.id}`);
-      r.id = id;
+    if (e.value !== undefined && e.value !== null && e.value !== '') {
+      const value = typeof e.value === 'string' ? Number(e.value) : e.value;
+      if (!isInt32(value)) throw new Error(`event '${name}': the value must be a whole 32-bit number, got ${e.value}`);
+      r.value = value;
     }
     return r;
   });
@@ -150,10 +151,10 @@ export function animationOf(mod) {
         const [ptr, len] = put(strings.events[i]);
         const o = ANIM_PARAMS_SIZE + i * ANIM_EVENT_RECORD;
         v.setFloat64(o, e.time, true);
-        v.setInt32(o + 8, e.id === undefined ? 0 : e.id, true);
+        v.setInt32(o + 8, e.value === undefined ? 0 : e.value, true);
         v.setUint32(o + 12, ptr, true);
         v.setUint32(o + 16, len, true);
-        v.setUint32(o + 20, e.id === undefined ? 0 : 1, true);
+        v.setUint32(o + 20, 0, true);
       });
       v.setUint32(0, p.resolved.flags, true);
       v.setUint32(4, p.stack >>> 0, true);
@@ -183,12 +184,12 @@ export function animationOf(mod) {
     return withScratch(Math.max(1, bones) * 32, p => { const n = fn(p); return n ? f32(p, n * 8) : null; });
   }
   const floats = (fn) => withScratch(4, lp => { const ptr = fn(lp); if (!ptr) return null; const len = new Uint32Array(heap().buffer, lp, 1)[0]; return f32(ptr, len); });
-  // `count` events: (seconds, id) and the name, whose length is 0 for a nameless one.
+  // `count` events: (seconds, value) and the track's name.
   function eventsOf(fn, count) {
     return Array.from({ length: count }, (_, i) => {
-      const got = withScratch(16, o => { const n = fn(i, o, 0, 0); const f = new Float64Array(heap().buffer, o, 2); return { time: f[0], id: f[1], n }; });
+      const got = withScratch(16, o => { const n = fn(i, o, 0, 0); const f = new Float64Array(heap().buffer, o, 2); return { time: f[0], value: f[1], n }; });
       const name = got.n ? withScratch(got.n, p => { fn(i, 0, p, got.n); return utf8Decode(heap().slice(p, p + got.n)); }) : '';
-      return { time: got.time, name, id: got.id };
+      return { time: got.time, name, value: got.value };
     });
   }
 
@@ -225,7 +226,7 @@ export function animationOf(mod) {
       name: str((o, c) => E.anim_export_name(handle, o, c)),
       fileName: str((o, c) => E.anim_export_file_name(handle, o, c)),
       def: str((o, c) => E.anim_export_def(handle, o, c)),
-      // As written and read back: sorted, ids filled in.
+      // As written and read back: in firing order, times on venus's 1/8192 s grid.
       events: eventsOf((i, o, n, c) => E.anim_export_event(handle, i, o, n, c), report.events),
       // Float32Array(keyframes × 4) of [x, y, z, yaw] displacement from frame 0, or null.
       rootMotion: floats(lp => E.anim_export_root_motion(handle, lp)),
