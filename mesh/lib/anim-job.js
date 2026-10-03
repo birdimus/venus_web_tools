@@ -225,7 +225,7 @@ export function animationOf(mod) {
       // as, and its anim_clips.yaml entry: one spelling, venus's.
       name: str((o, c) => E.anim_export_name(handle, o, c)),
       fileName: str((o, c) => E.anim_export_file_name(handle, o, c)),
-      def: str((o, c) => E.anim_export_def(handle, o, c)),
+      def: str((o, c) => E.anim_export_resource(handle, o, c)),
       // As written and read back: in firing order, times on venus's 1/8192 s grid.
       events: eventsOf((i, o, n, c) => E.anim_export_event(handle, i, o, n, c), report.events),
       // Float32Array(keyframes × 4) of [x, y, z, yaw] displacement from frame 0, or null.
@@ -283,7 +283,7 @@ export function animationOf(mod) {
       def(fileName = '') {
         live();
         const nb = utf8Encode(String(fileName));
-        return withScratch(nb.length, np => { heap().set(nb, np); return str((o, c) => E.anim_file_def(handle, nb.length ? np : 0, nb.length, o, c)); });
+        return withScratch(nb.length, np => { heap().set(nb, np); return str((o, c) => E.anim_file_resource(handle, nb.length ? np : 0, nb.length, o, c)); });
       },
       boneNames() { live(); return info.named ? Array.from({ length: info.bones }, (_, k) => str((o, c) => E.anim_file_bone_name(handle, k, o, c))) : []; },
       events() { live(); return eventsOf((k, o, n, c) => E.anim_file_event(handle, k, o, n, c), info.events); },
