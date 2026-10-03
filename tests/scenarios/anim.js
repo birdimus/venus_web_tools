@@ -55,7 +55,7 @@ export async function run(api) {
   const aFile = anim.export(animSource, { fps: 'file' });
   out['anim.export.tiny-anim.fileRate'] = { rate: aFile.rate, same: same(aFile.bytes, a.bytes) };
   aFile.free();
-  out['anim.export.tiny-anim.names'] = { name: a.name, fileName: a.fileName, def: a.def };
+  out['anim.export.tiny-anim.names'] = { name: a.name, fileName: a.fileName, resource: a.resource };
   out['anim.errors.fps'] = caught(() => anim.export(animSource, { fps: 'sometimes' }));
   out['anim.errors.fpsAuto'] = caught(() => anim.export(animSource, { fps: 'auto' }));
   // The exported mesh as the skeleton: the same bones, the same clip.
@@ -68,7 +68,7 @@ export async function run(api) {
   out['anim.file.info'] = clip.info;
   out['anim.file.boneNames'] = clip.boneNames();
   out['anim.file.name'] = clip.name();
-  out['anim.file.def'] = [clip.def('tiny-anim.anim'), clip.def()];
+  out['anim.file.resource'] = [clip.resource('tiny-anim.anim'), clip.resource()];
   out['anim.file.pose'] = same(clip.pose(meshFile, 0.5), a.pose(0.5));
   out['anim.file.header'] = same(api.utf8Encode(clip.header()), api.utf8Encode(a.header));
   clip.free();
@@ -184,10 +184,10 @@ export async function run(api) {
   out['anim.export.tiny-cycle.named.header'] = cNamed.header;
   cNamed.free();
   // The name as venus stores it (a Name: 30 bytes) is the file's and the
-  // def entry's, quoted where YAML needs it.
+  // resource entry's, quoted where YAML needs it.
   out['anim.export.tiny-cycle.names'] = ['Walk Cycle', 'Walk #2', '-lead', 'a_clip_name_well_past_thirty_bytes_long'].map(name => {
     const e = anim.export(cycle, { name });
-    const r = { name: e.name, cut: e.report.nameCut, fileName: e.fileName, def: e.def };
+    const r = { name: e.name, cut: e.report.nameCut, fileName: e.fileName, resource: e.resource };
     e.free();
     return r;
   });

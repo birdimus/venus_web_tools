@@ -9,9 +9,9 @@
 //
 //   const anim = animationOf(mod);
 //   anim.stacks(source)                        -> [{ name, start, stop, fps, layers, curves, animatedModels }]
-//   const e = anim.export(source, params)      -> { bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, pose(t), free() }
+//   const e = anim.export(source, params)      -> { bytes, report, rate, lines, warnings, header, name, fileName, resource, events, rootMotion, pose(t), free() }
 //   anim.suggestLoop(source, params, minLoop)  -> { verdict, in, out, gapDeg, stepDeg, line }   (seconds of the take)
-//   const f = anim.openFile(bytes)             -> { info, name(), header(), def(fileName), boneNames(), events(), rootMotion(), pose(meshFile, t), free() }
+//   const f = anim.openFile(bytes)             -> { info, name(), header(), resource(fileName), boneNames(), events(), rootMotion(), pose(meshFile, t), free() }
 //
 // `params` (defaultAnimParams() shape): stack index, fps 'file' (the
 // file's rate) | a number (the report measures what the engine's lerp
@@ -27,7 +27,7 @@
 // events [{ time, name, value? }] (an event on the track `name` carrying
 // `value`, 0 when none is given). An export keeps its wasm handle for
 // pose() until free(); the bytes are a copy; `rate` says what was written
-// and what the lerp misses; `name`, `fileName` and `def` (the
+// and what the lerp misses; `name`, `fileName` and `resource` (the
 // anim_clips.yaml entry) are venus's, `events` and `rootMotion` read back
 // from the written clip.
 import { utf8Encode, utf8Decode } from '../../shared/cabi.js';
@@ -225,7 +225,7 @@ export function animationOf(mod) {
       // as, and its anim_clips.yaml entry: one spelling, venus's.
       name: str((o, c) => E.anim_export_name(handle, o, c)),
       fileName: str((o, c) => E.anim_export_file_name(handle, o, c)),
-      def: str((o, c) => E.anim_export_resource(handle, o, c)),
+      resource: str((o, c) => E.anim_export_resource(handle, o, c)),
       // As written and read back: in firing order, times on venus's 1/8192 s grid.
       events: eventsOf((i, o, n, c) => E.anim_export_event(handle, i, o, n, c), report.events),
       // Float32Array(keyframes × 4) of [x, y, z, yaw] displacement from frame 0, or null.
@@ -280,7 +280,7 @@ export function animationOf(mod) {
       header() { live(); return str((o, c) => E.anim_file_header(handle, o, c)); },
       // Its anim_clips.yaml entry: under its clip name, or (a clip without
       // one) the stem of `fileName`, the name the file was dropped as.
-      def(fileName = '') {
+      resource(fileName = '') {
         live();
         const nb = utf8Encode(String(fileName));
         return withScratch(nb.length, np => { heap().set(nb, np); return str((o, c) => E.anim_file_resource(handle, nb.length ? np : 0, nb.length, o, c)); });

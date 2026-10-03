@@ -139,7 +139,7 @@ the goldens hold all three to the same bytes.
 - **Clip metadata**: `clip.name` (the page's default: the file's stem, and
   the take's name when there are several; the CLI's the same), `clip.source`
   ("file: take", informational), `clip.loop_hint` (the clip is a cycle: the
-  engine plays it looped when the def table leaves `loop_mode` at Default),
+  engine plays it looped when the resource table leaves `loop_mode` at Default),
   `clip.additive`, `clip.root_motion`.
 - **Determinism**: a lane whose whole range is within the constant tolerance
   is flat, and a flat lane within the tolerance of zero is written as zero;
@@ -221,6 +221,6 @@ is the file's unless set (`auto` removed); a loop's frame lands on a frame
 at any rate, present or one file frame short by motion; the suggested loop
 replaces detection; the mirror goes through the binds; the root's extracted
 lanes pin at 0; the crossfade overlaps; the default name, the file name and
-the def entry come from venus; `AnimParams` v3. Fifteen clip digests are
+the resource entry come from venus; `AnimParams` v3. Fifteen clip digests are
 pinned in both repos (`rangeInexact` added: a start f32 cannot hold); the
 suite is 1113 checks.

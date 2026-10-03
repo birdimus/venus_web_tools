@@ -19,10 +19,10 @@
 //       { type:'cancel', id? }                                          this clip's exports not yet finished, or every one
 //   out { type:'rigged', jobId, kind, name, bones, names, parents, counts, bounds, arrays, report, warnings, elapsed }   arrays transferred
 //       { type:'clip', jobId, id, name, stacks }
-//       { type:'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, elapsed }   bytes and rootMotion transferred
+//       { type:'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, resource, events, rootMotion, elapsed }   bytes and rootMotion transferred
 //       { type:'suggestLoop', jobId, id, verdict, in, out, gapDeg, stepDeg, line }
 //       { type:'posed', jobId, id, time, bones, dq }                    dq transferred; bones 0 = no pose; { skipped: true } when a newer pose superseded it
-//       { type:'viewed-anim', jobId, id, info, name, boneNames, events, rootMotion, header, def }
+//       { type:'viewed-anim', jobId, id, info, name, boneNames, events, rootMotion, header, resource }
 //       { type:'removed', jobId, id }
 //       { type:'error', jobId, message }
 import { createMesh } from '../mesh/lib/mesh-job.js';
@@ -96,8 +96,8 @@ async function handle(msg, job) {
     if (job.cancelled) { exported.free(); return; }
     dropExport(c);
     c.export = exported;
-    const { bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion } = exported;
-    postMessage({ type: 'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, def, events, rootMotion, elapsed: (performance.now() - t0) / 1000 }, [bytes.buffer, ...(rootMotion ? [rootMotion.buffer] : [])]);
+    const { bytes, report, rate, lines, warnings, header, name, fileName, resource, events, rootMotion } = exported;
+    postMessage({ type: 'exported', jobId, id, bytes, report, rate, lines, warnings, header, name, fileName, resource, events, rootMotion, elapsed: (performance.now() - t0) / 1000 }, [bytes.buffer, ...(rootMotion ? [rootMotion.buffer] : [])]);
   } else if (msg.type === 'suggestLoop') {
     const c = clips.get(id);
     if (!c || !c.source) throw new Error('that clip is not open');
@@ -116,7 +116,7 @@ async function handle(msg, job) {
     const old = clips.get(id);
     if (old) { dropExport(old); if (old.source) old.source.free(); if (old.file) old.file.free(); }
     clips.set(id, { name: msg.name, source: null, export: null, file });
-    postMessage({ type: 'viewed-anim', jobId, id, info: file.info, name: file.name(), boneNames: file.boneNames(), events: file.events(), rootMotion: file.rootMotion(), header: file.header(), def: file.def(msg.name) });
+    postMessage({ type: 'viewed-anim', jobId, id, info: file.info, name: file.name(), boneNames: file.boneNames(), events: file.events(), rootMotion: file.rootMotion(), header: file.header(), resource: file.resource(msg.name) });
   } else if (msg.type === 'remove') {
     const c = clips.get(id);
     if (c) { dropExport(c); if (c.source) c.source.free(); if (c.file) c.file.free(); clips.delete(id); }

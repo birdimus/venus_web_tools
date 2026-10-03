@@ -36,7 +36,7 @@ ico anim --help             # the full flag table with defaults
   Every run prints where the whole take cycles — the suggested loop, judged
   as present, one file frame short, or no clean loop — and never applies
   it: give it as `--range` and `--loop`.
-- `--loop` marks a cycle (the file's loop hint plays it looped when the def
+- `--loop` marks a cycle (the file's loop hint plays it looped when the resource
   table says nothing); its loop frame lands on a frame at any rate.
   `--loop-frame auto` reads it off the take's ends (the last frame when it
   repeats the first within half its step, else one file frame later);

@@ -141,7 +141,7 @@ export async function run(io, argv) {
         fps: r.fps, keyframes: r.keyframes, duration: r.duration, bones: r.bones, matched: r.matched, restFilled: r.restFilled, unmatchedModels: r.unmatchedModels,
         rate: exported.rate, hasLoopFrame: r.hasLoopFrame, loop: r.loop, range: r.range,
         suggestion, mirror: r.mirror, additive: r.additive, rootMotion: r.rootMotion, travel: r.travel, turnDeg: r.turnDeg,
-        events: exported.events, name: exported.name, def: exported.def,
+        events: exported.events, name: exported.name, resource: exported.resource,
         verifiedDeg: r.verifiedDeg, verifiedPos: r.verifiedPos, warnings: exported.warnings,
         bytes: exported.bytes.length, seconds: +elapsed.toFixed(2),
       };

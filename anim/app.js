@@ -336,7 +336,7 @@ function readClipParams(c) {
   for (const box of document.querySelectorAll('input[name="rootMotion"]')) rm[box.value] = box.checked;
   p.rootMotion = ROOT_LANES.some(k => rm[k]) ? rm : null;
   p.rootBone = $('rootBone').value || null;
-  // The typed name, else venus's default: the file's name, its def entry and
+  // The typed name, else venus's default: the file's name, its resource entry and
   // its download come back from the export, one spelling.
   p.name = $('clipName').value.trim() || null;
   const rp = state.rig ? state.rig.params : readRigParams();
@@ -420,7 +420,7 @@ function showResult(c) {
     dt.textContent = label; dd.textContent = value;
     dl.append(dt, dd);
   }
-  $('clipsYaml').textContent = r ? r.def : v ? v.def : '';
+  $('clipsYaml').textContent = r ? r.resource : v ? v.resource : '';
   if (r) $('rateNote').textContent = rateLine(r.rate);
   $('fileInfo').textContent = r ? formatBytes(r.bytes.length) : v ? formatBytes(c.file.size) : '—';
   renderEvents(c);
