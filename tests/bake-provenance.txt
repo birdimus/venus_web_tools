@@ -1,4 +1,4 @@
-bake/bake.wasm  sha256 1a9ddfaa64960293f624b99f24a1ecf096d0d295f9186a6314b05ad492d59141  297759 bytes
-bake/import.wasm  sha256 fdb347dc41ae27db3c96259c3a207320ccba7ee07f1962b38fba3330b6e1bd4a  338350 bytes
-venus_engine 181f8e2d (core/bake + core/mesh_import + core/mikktspace + core/bake_wasm; rebuild with core/bake_wasm/build.sh)
+bake/bake.wasm  sha256 8e724064a238e8344604a4916f7321767530c44d582dac896a8ff1b875b45981  297495 bytes
+bake/import.wasm  sha256 4b91840003244c4c3069ee65818ce1eae8f407c9b906de499aa8fd8b10ec936f  362740 bytes
+venus_engine d8a1ad6b (core/bake + core/mesh_import + core/mikktspace + core/bake_wasm; rebuild with core/bake_wasm/build.sh)
 rustc 1.97.1 (8bab26f4f 2026-07-14)

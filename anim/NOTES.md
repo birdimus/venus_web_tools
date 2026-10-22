@@ -105,6 +105,8 @@ the goldens hold all three to the same bytes.
 - **Loop crossfade**: the last `loop_blend` seconds overlap the first — the
   tail blends onto the head (smoothstep, shortest-path slerp) and the clip
   ends that much sooner, so pose and motion run on across the wrap.
+  Extracted root motion blends the same way, the tail's travel first turned
+  into the heading the clip starts at (venus #1420).
 - **Mirror** across the YZ plane, through the binds: each bone's world
   becomes `M·W_pair·B_pair⁻¹·M·B_i` (M the reflection, B the bind worlds),
   re-localised — the plain `q' = (x, −y, −z, w)` when the binds are mirror

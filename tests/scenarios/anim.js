@@ -185,11 +185,20 @@ export async function run(api) {
   cNamed.free();
   // The name as venus stores it (a Name: 30 bytes) is the file's and the
   // resource entry's, quoted where YAML needs it.
-  out['anim.export.tiny-cycle.names'] = ['Walk Cycle', 'Walk #2', '-lead', 'a_clip_name_well_past_thirty_bytes_long'].map(name => {
+  out['anim.export.tiny-cycle.names'] = ['Walk Cycle', 'a_clip_name_well_past_thirty_bytes_long'].map(name => {
     const e = anim.export(cycle, { name });
     const r = { name: e.name, cut: e.report.nameCut, fileName: e.fileName, resource: e.resource };
     e.free();
     return r;
+  });
+  // A name outside venus's grammar is refused, never quoted (venus #488).
+  out['anim.export.tiny-cycle.names.refused'] = ['Walk #2', '-lead'].map(name => {
+    try {
+      anim.export(cycle, { name }).free();
+      return 'accepted';
+    } catch (e) {
+      return String(e.message);
+    }
   });
   const events = [{ time: 1.5, name: 'footstep_r' }, { time: 0.5, name: 'footstep_l' }, { time: 0.5, name: 'hit', value: 7 }];
   const cEvents = anim.export(cycle, { events });
