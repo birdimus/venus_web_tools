@@ -771,7 +771,7 @@
   "error.cageLength": "string[56]:f70d6d87"
  },
  "mesh": {
-  "mesh.wasm": "Uint8Array[731651]:32ce459b",
+  "mesh.wasm": "Uint8Array[731758]:2c4b6c45",
   "params.default": "json[114]:02f32868",
   "constants": "json[97]:d4acecc1",
   "source.tiny.fbx": "json[250]:53b1af2f",
@@ -1001,7 +1001,7 @@
   "pick.sets": "json[353]:c93f8a6b"
  },
  "anim": {
-  "mesh.wasm": "Uint8Array[731651]:32ce459b",
+  "mesh.wasm": "Uint8Array[731758]:2c4b6c45",
   "anim.params.default": "json[211]:e3cf3e6a",
   "anim.constants": "json[143]:99974548",
   "anim.stacks.tiny-anim.fbx": "json[90]:446d5153",
