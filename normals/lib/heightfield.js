@@ -49,20 +49,22 @@ export async function createHeightfield(wasmBytes) {
 
   // Looked up per use: growing the wasm memory detaches the old ArrayBuffer.
   function heap() { return new Uint8Array(E.memory.buffer); }
+  // The module's pointers are u32; JS reads a wasm i32 result past 2 GiB as
+  // negative, so every pointer it returns is taken `>>> 0`.
   function alloc(bytes) {
-    const ptr = E.hf_alloc(bytes);
+    const ptr = E.hf_alloc(bytes) >>> 0;
     if (!ptr) throw new Error(`heightfield: out of memory (${bytes} bytes)`);
     return ptr;
   }
   // Copies output `kind` out of wasm memory as a fresh typed array.
   function output(handle, kind, Ctor) {
-    const ptr = E.hf_output_ptr(handle, kind), len = E.hf_output_len(handle, kind);
+    const ptr = E.hf_output_ptr(handle, kind) >>> 0, len = E.hf_output_len(handle, kind);
     if (!ptr) return null;
     return new Ctor(heap().buffer.slice(ptr, ptr + len));
   }
 
   function createSession(w, h) {
-    let handle = E.hf_session_new(w, h);
+    let handle = E.hf_session_new(w, h) >>> 0;
     if (!handle) throw new Error(`heightfield: cannot create a ${w}x${h} session (out of memory?)`);
     const n = w * h;
 
