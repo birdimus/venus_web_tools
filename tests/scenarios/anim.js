@@ -178,6 +178,41 @@ export async function run(api) {
   out['anim.export.tiny-cycle.rootBone'] = cBone.bytes;
   out['anim.export.tiny-cycle.rootBone.report'] = summary(cBone);
   cBone.free();
+  // Retarget: the take onto the rig at twice its size, facing the other way,
+  // through its skin's rest, its joint orients, a frame, and the .mesh of the
+  // source rig. The target keeps its lengths and the travel comes doubled.
+  {
+    const big = mod.openFile(cycle.export({ scale: 2, axes: '-x y -z' }).bytes);
+    const own = mod.openFile(cycle.export().bytes);
+    const to = { skeleton: big.handle, target: 'big.mesh' };
+    const skin = anim.export(cycle, { ...to, retargetFrom: 'skin' });
+    out['anim.export.tiny-cycle.retarget'] = skin.bytes;
+    out['anim.export.tiny-cycle.retarget.summary'] = { name: skin.name, fileName: skin.fileName, lines: skin.lines, warnings: skin.warnings };
+    const joints = anim.export(cycle, { ...to, retargetFrom: 'joint_orient' });
+    out['anim.export.tiny-cycle.retargetJoints'] = joints.bytes;
+    const frame = anim.export(cycle, { ...to, retargetFrom: 'frame 15' });
+    out['anim.export.tiny-cycle.retargetFrame'] = frame.bytes;
+    const other = mod.open('rest.fbx', cycleBytes);
+    const viaFile = anim.export(cycle, { ...to, retargetFrom: 'skin', rest: other });
+    const viaMesh = anim.export(cycle, { ...to, retargetFrom: 'skin', rest: { handle: own.handle, isMesh: true } });
+    out['anim.export.tiny-cycle.retarget.rest'] = { file: same(viaFile.bytes, skin.bytes), mesh: close(viaMesh.pose(1), skin.pose(1)) };
+    // Off, the clip is today's, the new params present or not.
+    const off = anim.export(cycle, { skeleton: own.handle, retargetFrom: null, rest: null, groundContact: false });
+    out['anim.export.tiny-cycle.retarget.off'] = same(off.bytes, c0.bytes);
+    out['anim.suggestLoop.tiny-cycle.retarget'] = anim.suggestLoop(cycle, { ...to, retargetFrom: 'skin', rootMotion: { xz: true, yaw: true } });
+    out['anim.errors.retarget'] = {
+      word: caught(() => anim.export(cycle, { ...to, retargetFrom: 'hero.mesh' })),
+      self: caught(() => anim.export(cycle, { retargetFrom: 'skin' })),
+      restAlone: caught(() => anim.export(cycle, { ...to, rest: other })),
+      contactAlone: caught(() => anim.export(cycle, { ...to, groundContact: true })),
+      frameRest: caught(() => anim.export(cycle, { ...to, retargetFrom: 'frame 1', rest: other })),
+      framePast: caught(() => anim.export(cycle, { ...to, retargetFrom: 'frame 900' })),
+      meshJoints: caught(() => anim.export(cycle, { ...to, retargetFrom: 'joint_orient', rest: { handle: own.handle, isMesh: true } })),
+      noSkin: caught(() => anim.export(cycle, { ...to, retargetFrom: 'skin', rest: mod.open('tiny.fbx', plainBytes) })),
+    };
+    for (const e of [skin, joints, frame, viaFile, viaMesh, off]) e.free();
+    other.free(); big.free(); own.free();
+  }
   // A name, and events with and without ids.
   const cNamed = anim.export(cycle, { name: 'Walk Cycle' });
   out['anim.export.tiny-cycle.named'] = cNamed.bytes;

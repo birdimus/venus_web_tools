@@ -57,6 +57,12 @@ ico anim --help             # the full flag table with defaults
   seconds of the clip on the track NAME, carrying VALUE (a whole number,
   default 0): `0.25:footstep:0 0.75:footstep:1` is one track whose value
   tells the feet apart; at most 64.
+- `--retarget-from skin|joint_orient|frame K` writes a clip of another
+  skeleton's for `--skeleton`'s: the rig keeps its bone lengths and takes the
+  clip's turns since its rest pose. `joint_orient` is a skinless Maya file's
+  rest; `--rest idle.fbx` (or a `.mesh`) reads it off another file holding the
+  character. `--ground-contact` holds the feet, and hands near the ground, in
+  place; off unless given. The default name ends in the rig's.
 - `--name walk` names the clip in the file (default: the file's stem, and the
   take's name when the file has several; the output file and the
   `anim_clips.yaml` entry are named from it); `--json` prints the summary

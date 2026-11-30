@@ -260,7 +260,7 @@ ico mesh <file> [options]
   --quiet                   off      no mesh warnings on stderr
 ```
 
-## ico anim · ico.anim({ clip, skeleton }, options)
+## ico anim · ico.anim({ clip, skeleton, rest }, options)
 
 An FBX take becomes a venus .anim clip for a skeleton — a venus .mesh's
 bones (matched by name), or the clip file's own skin — with the authoring
@@ -280,6 +280,14 @@ file and settings, and the file is read back through the engine's loader
 before it is written. In a browser: ico.anim({ clip, skeleton }, options);
 the output is <name>.anim.
 
+Retarget: a clip of another skeleton's is written for --skeleton's with
+--retarget-from. The rig keeps its own bone lengths, a bone named as a model
+of the take turns as that does since its rest pose, and the hips move scaled.
+The rest is read off the clip's skin, its joint orients (a skinless Maya file)
+or a frame, or off another file holding the character (--rest; in a browser
+the `rest` input, with { retargetFrom, groundContact }). Ground contact is off
+unless asked for. One clip a call.
+
 ```
 ico anim <clip> [options]
   clip                  the animation: an FBX 7.x (binary or ASCII) with takes, with or without its skin
@@ -298,6 +306,9 @@ ico anim <clip> [options]
   --root-bone <name>        —        the bone the root motion is taken from (default: the skeleton's first root)
   --name <path>             —        the clip's name in the file (default: the file's stem, and the take's name when there are several)
   --event <T:NAME[:VALUE]>  —        an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another
+  --retarget-from <skin|joint_orient|frame K>  —  the clip is another skeleton's, written for --skeleton's: how its rest pose is read, off its skin, its joint orients (every rotation zero) or a frame of its take
+  --rest <file>             —        with --retarget-from: the FBX, or the .mesh whose bind it is, that the rest is read from (default: the clip)
+  --ground-contact          off      with --retarget-from: hold the feet, and hands near the ground, in place
   --scale <n>               1        the rig's scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)
   --axes <x y z>            x y z    the rig's axes: the SAME signed permutation the mesh was imported with
   --flip-yz                 off      the "x z -y" preset (Z-up to Y-up), venus-mesh-tool's flip_yz

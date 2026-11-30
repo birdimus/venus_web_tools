@@ -329,9 +329,12 @@ ico mesh door.fbx --axes "-y z -x" --scale 0.01 --flip-winding --flip-v</code></
               <code>.mesh</code>&#x27;s bones, matched by name, or the clip file&#x27;s own skin — with the page&#x27;s
               ops: trim, loop (the loop frame read off the take&#x27;s ends, or a crossfade), mirror,
               additive, root motion and events; every run prints where the take cycles. The bytes are <code>venus-mesh-tool anim</code>&#x27;s for the same file and
-              settings. In a browser the inputs go in as <code>{ clip, skeleton }</code>.</p>
+              settings. In a browser the inputs go in as <code>{ clip, skeleton }</code>.
+              A clip of another skeleton&#x27;s is retargeted with <code>--retarget-from</code>, the file its rest
+              pose is read from going in as <code>rest</code>.</p>
             <pre class="cli-code"><code>ico anim walk.fbx --skeleton hero.mesh --loop
-ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l</code></pre>
+ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l
+ico anim sit.fbx --skeleton robot.mesh --scale 0.01 --retarget-from joint_orient --rest idle.fbx</code></pre>
             <table class="flags">
               <caption class="visually-hidden">ico anim arguments</caption>
               <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
@@ -351,6 +354,9 @@ ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,y
               <tr><th scope="row"><code>--root-bone &lt;name&gt;</code></th><td>—</td><td>the bone the root motion is taken from (default: the skeleton&#x27;s first root)</td></tr>
               <tr><th scope="row"><code>--name &lt;path&gt;</code></th><td>—</td><td>the clip&#x27;s name in the file (default: the file&#x27;s stem, and the take&#x27;s name when there are several)</td></tr>
               <tr><th scope="row"><code>--event &lt;T:NAME[:VALUE]&gt;</code></th><td>—</td><td>an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another</td></tr>
+              <tr><th scope="row"><code>--retarget-from &lt;skin|joint_orient|frame K&gt;</code></th><td>—</td><td>the clip is another skeleton&#x27;s, written for --skeleton&#x27;s: how its rest pose is read, off its skin, its joint orients (every rotation zero) or a frame of its take</td></tr>
+              <tr><th scope="row"><code>--rest &lt;file&gt;</code></th><td>—</td><td>with --retarget-from: the FBX, or the .mesh whose bind it is, that the rest is read from (default: the clip)</td></tr>
+              <tr><th scope="row"><code>--ground-contact</code></th><td>off</td><td>with --retarget-from: hold the feet, and hands near the ground, in place</td></tr>
               <tr><th scope="row"><code>--scale &lt;n&gt;</code></th><td>1</td><td>the rig&#x27;s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)</td></tr>
               <tr><th scope="row"><code>--axes &lt;x y z&gt;</code></th><td>x y z</td><td>the rig&#x27;s axes: the SAME signed permutation the mesh was imported with</td></tr>
               <tr><th scope="row"><code>--flip-yz</code></th><td>off</td><td>the &quot;x z -y&quot; preset (Z-up to Y-up), venus-mesh-tool&#x27;s flip_yz</td></tr>

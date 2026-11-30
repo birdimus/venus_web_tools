@@ -25,7 +25,12 @@
 // }, rootBone (null = the skeleton's first root), name (null = venus's
 // default: the file's stem, and the take's name when the file has several),
 // events [{ time, name, value? }] (an event on the track `name` carrying
-// `value`, 0 when none is given). An export keeps its wasm handle for
+// `value`, 0 when none is given). For a clip of another skeleton's:
+// retargetFrom null | 'skin' | 'joint_orient' | 'frame K' (how the source's
+// rest pose is read; needs a skeleton), rest null (the clip's own file) |
+// an open source, or an open .mesh file with 'skin', groundContact (hold the
+// feet, and hands near the ground, in place; off) and target (the skeleton's
+// file name, which the default name ends in). An export keeps its wasm handle for
 // pose() until free(); the bytes are a copy; `rate` says what was written
 // and what the lerp misses; `name`, `fileName` and `resource` (the
 // anim_clips.yaml entry) are venus's, `events` and `rootMotion` read back
@@ -33,9 +38,9 @@
 import { utf8Encode, utf8Decode } from '../../shared/cabi.js';
 import { parseAxes, formatAxes } from './axes.js';
 
-export const ANIM_PARAMS_SIZE = 96;
+export const ANIM_PARAMS_SIZE = 112;
 export const ANIM_EVENT_RECORD = 24;
-export const ANIM_FLAGS = { loop: 1, append: 2, never: 4, range: 16, mirror: 32, additiveFirst: 64, additiveBind: 128, rootXZ: 256, rootY: 512, rootYaw: 1024 };
+export const ANIM_FLAGS = { loop: 1, append: 2, never: 4, range: 16, mirror: 32, additiveFirst: 64, additiveBind: 128, rootXZ: 256, rootY: 512, rootYaw: 1024, groundContact: 2048 };
 export const MAX_EVENTS = 64;
 const LOOP_FRAME = { auto: 0, append: ANIM_FLAGS.append, never: ANIM_FLAGS.never };
 const ADDITIVE = { off: 0, first: ANIM_FLAGS.additiveFirst, bind: ANIM_FLAGS.additiveBind };
@@ -49,7 +54,20 @@ export function defaultAnimParams() {
   return {
     stack: 0, fps: 'file', loop: false, loopFrame: 'auto', skeleton: 0, axes: 'x y z', scale: 1,
     range: null, loopBlend: 0, mirror: false, additive: 'off', rootMotion: null, rootBone: null, name: null, events: [],
+    retargetFrom: null, rest: null, groundContact: false, target: null,
   };
+}
+
+// 'skin', 'joint_orient' or 'frame K' into the params' retarget kind and
+// frame; null when nothing is retargeted. venus-mesh-tool's words.
+export function parseRetargetFrom(text) {
+  if (text == null || text === '') return null;
+  const s = String(text).trim();
+  if (s === 'skin') return { kind: 1, frame: 0 };
+  if (s === 'joint_orient') return { kind: 2, frame: 0 };
+  const m = /^frame\s+(\d+)$/.exec(s);
+  if (m && +m[1] <= 4294967295) return { kind: 3, frame: +m[1] };
+  throw new Error(`retarget_from wants skin, joint_orient or frame <k>, got '${text}'`);
 }
 
 const isInt32 = (v) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647;
@@ -106,9 +124,20 @@ function resolveParams(params) {
     }
     return r;
   });
+  const from = parseRetargetFrom(p.retargetFrom);
+  const rest = p.rest == null ? null : p.rest;
+  if (!from && rest) throw new Error('rest names the file retargetFrom reads: without it nothing would');
+  if (!from && p.groundContact) throw new Error("groundContact is the retarget's: it needs retargetFrom");
+  if (from && !p.skeleton) throw new Error('retargetFrom writes the clip for another skeleton: self is the one it animates already');
+  if (from && from.kind === 3 && rest) throw new Error("a frame is of the clip's own take: rest means nothing with it");
+  if (from && rest && rest.isMesh && from.kind === 2) throw new Error('a .mesh holds a bind pose, not joint orients: retarget from its skin');
+  if (rest && !rest.handle) throw new Error('rest must be an open source or .mesh file');
+  if (p.groundContact) flags |= ANIM_FLAGS.groundContact;
+  const retarget = !from ? { kind: 0, rest: 0 } : from.kind === 3 ? { kind: 3, rest: from.frame } : { kind: rest && rest.isMesh ? 4 : from.kind, rest: rest ? rest.handle : 0 };
+  const target = from && p.target ? String(p.target) : null;
   const name = p.name == null || String(p.name).trim() === '' ? null : String(p.name).trim();
   const rootBone = p.rootBone == null || String(p.rootBone).trim() === '' ? null : String(p.rootBone).trim();
-  return { ...p, axes: formatAxes(axes), range, rootMotion, events, name, rootBone, resolved: { axes, fps, flags } };
+  return { ...p, axes: formatAxes(axes), range, rootMotion, events, name, rootBone, groundContact: !!p.groundContact, target, rest: rest ? rest.name || true : null, resolved: { axes, fps, flags, retarget } };
 }
 
 export function animationOf(mod) {
@@ -136,9 +165,9 @@ export function animationOf(mod) {
   function withParams(params, sourceName, fn) {
     const p = resolveParams(params);
     const enc = (s) => (s ? utf8Encode(s) : new Uint8Array(0));
-    const strings = { name: enc(p.name), root: enc(p.rootBone), source: enc(sourceName || ''), events: p.events.map(e => enc(e.name)) };
+    const strings = { name: enc(p.name), root: enc(p.rootBone), source: enc(sourceName || ''), target: enc(p.target), events: p.events.map(e => enc(e.name)) };
     let total = ANIM_PARAMS_SIZE + p.events.length * ANIM_EVENT_RECORD;
-    const stringBytes = strings.name.length + strings.root.length + strings.source.length + strings.events.reduce((n, b) => n + b.length, 0);
+    const stringBytes = strings.name.length + strings.root.length + strings.source.length + strings.target.length + strings.events.reduce((n, b) => n + b.length, 0);
     total += stringBytes;
     const result = withScratch(total, base => {
       const v = new DataView(heap().buffer, base, total);
@@ -147,6 +176,7 @@ export function animationOf(mod) {
       const [namePtr, nameLen] = put(strings.name);
       const [rootPtr, rootLen] = put(strings.root);
       const [sourcePtr, sourceLen] = put(strings.source);
+      const [targetPtr, targetLen] = put(strings.target);
       p.events.forEach((e, i) => {
         const [ptr, len] = put(strings.events[i]);
         const o = ANIM_PARAMS_SIZE + i * ANIM_EVENT_RECORD;
@@ -174,6 +204,10 @@ export function animationOf(mod) {
       v.setUint32(84, rootLen, true);
       v.setUint32(88, sourcePtr, true);
       v.setUint32(92, sourceLen, true);
+      v.setUint32(96, p.resolved.retarget.kind, true);
+      v.setUint32(100, p.resolved.retarget.rest, true);
+      v.setUint32(104, targetPtr, true);
+      v.setUint32(108, targetLen, true);
       return fn(base);
     });
     const { resolved, minLoop, ...rest } = p;

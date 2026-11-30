@@ -106,8 +106,9 @@ const sameRange = (a, b) => (a == null && b == null) || (a && b && a[0] === b[0]
 
 // The `ico anim` argv that reproduces `params` (the page's control values)
 // for `clipPath`, against `skeleton` (a .mesh path or 'self'): every flag
-// whose value differs from the defaults, spelled as cli/anim.js reads it.
-export function paramsToArgv(params, { clipPath = 'clip.fbx', skeleton = 'self', stackName = null } = {}) {
+// whose value differs from the defaults, spelled as cli/anim.js reads it;
+// `rest` is the path of the file a retarget's rest is read from.
+export function paramsToArgv(params, { clipPath = 'clip.fbx', skeleton = 'self', stackName = null, rest = null } = {}) {
   const d = defaultAnimParams();
   const p = { ...d, ...params };
   const argv = [clipPath, '--skeleton', skeleton];
@@ -124,6 +125,11 @@ export function paramsToArgv(params, { clipPath = 'clip.fbx', skeleton = 'self',
   if (p.rootBone) argv.push('--root-bone', p.rootBone);
   if (p.name) argv.push('--name', p.name);
   for (const e of p.events || []) argv.push('--event', `${e.time}:${e.name}${e.value !== undefined ? `:${e.value}` : ''}`);
+  if (p.retargetFrom) {
+    argv.push('--retarget-from', p.retargetFrom);
+    if (rest) argv.push('--rest', rest);
+    if (p.groundContact) argv.push('--ground-contact');
+  }
   if (p.scale !== d.scale) argv.push('--scale', String(p.scale));
   if (p.axes !== d.axes) argv.push('--axes', p.axes);
   return argv;

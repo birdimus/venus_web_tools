@@ -200,7 +200,8 @@ controller binds before its clips load; C# `AnimController.FiredEvents` /
 (`lib/root-pose.js`: the sample lerped at the transport's time and
 `T(d) · R_y(yaw)` as one dual quaternion on the left of every bone's, so the
 rig walks off and snaps back at the wrap). **Not built, by decision**:
-retargeting by name map (matching stays exact), glTF skins and clips, and a
+retargeting by name map on the page (built 2026-11-30 for scripts, names
+exact: `ico anim --retarget-from`), glTF skins and clips, and a
 header that writes its keys only when non-default (no reader outside this
 repo, and every digest would move again).
 

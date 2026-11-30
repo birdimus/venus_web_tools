@@ -99,7 +99,9 @@ function parseJSON(stdout) {
 // mesh, bytes or `{ 'dog.fbx': bytes }` (the name picks the format and the
 // output's stem); ico anim `{ clip, skeleton }`: the clip FBX (bytes or a
 // one-entry `{ 'walk.fbx': bytes }`, the name is the clip's) and the rig as
-// `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin).
+// `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin),
+// and with `retargetFrom` optionally `rest`, the file the source's rest pose
+// is read from.
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
 
 export const normals = (input, options) => runTool('normals', input, options);
@@ -212,9 +214,9 @@ function meshInputs(input) {
 function animInputs(input) {
   const files = {}, args = [];
   const bad = input === undefined || input === null || looksLikeBytes(input) || !input.clip;
-  if (bad) throw new Error('ico anim: pass { clip, skeleton }: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
+  if (bad) throw new Error('ico anim: pass { clip, skeleton } and optionally rest: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
   for (const key of Object.keys(input)) {
-    if (!['clip', 'skeleton'].includes(key)) throw new Error(`ico anim: "${key}" is not an input (clip or skeleton)`);
+    if (!['clip', 'skeleton', 'rest'].includes(key)) throw new Error(`ico anim: "${key}" is not an input (clip, skeleton or rest)`);
   }
   const one = (slot, value, fallback) => {
     if (looksLikeBytes(value)) return [fallback, value];
@@ -230,6 +232,13 @@ function animInputs(input) {
     if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico anim: the clip and the skeleton are both called "${name}"`);
     files[name] = bytes;
     args.push('--skeleton', name);
+  }
+  // With retargetFrom: the file the source's rest pose is read from.
+  if (input.rest !== undefined && input.rest !== null) {
+    const [name, bytes] = one('rest', input.rest, 'rest.fbx');
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico anim: two inputs are called "${name}"`);
+    files[name] = bytes;
+    args.push('--rest', name);
   }
   return { files, args };
 }

@@ -81,7 +81,7 @@ async function handle(msg, job) {
       postMessage({ type: 'rigged', jobId, kind: 'source', name: msg.name, ...s, report: exported.report, warnings: exported.warnings, elapsed: (performance.now() - t0) / 1000 }, transfers(s.arrays));
     }
   } else if (msg.type === 'clip') {
-    const source = mod.open(msg.name, new Uint8Array(msg.bytes));
+    const source = mod.open(msg.name, new Uint8Array(msg.bytes), { clip: true });
     const old = clips.get(id);
     if (old) { dropExport(old); if (old.source) old.source.free(); if (old.file) old.file.free(); }
     clips.set(id, { name: msg.name, source, export: null, file: null });

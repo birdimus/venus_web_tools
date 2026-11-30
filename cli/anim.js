@@ -9,7 +9,7 @@
 // .mesh, or the clip file's own skin.
 
 import { createMesh, isMeshFile } from '../mesh/lib/mesh-job.js';
-import { animationOf, defaultAnimParams } from '../mesh/lib/anim-job.js';
+import { animationOf, defaultAnimParams, parseRetargetFrom } from '../mesh/lib/anim-job.js';
 import { parseAxes, formatAxes, PRESETS } from '../mesh/lib/axes.js';
 import { parseEvent, parseRange, parseRootMotion, parseFps } from '../anim/lib/clips.js';
 import { parseArgs, UsageError } from './lib/args.js';
@@ -38,6 +38,9 @@ export const spec = {
     'root-bone': { type: 'string', def: null, value: 'name', help: 'the bone the root motion is taken from (default: the skeleton\'s first root)' },
     name: { type: 'string', def: null, help: 'the clip\'s name in the file (default: the file\'s stem, and the take\'s name when there are several)' },
     event: { type: 'string', def: null, value: 'T:NAME[:VALUE]', repeat: true, help: 'an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another' },
+    'retarget-from': { type: 'string', def: null, value: 'skin|joint_orient|frame K', help: 'the clip is another skeleton\'s, written for --skeleton\'s: how its rest pose is read, off its skin, its joint orients (every rotation zero) or a frame of its take' },
+    rest: { type: 'string', def: null, value: 'file', help: 'with --retarget-from: the FBX, or the .mesh whose bind it is, that the rest is read from (default: the clip)' },
+    'ground-contact': { type: 'flag', def: false, help: 'with --retarget-from: hold the feet, and hands near the ground, in place' },
     scale: { type: 'number', def: 1, min: 0, help: 'the rig\'s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)' },
     axes: { type: 'string', def: 'x y z', value: 'x y z', help: 'the rig\'s axes: the SAME signed permutation the mesh was imported with' },
     'flip-yz': { type: 'flag', def: false, help: 'the "x z -y" preset (Z-up to Y-up), venus-mesh-tool\'s flip_yz' },
@@ -49,6 +52,7 @@ export const spec = {
     'Times are the file\'s seconds: a take that starts at 8.5 s is trimmed with --range 8.5:9.5; events are seconds of the clip (from its first frame).',
     'Every run prints where the whole take cycles (the suggested loop: present, one file frame short, or no clean loop); give it as --range and --loop.',
     'Root motion writes per-frame [x, y, z, yaw] displacement since frame 0 and pins the root\'s track on those lanes (x and z at 0, height at frame 0\'s); the engine\'s AnimController hands the step to scripts as RootDelta. Additive deltas are what the engine\'s additive layer composes with rot * delta.',
+    'Retargeting keeps the rig\'s own bone lengths: a bone named as a model of the take turns as it does since its rest, the hips move scaled, the rest hold theirs. A default name ends in the rig\'s.',
     'Byte-identical to venus-mesh-tool anim for the same file and settings; the file is read back through the engine\'s loader and sampled before it is written.',
   ],
   examples: [
@@ -56,6 +60,7 @@ export const spec = {
     'ico anim walk.fbx --skeleton hero.mesh --loop --range 0.1:1.2 --root-motion xz,yaw --event 0.25:footstep_l --event 0.75:footstep_r',
     'ico anim "Samba Dancing.fbx" --stack mixamo.com --range 2:4 --scale 0.01 --name samba',
     'ico anim hit.fbx --skeleton hero.mesh --additive first --json',
+    'ico anim sit.fbx --skeleton robot.mesh --scale 0.01 --retarget-from joint_orient --rest idle.fbx --ground-contact',
   ],
 };
 
@@ -82,6 +87,12 @@ export function paramsFrom(opts, given = new Set()) {
   p.rootMotion = usage(() => parseRootMotion(opts['root-motion']));
   p.rootBone = opts['root-bone'] || null;
   p.name = opts.name || null;
+  usage(() => parseRetargetFrom(opts['retarget-from']));
+  p.retargetFrom = opts['retarget-from'] || null;
+  p.groundContact = opts['ground-contact'];
+  if (opts.rest && !p.retargetFrom) throw new UsageError('rest names the file retarget_from reads: without it nothing would');
+  if (p.groundContact && !p.retargetFrom) throw new UsageError('ground_contact is the retarget\'s: it needs retarget_from');
+  if (p.retargetFrom && opts.skeleton === 'self') throw new UsageError('retarget_from writes the clip for another skeleton: self is the one it animates already');
   p.events = (opts.event || []).map(e => usage(() => parseEvent(e)));
   p.scale = opts.scale;
   p.axes = axes;
@@ -103,8 +114,8 @@ export async function run(io, argv) {
   const started = Date.now();
   let source;
   // Opened by its file name, which is what the clip's `source` records.
-  try { source = mod.open(fileName, bytes); } catch (e) { throw new Error(`${path}: ${strip(e)}`); }
-  let skeletonFile = null;
+  try { source = mod.open(fileName, bytes, { clip: true }); } catch (e) { throw new Error(`${path}: ${strip(e)}`); }
+  let skeletonFile = null, restFile = null;
   try {
     for (const w of source.info.warnings) say(`${path}: ${w}`);
     const stacks = anim.stacks(source);
@@ -121,6 +132,14 @@ export async function run(io, argv) {
       if (!isMeshFile(opts.skeleton, meshBytes)) throw new Error(`${opts.skeleton}: not a venus .mesh (--skeleton takes a .mesh, or self)`);
       try { skeletonFile = mod.openFile(meshBytes); } catch (e) { throw new Error(`${opts.skeleton}: ${strip(e)}`); }
       params.skeleton = skeletonFile.handle;
+      params.target = opts.skeleton.split('/').pop();
+    }
+    // The file the source's rest pose is read from, when it is not the clip.
+    if (opts.rest) {
+      const restBytes = io.readBinary(opts.rest);
+      const isMesh = isMeshFile(opts.rest, restBytes);
+      try { restFile = isMesh ? mod.openFile(restBytes) : mod.open(opts.rest.split('/').pop(), restBytes, { clip: true }); } catch (e) { throw new Error(`${opts.rest}: ${strip(e)}`); }
+      params.rest = { handle: restFile.handle, isMesh, name: opts.rest };
     }
     // Where the whole take cycles, as a suggestion: printed, never applied.
     let suggestion;
@@ -156,6 +175,7 @@ export async function run(io, argv) {
     } finally { exported.free(); }
   } finally {
     if (skeletonFile) skeletonFile.free();
+    if (restFile) restFile.free();
     source.free();
   }
 }

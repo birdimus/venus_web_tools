@@ -122,8 +122,10 @@ export async function createMesh(wasmBytes) {
   }
 
   // A mesh file: its name picks the format (else the bytes do). A file that
-  // is not a mesh reads as an OBJ with nothing in it, and is refused here.
-  function open(name, bytes) {
+  // is not a mesh reads as an OBJ with nothing in it, and is refused here;
+  // `clip: true` takes one without a mesh that has animation takes (a
+  // skeleton-only FBX).
+  function open(name, bytes, { clip = false } = {}) {
     const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (!u.length) throw new Error('mesh: empty file');
     const nameBytes = utf8Encode(name || '');
@@ -134,7 +136,7 @@ export async function createMesh(wasmBytes) {
     }));
     if (!handle) throw new Error(`mesh: ${lastError() || 'open failed'}`);
     const source = wrapSource(handle, name || '');
-    if (!source.info.geometries.some(g => g.triangles > 0)) { source.free(); throw new Error('mesh: no triangles: not a mesh, or an empty one'); }
+    if (!source.info.geometries.some(g => g.triangles > 0) && !(clip && E.anim_src_stacks(handle) > 0)) { source.free(); throw new Error('mesh: no triangles: not a mesh, or an empty one'); }
     return source;
   }
 

@@ -490,6 +490,37 @@ export async function run(api) {
     const viaMesh = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'rig.mesh', '--quiet'], { ...cycle, 'rig.mesh': rig });
     out['anim.parity.mesh'] = same(viaMesh.written['tiny-cycle.anim'], withMesh.bytes);
     withMesh.free();
+    // Retarget: the flags, the driver and the flat call write the same bytes.
+    const big = runMeshJob(meshWasm, 'tiny-cycle.fbx', cycleBytes, { ...defaultMeshParams(), scale: 2 }).bytes;
+    const bigFile = meshWasm.openFile(big);
+    const rested = anim.export(source, { skeleton: bigFile.handle, target: 'big.mesh', retargetFrom: 'joint_orient' });
+    const files = { ...cycle, 'big.mesh': big, 'rest.fbx': cycleBytes };
+    const viaFlags = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--retarget-from', 'joint_orient', '--rest', 'rest.fbx', '--quiet'], files);
+    out['anim.retarget'] = { exit: viaFlags.exit, stderr: viaFlags.stderr, paths: viaFlags.paths };
+    out['anim.parity.retarget'] = same(viaFlags.written['tiny-cycle-big.anim'], rested.bytes);
+    rested.free();
+    const flat = await api.browserTool('anim', { clip: { 'tiny-cycle.fbx': cycleBytes }, skeleton: { 'big.mesh': big }, rest: { 'rest.fbx': cycleBytes } }, { retargetFrom: 'joint_orient', groundContact: true, quiet: true });
+    out['browser.flat.anim.retarget'] = { ok: flat.ok, paths: Object.keys(flat.files) };
+    out['anim.argv.retarget'] = paramsToArgv({ ...defaultAnimParams(), retargetFrom: 'frame 4', groundContact: true }, { skeleton: 'big.mesh' });
+    // A clip file with no mesh at all (a skeleton and its take) is a clip, and a rest; it is no mesh, and no rig.
+    // The animated cube with its Geometry nodes renamed, so no reader sees one.
+    const bare = tinyFBX({ animated: true }).slice();
+    for (let i = 0, word = 'Geometry'; i + word.length <= bare.length; i++) {
+      if ([...word].every((c, k) => bare[i + k] === c.charCodeAt(0))) bare[i + 7] = 'z'.charCodeAt(0);
+    }
+    const still = runMeshJob(meshWasm, 'tiny.fbx', tinyFBX({ skinned: true }), defaultMeshParams()).bytes;
+    const bareFiles = { 'bare.fbx': bare, 'rig.mesh': still };
+    const bareRun = await api.cli(['anim', 'bare.fbx', '--skeleton', 'rig.mesh', '--quiet'], bareFiles);
+    const bareRest = await api.cli(['anim', 'bare.fbx', '--skeleton', 'rig.mesh', '--retarget-from', 'joint_orient', '--rest', 'bare.fbx', '--quiet'], bareFiles);
+    out['anim.bare'] = { exit: bareRun.exit, paths: bareRun.paths, rest: bareRest.stderr };
+    out['anim.bare.self'] = (await api.cli(['anim', 'bare.fbx', '--quiet'], bareFiles)).stderr;
+    out['anim.bare.mesh'] = (await api.cli(['mesh', 'bare.fbx', '--quiet'], bareFiles)).stderr;
+    out['anim.badRetargetFrom'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--retarget-from', 'bones'], files);
+    out['anim.retargetSelf'] = await api.cli(['anim', 'tiny-cycle.fbx', '--retarget-from', 'skin'], cycle);
+    out['anim.restAlone'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--rest', 'rest.fbx'], files);
+    out['anim.contactAlone'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--ground-contact'], files);
+    out['anim.missingRest'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--retarget-from', 'skin', '--rest', 'nope.fbx', '--quiet'], files);
+    bigFile.free();
     rigFile.free();
     source.free();
     const cliDefaults = paramsFrom(api.parseArgs(spec, ['x']).opts);
@@ -531,7 +562,7 @@ export async function run(api) {
     const argv = ['sdf', 'shape.png', '--size', '32', '--spread', '6', '--quiet'];
     const shell = await api.cli(argv, { 'shape.png': shapePNG });
     const web = await api.browser(argv, { 'shape.png': api.toBase64(shapePNG) });
-    out['browser.run'] = { exitCode: web.exitCode, stdout: web.stdout, stderr: web.stderr, paths: Object.keys(web.files) };
+    out['browser.run'] = { exitCode: web.exitCode, stdout: web.stdout.replace(/[\d.]+s$/, '<s>'), stderr: web.stderr, paths: Object.keys(web.files) };
     const name = Object.keys(shell.written)[0];
     out['browser.parity'] = same(api.toBytes(web.files[name]), shell.written[name]);
 
