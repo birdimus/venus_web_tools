@@ -14,6 +14,7 @@ import { parseAxes, formatAxes, PRESETS } from '../mesh/lib/axes.js';
 import { parseEvent, parseRange, parseRootMotion, parseFps } from '../anim/lib/clips.js';
 import { parseArgs, UsageError } from './lib/args.js';
 import { joinPath } from './lib/runtime.js';
+import { utf8Decode } from '../shared/cabi.js';
 
 const FLIP_YZ = PRESETS.find(p => p.id === 'zup').axes;
 
@@ -40,6 +41,7 @@ export const spec = {
     event: { type: 'string', def: null, value: 'T:NAME[:VALUE]', repeat: true, help: 'an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another' },
     'retarget-from': { type: 'string', def: null, value: 'skin|joint_orient|frame K', help: 'the clip is another skeleton\'s, written for --skeleton\'s: how its rest pose is read, off its skin, its joint orients (every rotation zero) or a frame of its take' },
     rest: { type: 'string', def: null, value: 'file', help: 'with --retarget-from: the FBX, or the .mesh whose bind it is, that the rest is read from (default: the clip)' },
+    'bone-map': { type: 'string', def: null, value: 'file', help: 'with --retarget-from: the .bonemap of the two rigs: which model each bone takes, and what else every clip between them shares' },
     'ground-contact': { type: 'flag', def: false, help: 'with --retarget-from: hold the feet, and hands near the ground, in place' },
     scale: { type: 'number', def: 1, min: 0, help: 'the rig\'s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)' },
     axes: { type: 'string', def: 'x y z', value: 'x y z', help: 'the rig\'s axes: the SAME signed permutation the mesh was imported with' },
@@ -91,6 +93,7 @@ export function paramsFrom(opts, given = new Set()) {
   p.retargetFrom = opts['retarget-from'] || null;
   p.groundContact = opts['ground-contact'];
   if (opts.rest && !p.retargetFrom) throw new UsageError('rest names the file retarget_from reads: without it nothing would');
+  if (opts['bone-map'] && !p.retargetFrom) throw new UsageError('bone_map_file is the retarget\'s: it needs retarget_from');
   if (p.groundContact && !p.retargetFrom) throw new UsageError('ground_contact is the retarget\'s: it needs retarget_from');
   if (p.retargetFrom && opts.skeleton === 'self') throw new UsageError('retarget_from writes the clip for another skeleton: self is the one it animates already');
   p.events = (opts.event || []).map(e => usage(() => parseEvent(e)));
@@ -134,6 +137,7 @@ export async function run(io, argv) {
       params.skeleton = skeletonFile.handle;
       params.target = opts.skeleton.split('/').pop();
     }
+    if (opts['bone-map']) params.boneMap = utf8Decode(io.readBinary(opts['bone-map']));
     // The file the source's rest pose is read from, when it is not the clip.
     if (opts.rest) {
       const restBytes = io.readBinary(opts.rest);
@@ -156,7 +160,7 @@ export async function run(io, argv) {
       const summary = {
         tool: 'anim', input: path, skeleton: opts.skeleton, output: outPath,
         stack: { index: params.stack, name: stack.name, of: stacks.length },
-        params: { ...r.params, skeleton: opts.skeleton },
+        params: { ...r.params, skeleton: opts.skeleton, boneMap: opts['bone-map'] },
         fps: r.fps, keyframes: r.keyframes, duration: r.duration, bones: r.bones, matched: r.matched, restFilled: r.restFilled, unmatchedModels: r.unmatchedModels,
         rate: exported.rate, hasLoopFrame: r.hasLoopFrame, loop: r.loop, range: r.range,
         suggestion, mirror: r.mirror, additive: r.additive, rootMotion: r.rootMotion, travel: r.travel, turnDeg: r.turnDeg,

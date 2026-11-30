@@ -501,6 +501,16 @@ export async function run(api) {
     rested.free();
     const flat = await api.browserTool('anim', { clip: { 'tiny-cycle.fbx': cycleBytes }, skeleton: { 'big.mesh': big }, rest: { 'rest.fbx': cycleBytes } }, { retargetFrom: 'joint_orient', groundContact: true, quiet: true });
     out['browser.flat.anim.retarget'] = { ok: flat.ok, paths: Object.keys(flat.files) };
+    const mapText = 'map: arm_L arm_R\nmap: - arm_L\nfacing: 0\n';
+    const mapFile = new Uint8Array([...mapText].map(c => c.charCodeAt(0)));
+    const viaMap = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--retarget-from', 'skin', '--bone-map', 'rigs.bonemap', '--quiet'], { ...files, 'rigs.bonemap': mapFile });
+    const driven = anim.export(source, { skeleton: bigFile.handle, target: 'big.mesh', retargetFrom: 'skin', boneMap: mapText });
+    out['anim.parity.boneMap'] = same(viaMap.written['tiny-cycle-big.anim'], driven.bytes);
+    driven.free();
+    const flatMap = await api.browserTool('anim', { clip: { 'tiny-cycle.fbx': cycleBytes }, skeleton: { 'big.mesh': big }, boneMap: { 'rigs.bonemap': mapFile } }, { retargetFrom: 'skin', quiet: true });
+    out['browser.flat.anim.boneMap'] = { ok: flatMap.ok, paths: Object.keys(flatMap.files) };
+    out['anim.mapAlone'] = await api.cli(['anim', 'tiny-cycle.fbx', '--skeleton', 'big.mesh', '--bone-map', 'rigs.bonemap'], { ...files, 'rigs.bonemap': mapFile });
+    out['anim.argv.boneMap'] = paramsToArgv({ ...defaultAnimParams(), retargetFrom: 'skin' }, { skeleton: 'big.mesh', rest: 'rest.fbx', boneMap: 'rigs.bonemap' });
     out['anim.argv.retarget'] = paramsToArgv({ ...defaultAnimParams(), retargetFrom: 'frame 4', groundContact: true }, { skeleton: 'big.mesh' });
     // A clip file with no mesh at all (a skeleton and its take) is a clip, and a rest; it is no mesh, and no rig.
     // The animated cube with its Geometry nodes renamed, so no reader sees one.

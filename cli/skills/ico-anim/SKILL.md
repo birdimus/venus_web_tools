@@ -61,7 +61,9 @@ ico anim --help             # the full flag table with defaults
   skeleton's for `--skeleton`'s: the rig keeps its bone lengths and takes the
   clip's turns since its rest pose. `joint_orient` is a skinless Maya file's
   rest; `--rest idle.fbx` (or a `.mesh`) reads it off another file holding the
-  character. `--ground-contact` holds the feet, and hands near the ground, in
+  character. `--bone-map rigs.bonemap` says which model each bone takes where
+  names differ (`map: HandIndex HandIndex1` lines, `map: - Root` for a bone that
+  takes none). `--ground-contact` holds the feet, and hands near the ground, in
   place; off unless given. The default name ends in the rig's.
 - `--name walk` names the clip in the file (default: the file's stem, and the
   take's name when the file has several; the output file and the

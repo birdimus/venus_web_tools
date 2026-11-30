@@ -356,6 +356,7 @@ ico anim sit.fbx --skeleton robot.mesh --scale 0.01 --retarget-from joint_orient
               <tr><th scope="row"><code>--event &lt;T:NAME[:VALUE]&gt;</code></th><td>—</td><td>an event at T seconds of the clip on the track NAME, carrying the whole number VALUE (default 0); say it again for another</td></tr>
               <tr><th scope="row"><code>--retarget-from &lt;skin|joint_orient|frame K&gt;</code></th><td>—</td><td>the clip is another skeleton&#x27;s, written for --skeleton&#x27;s: how its rest pose is read, off its skin, its joint orients (every rotation zero) or a frame of its take</td></tr>
               <tr><th scope="row"><code>--rest &lt;file&gt;</code></th><td>—</td><td>with --retarget-from: the FBX, or the .mesh whose bind it is, that the rest is read from (default: the clip)</td></tr>
+              <tr><th scope="row"><code>--bone-map &lt;file&gt;</code></th><td>—</td><td>with --retarget-from: the .bonemap of the two rigs: which model each bone takes, and what else every clip between them shares</td></tr>
               <tr><th scope="row"><code>--ground-contact</code></th><td>off</td><td>with --retarget-from: hold the feet, and hands near the ground, in place</td></tr>
               <tr><th scope="row"><code>--scale &lt;n&gt;</code></th><td>1</td><td>the rig&#x27;s scale: the SAME value the mesh was imported with (Unreal FBX: 0.01)</td></tr>
               <tr><th scope="row"><code>--axes &lt;x y z&gt;</code></th><td>x y z</td><td>the rig&#x27;s axes: the SAME signed permutation the mesh was imported with</td></tr>

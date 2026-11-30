@@ -101,7 +101,7 @@ function parseJSON(stdout) {
 // one-entry `{ 'walk.fbx': bytes }`, the name is the clip's) and the rig as
 // `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin),
 // and with `retargetFrom` optionally `rest`, the file the source's rest pose
-// is read from.
+// is read from, and `boneMap`, the .bonemap of the two rigs.
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
 
 export const normals = (input, options) => runTool('normals', input, options);
@@ -214,9 +214,9 @@ function meshInputs(input) {
 function animInputs(input) {
   const files = {}, args = [];
   const bad = input === undefined || input === null || looksLikeBytes(input) || !input.clip;
-  if (bad) throw new Error('ico anim: pass { clip, skeleton } and optionally rest: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
+  if (bad) throw new Error('ico anim: pass { clip, skeleton } and optionally rest and boneMap: the clip FBX as bytes or { "walk.fbx": bytes }, the skeleton as .mesh bytes, { "hero.mesh": bytes } or "self"');
   for (const key of Object.keys(input)) {
-    if (!['clip', 'skeleton', 'rest'].includes(key)) throw new Error(`ico anim: "${key}" is not an input (clip, skeleton or rest)`);
+    if (!['clip', 'skeleton', 'rest', 'boneMap'].includes(key)) throw new Error(`ico anim: "${key}" is not an input (clip, skeleton, rest or boneMap)`);
   }
   const one = (slot, value, fallback) => {
     if (looksLikeBytes(value)) return [fallback, value];
@@ -239,6 +239,13 @@ function animInputs(input) {
     if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico anim: two inputs are called "${name}"`);
     files[name] = bytes;
     args.push('--rest', name);
+  }
+  // And the .bonemap of the two rigs, as bytes.
+  if (input.boneMap !== undefined && input.boneMap !== null) {
+    const [name, bytes] = one('boneMap', input.boneMap, 'rigs.bonemap');
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico anim: two inputs are called "${name}"`);
+    files[name] = bytes;
+    args.push('--bone-map', name);
   }
   return { files, args };
 }

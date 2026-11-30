@@ -196,6 +196,12 @@ export async function run(api) {
     const viaFile = anim.export(cycle, { ...to, retargetFrom: 'skin', rest: other });
     const viaMesh = anim.export(cycle, { ...to, retargetFrom: 'skin', rest: { handle: own.handle, isMesh: true } });
     out['anim.export.tiny-cycle.retarget.rest'] = { file: same(viaFile.bytes, skin.bytes), mesh: close(viaMesh.pose(1), skin.pose(1)) };
+    // A bone map: a bone left out, the arms swapped, the facing given.
+    const mapText = '# the left arm on the right, the left held at rest\nmap: arm_L arm_R\nmap: - arm_L\nfacing: 180 # they face opposite ways\n';
+    const mapped = anim.export(cycle, { ...to, retargetFrom: 'skin', boneMap: mapText });
+    out['anim.export.tiny-cycle.retargetMap'] = mapped.bytes;
+    out['anim.export.tiny-cycle.retargetMap.lines'] = { lines: mapped.lines.filter(l => l.startsWith('Retarget')), warnings: mapped.warnings };
+    mapped.free();
     // Off, the clip is today's, the new params present or not.
     const off = anim.export(cycle, { skeleton: own.handle, retargetFrom: null, rest: null, groundContact: false });
     out['anim.export.tiny-cycle.retarget.off'] = same(off.bytes, c0.bytes);
@@ -206,6 +212,9 @@ export async function run(api) {
       restAlone: caught(() => anim.export(cycle, { ...to, rest: other })),
       contactAlone: caught(() => anim.export(cycle, { ...to, groundContact: true })),
       frameRest: caught(() => anim.export(cycle, { ...to, retargetFrom: 'frame 1', rest: other })),
+      mapAlone: caught(() => anim.export(cycle, { ...to, boneMap: 'map: a b' })),
+      mapLine: caught(() => anim.export(cycle, { ...to, retargetFrom: 'skin', boneMap: 'map: arm_L arm_R\nmap: arm_L\n' })),
+      mapTwice: caught(() => anim.export(cycle, { ...to, retargetFrom: 'skin', boneMap: 'map: arm_L arm_R\nmap: arm_L arm_L\n' })),
       framePast: caught(() => anim.export(cycle, { ...to, retargetFrom: 'frame 900' })),
       meshJoints: caught(() => anim.export(cycle, { ...to, retargetFrom: 'joint_orient', rest: { handle: own.handle, isMesh: true } })),
       noSkin: caught(() => anim.export(cycle, { ...to, retargetFrom: 'skin', rest: mod.open('tiny.fbx', plainBytes) })),
