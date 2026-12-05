@@ -303,6 +303,24 @@ export async function run(api) {
     out['font.fontNeedsSDF'] = await api.cli(['font', 'tiny.ttf', '--mode', 'msdf', '--font', 'x.font'], { 'tiny.ttf': ttf });
     out['font.charsets'] = (await api.cli(['font', '--list-charsets'])).stdout;
 
+    // The weight of a variable face: the instance's atlas, named after it; the
+    // axis default is no weight; past the axis clamps; a static face says so.
+    const vttf = tinyTTF({ variable: true }), vin = { 'tiny-var.ttf': vttf };
+    const wArgs = ['font', 'tiny-var.ttf', '--charset', 'ascii', '--chars', 'ABCD', '--em', '16', '--px-range', '4', '--quiet'];
+    const bold = await api.cli([...wArgs, '--weight', '700', '--json-summary'], vin);
+    out['font.weight.run'] = { exit: bold.exit, stdout: bold.stdout, stderr: bold.stderr, paths: bold.paths };
+    for (const [path, bytes] of Object.entries(bold.written)) out[`font.weight.file.${path}`] = bytes;
+    out['font.weight.info'] = (await api.cli(['font', 'tiny-var.ttf', '--info', '--charset', 'ascii'], vin)).stdout;
+    const atDefault = await api.cli([...wArgs, '--weight', '400'], vin);
+    const plain = await api.cli(wArgs, vin);
+    out['font.weight.default'] = Object.keys(atDefault.written).join(' ') === Object.keys(plain.written).join(' ') &&
+      Object.keys(plain.written).every(k => same(atDefault.written[k], plain.written[k]) === 'identical') ? 'the font\'s own instance' : 'DIFFER';
+    const past = await api.cli([...wArgs, '--weight', '1000'], vin), top = await api.cli([...wArgs, '--weight', '900'], vin);
+    out['font.weight.clamp'] = same(past.written['tiny-black-msdf-16px.png'], top.written['tiny-black-msdf-16px.png']);
+    const flat = await api.cli(['font', 'tiny.ttf', '--charset', 'ascii', '--em', '16', '--px-range', '4', '--weight', '700'], { 'tiny.ttf': ttf });
+    out['font.weight.static'] = { exit: flat.exit, stderr: flat.stderr.split('\n').filter(l => l.startsWith('--weight')), paths: flat.paths };
+    out['font.weight.bad'] = await api.cli([...wArgs, '--weight', '0'], vin);
+
     // Parity: the same job off font/lib, atlas bytes against the written PNG.
     const wasm = await createFont(readFile('font/font.wasm', 'binary'));
     const face = wasm.open(ttf, 0);
@@ -315,6 +333,15 @@ export async function run(api) {
     for (let i = 0; i < result.w * result.h; i++) { rgb[i * 3] = atlas.rgba[i * 4]; rgb[i * 3 + 1] = atlas.rgba[i * 4 + 1]; rgb[i * 3 + 2] = atlas.rgba[i * 4 + 2]; }
     out['font.parity.atlas'] = same(rgb, result.atlas);
     face.close();
+    const vface = wasm.open(vttf, 0);
+    const vres = await runFontJob(vface, {
+      mode: MODE.MSDF, pxPerEm: 16, pxRange: 4, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 8, yOrigin: 0, curves: true, weight: 700,
+    }, resolve(['ascii'], 'ABCD', []), { yieldFn: noYield });
+    const vatlas = api.decodePNG(bold.written['tiny-bold-msdf-16px.png'], api.inflate);
+    const vrgb = new Uint8Array(vres.w * vres.h * 3);
+    for (let i = 0; i < vres.w * vres.h; i++) { vrgb[i * 3] = vatlas.rgba[i * 4]; vrgb[i * 3 + 1] = vatlas.rgba[i * 4 + 1]; vrgb[i * 3 + 2] = vatlas.rgba[i * 4 + 2]; }
+    out['font.weight.parity.atlas'] = same(vrgb, vres.atlas);
+    vface.close();
   }
 
   // ---------- bake ----------

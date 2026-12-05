@@ -51,6 +51,10 @@
             <label for="face">Face</label>
             <select id="face" aria-label="Face of the collection"></select>
           </div>
+          <div class="control" id="weightRow" hidden>
+            <div class="control-head"><label for="weight">Weight</label><output class="value" for="weight" aria-live="off">400</output></div>
+            <input id="weight" type="range" min="100" max="900" step="100" value="400" aria-label="Weight of the variable font" />
+          </div>
           <dl class="meta-grid" id="fontMeta">
             <dt>Family</dt><dd id="metaFamily">—</dd>
             <dt>Style</dt><dd id="metaStyle">—</dd>
@@ -78,7 +82,7 @@
               <label class="check"><input type="checkbox" name="preset" value="arabic" /><span>Arabic</span><small>256</small></label>
               <label class="check"><input type="checkbox" name="preset" value="hebrew" /><span>Hebrew</span><small>112</small></label>
               <label class="check"><input type="checkbox" name="preset" value="thai" /><span>Thai</span><small>128</small></label>
-              <label class="check"><input type="checkbox" name="preset" value="symbols" /><span>Symbols, arrows</span><small>480</small></label>
+              <label class="check" title="Symbols, arrows: general punctuation, arrows and mathematical operators (U+2000–206F, 2190–21FF, 2200–22FF)"><input type="checkbox" name="preset" value="symbols" /><span>Symbols</span><small>480</small></label>
               <label class="check"><input type="checkbox" name="preset" value="box_drawing" /><span>Box drawing</span><small>128</small></label>
               <label class="check"><input type="checkbox" name="preset" value="currency" /><span>Currency</span><small>48</small></label>
             </div>
@@ -149,9 +153,9 @@
           <div class="section-heading"><span>05</span><h2 id="outputHeading">Output</h2></div>
           <button class="btn btn-primary btn-block" id="gen" type="button" disabled>Generate</button>
           <div class="btn-grid downloads" id="downloads">
-            <button class="btn btn-secondary btn-sm" id="dlPng" type="button" disabled>Atlas PNG</button>
-            <button class="btn btn-secondary btn-sm" id="dlJson" type="button" disabled>Layout JSON</button>
-            <button class="btn btn-secondary btn-sm" id="dlFont" type="button" disabled>venus .font</button>
+            <button class="btn btn-secondary btn-sm" id="dlPng" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Atlas PNG</button>
+            <button class="btn btn-secondary btn-sm" id="dlJson" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Layout JSON</button>
+            <button class="btn btn-secondary btn-sm" id="dlFont" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>venus .font</button>
           </div>
           <p class="note">8-bit grey, RGB or RGBA PNG with straight alpha, and msdf-atlas-gen layout JSON. The venus .font needs the 1-channel SDF.</p>
         </section>
@@ -169,7 +173,7 @@
           <canvas id="atlasCanvas" width="256" height="256" aria-label="Generated glyph atlas"></canvas>
           <div class="empty">
             <div>
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3"/><path d="M8 16.5 12 7l4 9.5M9.6 13h4.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M2 18 7.5 5 13 18M4.1 13h6.8M21.25 11.5V18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="14.75" r="3.25" stroke="currentColor" stroke-width="1.5"/></svg>
               <strong>Glyph atlas</strong>
               <span>Load a font, pick a charset, then press Generate.</span>
             </div>
@@ -187,9 +191,6 @@
           <div class="pane-title"><span class="pane-index">B</span><strong>Preview</strong></div>
           <span class="mono-label">WebGL · msdfgen shader</span>
         </div>
-        <div class="stage" id="previewStage">
-          <canvas id="previewCanvas" width="512" height="224" aria-label="Sample text rendered from the atlas"></canvas>
-        </div>
         <div class="pane-body">
           <label class="field"><span>Sample text</span><textarea id="previewText" rows="4" spellcheck="false">ABCDEFGHIJKLMNOPQRSTUVWXYZ
 abcdefghijklmnopqrstuvwxyz
@@ -199,6 +200,9 @@ The quick brown fox jumps over the lazy dog.</textarea></label>
             <div class="control-head"><label for="previewPx">Text size</label><output class="value" for="previewPx" aria-live="off">20 px</output></div>
             <input id="previewPx" type="range" min="8" max="96" step="1" value="20" data-suffix=" px" aria-label="Preview text size in pixels" />
           </div>
+        </div>
+        <div class="stage" id="previewStage">
+          <canvas id="previewCanvas" width="512" height="224" aria-label="Sample text rendered from the atlas"></canvas>
         </div>
         <div class="pane-foot"><span id="previewInfo">Generate an atlas to preview text.</span></div>
       </aside>

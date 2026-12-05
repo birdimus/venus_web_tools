@@ -1,15 +1,15 @@
 import { resolve, parseRanges } from './lib/charset.js';
 import { GLYPH_STRIDE, metricsObject } from './lib/font-job.js';
-import { layoutJSON, exportBaseName, modeName } from './lib/layout.js';
+import { layoutJSON, exportBaseName, modeName, weightName, instanceNames } from './lib/layout.js';
 import { encodePNG8 } from '../shared/png.js';
 import { createTextPreview } from './preview-gl.js';
-import { downloadBlob, setupDrop, initRanges, tokenRGB } from '../shared/ui.js';
+import { downloadBlob, setupDrop, initRanges, syncRange, tokenRGB } from '../shared/ui.js';
 
 // ---------- state ----------
 const $ = (id) => document.getElementById(id);
 const INK = tokenRGB('--ink'); // the preview draws text in the UI's text colour
 const state = {
-  fileName: '', faceCount: 0, faceIndex: 0, metrics: null, names: null,
+  fileName: '', faceCount: 0, faceIndex: 0, metrics: null, names: null, weightAxis: null,
   cps: new Uint32Array(0), result: null, dirty: false,
   token: 0, coverageSeq: 0, worker: null, workerFontSize: 0, pending: new Map(), seq: 0,
 };
@@ -86,9 +86,22 @@ async function switchFace(index) {
 }
 function onOpened(r) {
   state.faceCount = r.faceCount; state.faceIndex = r.faceIndex; state.metrics = r.metrics; state.names = r.names;
+  state.weightAxis = r.weight;
   const m = metricsObject(r.metrics);
   $('metaFamily').textContent = r.names.family || '—';
-  $('metaStyle').textContent = r.names.style || '—';
+  // A variable face's weight: the slider snaps to the named weights (the
+  // hundreds) inside its axis and starts at the one nearest its default; an axis
+  // too narrow to hold two of them gets every whole value instead.
+  const wt = $('weight'), a = r.weight;
+  $('weightRow').hidden = !a;
+  if (a) {
+    const lo = Math.ceil(a.min / 100) * 100, hi = Math.floor(a.max / 100) * 100, snap = hi > lo;
+    wt.step = snap ? '100' : '1';
+    wt.min = String(snap ? lo : Math.ceil(a.min)); wt.max = String(snap ? hi : Math.floor(a.max));
+    wt.value = String(snap ? Math.min(hi, Math.max(lo, Math.round(a.default / 100) * 100)) : Math.round(a.default));
+    syncRange(wt);
+  }
+  showStyle();
   $('metaUpem').textContent = String(m.unitsPerEm);
   $('metaGlyphs').textContent = String(m.glyphCount);
   const face = $('face');
@@ -125,6 +138,20 @@ async function updateCoverage() {
   } catch (_) { /* the status line already shows worker errors */ }
 }
 
+// The weight to bake: 0 (the default instance) for a static face or the axis's own default.
+function readWeight() {
+  const a = state.weightAxis, w = +$('weight').value;
+  return a && w !== Math.round(a.default) ? w : 0;
+}
+// "Style" names the instance the controls would bake.
+function showStyle() {
+  if (state.names) $('metaStyle').textContent = instanceNames(state.names, readWeight()).style || '—';
+}
+function weightLabel(v) {
+  const name = weightName(v);
+  return name.startsWith('Weight ') ? String(v) : `${v} · ${name}`;
+}
+
 // ---------- generate ----------
 function readParams() {
   return {
@@ -132,6 +159,7 @@ function readParams() {
     pxPerEm: +$('emSize').value, pxRange: +$('pxRange').value,
     glyphPadding: +$('glyphPadding').value, atlasMax: +$('atlasMax').value,
     pot: $('pot').checked, upscale: +$('rasterFactor').value, curves: document.querySelector('input[name="outline"]:checked').value === 'curves', yOrigin: +$('yOrigin').value,
+    weight: readWeight(),
   };
 }
 function invalidate() {
@@ -157,7 +185,8 @@ async function generate() {
       },
     });
     if (token !== state.token) return;
-    state.result = { ...res, params, metrics: state.metrics, names: state.names, fileName: state.fileName };
+    // The job's metrics and names are the baked instance's.
+    state.result = { ...res, params, names: instanceNames(state.names, params.weight), fileName: state.fileName };
     showResult();
   } catch (e) {
     if (token !== state.token) return;
@@ -234,7 +263,13 @@ function hoverInfo(clientX, clientY) {
 function renderPreview() {
   if (!preview || !preview.available || !state.result) return;
   const r = state.result;
-  const info = preview.render({ text: $('previewText').value, px: +$('previewPx').value, pxRange: r.params.pxRange, pxPerEm: r.params.pxPerEm, ink: INK });
+  const opts = { text: $('previewText').value, px: +$('previewPx').value, pxRange: r.params.pxRange, pxPerEm: r.params.pxPerEm, ink: INK };
+  let info = preview.render(opts);
+  // The stage grows to fit the wrapped rows: --content-h is its min-height, the
+  // one inline style here (as --range-fill is the sliders'). The rows depend on
+  // the width alone, so the second render lays out the same rows, taller.
+  const stage = $('previewStage'), h = `${info.height}px`;
+  if (stage.style.getPropertyValue('--content-h') !== h) { stage.style.setProperty('--content-h', h); info = preview.render(opts); }
   $('previewInfo').textContent = info.tooBig
     ? 'The atlas exceeds this GPU’s texture size.'
     : `screenPxRange ${info.screenPxRange.toFixed(2)}${info.missing ? ` · ${info.missing} character${info.missing > 1 ? 's' : ''} not in the atlas` : ''}`;
@@ -266,8 +301,9 @@ function downloadFont() {
 }
 
 // ---------- wiring ----------
-initRanges(document);
+initRanges(document, { weight: weightLabel });
 for (const id of ['emSize', 'pxRange', 'glyphPadding']) $(id).addEventListener('input', invalidate);
+$('weight').addEventListener('input', () => { invalidate(); showStyle(); });
 for (const id of ['rasterFactor', 'atlasMax', 'yOrigin']) $(id).addEventListener('change', invalidate);
 for (const r of document.querySelectorAll('input[name="outline"]')) r.addEventListener('change', invalidate);
 $('pot').addEventListener('change', invalidate);

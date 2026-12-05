@@ -26,7 +26,9 @@ ico font --list-charsets    # the charset presets and their sizes
 - `--charset latin` comma-separated presets (ASCII is always included)
   · `--chars "→←✓"` · `--ranges "U+2190-21FF,20AC"`
 - `--padding 1` · `--atlas-max 2048` · `--pot` · `--y-origin bottom|top`
-- `--face N` for a TrueType collection
+- `--face N` for a TrueType collection · `--weight 700` for an instance of a
+  variable font (clamped to its axis, which `--info` prints; the outputs are
+  named after it, 700 as Bold)
 - `--png <path>` `--json <path>` (default `<font>-<mode>-<em>px.{png,json}`),
   `--font <path>` the venus `.font` bytes, `--all` to add them in SDF mode
 - `--json-summary` prints the run summary on stdout (`--json` names the layout file)

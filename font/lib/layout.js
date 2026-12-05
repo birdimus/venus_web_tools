@@ -11,8 +11,26 @@ export function modeName(mode) {
 
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 
-// result: { w, h, glyphs, glyphCount, kerning, kerningCount }; params: { mode, pxPerEm, pxRange, yOrigin };
-// metrics: the wasm's 12 floats; names: { family, style }.
+// OpenType's weight classes by their usual names; another value is "Weight n".
+const WEIGHT_NAMES = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' };
+export function weightName(weight) {
+  const w = Math.round(weight);
+  return WEIGHT_NAMES[w] || `Weight ${w}`;
+}
+
+// The names of the instance a job bakes: a weight (params.weight, 0 = the
+// default instance) renames the style, keeping its italic or oblique
+// ("Italic" at 700 is "Bold Italic"); without one the file's names stand.
+export function instanceNames(names, weight) {
+  if (!weight || !names) return names;
+  const slant = /(italic|oblique)/i.exec(names.style || '');
+  const w = weightName(weight);
+  const style = slant ? (w === 'Regular' ? slant[1] : `${w} ${slant[1]}`) : w;
+  return { ...names, style, full: names.family ? `${names.family} ${style}` : names.full };
+}
+
+// result: { w, h, glyphs, glyphCount, kerning, kerningCount }; params: { mode, pxPerEm, pxRange, yOrigin, weight };
+// metrics: the wasm's 12 floats (the job's, for a weight); names: { family, style } (instanceNames()).
 export function layoutJSON(result, params, metrics, names) {
   const glyphs = [];
   for (let i = 0; i < result.glyphCount; i++) {
@@ -57,6 +75,7 @@ export function layoutJSON(result, params, metrics, names) {
       fallbacks: result.fallbacks || 0,
     },
   };
+  if (params.weight) doc.generator.weight = params.weight;
   if (doc.name === undefined) delete doc.name;
   return JSON.stringify(doc, null, 2) + '\n';
 }

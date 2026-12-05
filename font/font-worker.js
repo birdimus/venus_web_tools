@@ -6,10 +6,10 @@
 //       { type:'coverage', jobId, cps: ArrayBuffer }                  (u32 codepoints)
 //       { type:'generate', jobId, params, cps: ArrayBuffer }          (params: font-job.js defaultParams())
 //       { type:'cancel' }                                             (every generate not yet finished)
-//   out { type:'opened', jobId, faceCount, faceIndex, metrics, names }
+//   out { type:'opened', jobId, faceCount, faceIndex, metrics, names, weight }    (weight: the wght axis { min, default, max } or null)
 //       { type:'coverage', jobId, count, missing, present }
 //       { type:'progress', jobId, done, total, glyphsDone, glyphCount }
-//       { type:'result', jobId, atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks, elapsed }
+//       { type:'result', jobId, atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks, metrics, elapsed }
 //       { type:'error', jobId, message }
 import { createFont, runFontJob } from './lib/font-job.js';
 import { yieldToEvents } from '../shared/wasm.js';
@@ -34,7 +34,7 @@ async function handle(msg, job) {
     if (face) { face.close(); face = null; }
     face = fonts.open(fontBytes, msg.faceIndex || 0);
     if (!face) throw new Error('not a TrueType or OpenType font (TTF, OTF or TTC)');
-    postMessage({ type: 'opened', jobId, faceCount: face.faceCount, faceIndex: face.faceIndex, metrics: face.metrics, names: face.names });
+    postMessage({ type: 'opened', jobId, faceCount: face.faceCount, faceIndex: face.faceIndex, metrics: face.metrics, names: face.names, weight: face.weight });
   } else if (msg.type === 'coverage') {
     if (!face) throw new Error('no font loaded');
     const cps = new Uint32Array(msg.cps);

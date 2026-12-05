@@ -12,6 +12,14 @@
 /* Stacked fields: the extra characters over the extra ranges, the sample text over its size. */
 .field + :is(.field, .control) { margin-top: var(--control-gap); }
 
+/* A variable face's weight, under the drop (or the Face row, whose padding is the gap). */
+#weightRow { margin-top: var(--sp-3); }
+.select-row:not([hidden]) + #weightRow { margin-top: 0; }
+
+/* The download buttons: an arrow before each label, in the label's colour. */
+.downloads > .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.downloads > .btn > svg { flex: none; }
+
 /* The face readout under the drop zone. */
 .meta-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }
 .meta-grid dt { color: var(--muted); }
@@ -24,8 +32,12 @@
 #atlasStage { aspect-ratio: auto; background-image: none; }
 #atlasStage > canvas { height: auto; }
 #atlasStage:not(.is-ready) > canvas { opacity: 0; }
-/* The preview sizes its backing store from its CSS box and draws on the checkerboard. */
-#previewStage { --stage-ratio: 16 / 7; }
+/* The sample text and its size sit above the preview, so they stay put as it grows:
+   the strip under the head takes its rule from the head and draws one above the stage. */
+.pane-head + .pane-body { border-top: 0; border-bottom: 1px solid var(--line); }
+/* The preview sizes its backing store from its CSS box and draws on the checkerboard;
+   it grows past its ratio when the wrapped text needs it (--content-h, set by app.js). */
+#previewStage { --stage-ratio: 16 / 7; min-height: var(--content-h, 0px); }
 #previewStage:not(.is-ready) > canvas { opacity: 0; }
 
 /* Three rail columns: Field is the tallest section, so it takes both rows of

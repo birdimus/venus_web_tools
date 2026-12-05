@@ -212,11 +212,71 @@ function tinyGlyf(contours, overlap) {
   return g.pad4().done();
 }
 
-function tinyName(family, style) {
-  const n = new BE().u16(0).u16(2).u16(6 + 2 * 12);
-  n.u16(3).u16(1).u16(0x0409).u16(1).u16(family.length * 2).u16(0);
-  n.u16(3).u16(1).u16(0x0409).u16(2).u16(style.length * 2).u16(family.length * 2);
-  return n.utf16(family).utf16(style).done();
+// extra: [[nameId, string]], ids above 2 in increasing order (an axis name).
+function tinyName(family, style, extra = []) {
+  const recs = [[1, family], [2, style], ...extra];
+  const n = new BE().u16(0).u16(recs.length).u16(6 + recs.length * 12);
+  let off = 0;
+  for (const [id, str] of recs) { n.u16(3).u16(1).u16(0x0409).u16(id).u16(str.length * 2).u16(off); off += str.length * 2; }
+  for (const [, str] of recs) n.utf16(str);
+  return n.done();
+}
+
+// The variable build's one axis: wght 100..900 from 400, named by name id 256.
+// gvar gives each outline two regions: at 900 it widens by a fifth of its own
+// width from its left edge, the advance with it (phantom point 1); at 100 it
+// narrows by half that. No HVAR, avar or MVAR, so the advances come from the
+// phantom points and the metrics do not vary.
+const TINY_WGHT = { min: 100, default: 400, max: 900, nameId: 256 };
+const fixed = (v) => Math.round(v * 65536) | 0;
+function tinyFvar() {
+  const a = TINY_WGHT;
+  return new BE().u16(1).u16(0).u16(16).u16(2).u16(1).u16(20).u16(0).u16(8)
+    .tag('wght').u32(fixed(a.min)).u32(fixed(a.default)).u32(fixed(a.max)).u16(0).u16(a.nameId).done();
+}
+// gvar's packed deltas: runs of at most 64, zeros, bytes or words.
+function packDeltas(b, ds) {
+  for (let i = 0; i < ds.length;) {
+    let j = i;
+    if (ds[i] === 0) {
+      while (j < ds.length && j - i < 64 && ds[j] === 0) j++;
+      b.u8(0x80 | (j - i - 1));
+    } else {
+      const words = ds[i] < -128 || ds[i] > 127;
+      while (j < ds.length && j - i < 64 && ds[j] !== 0 && (ds[j] < -128 || ds[j] > 127) === words) j++;
+      b.u8((words ? 0x40 : 0) | (j - i - 1));
+      for (let k = i; k < j; k++) words ? b.i16(ds[k]) : b.u8(ds[k]);
+    }
+    i = j;
+  }
+}
+function tinyGvar() {
+  const datas = TINY_GLYPHS.map(g => {
+    if (!g.contours) return new Uint8Array(0);
+    const pts = g.contours.flat(), xs = pts.map(p => p[0]);
+    const x0 = Math.min(...xs), w = Math.max(...xs) - x0;
+    // The outline's points, then the four phantom points (origin, advance, top, bottom).
+    const heavy = [...pts.map(p => Math.round((p[0] - x0) / 5)), 0, Math.round(w / 5), 0, 0];
+    const light = heavy.map(d => -Math.round(d / 2));
+    const zeros = heavy.map(() => 0);
+    const tuples = [[0x4000, heavy], [0xc000, light]].map(([peak, xd]) => {
+      const t = new BE().u8(0); // private point numbers: 0 = every point, phantoms included
+      packDeltas(t, xd); packDeltas(t, zeros);
+      return [peak, t.done()];
+    });
+    const v = new BE().u16(tuples.length).u16(4 + 6 * tuples.length);
+    for (const [peak, t] of tuples) v.u16(t.length).u16(0x8000 | 0x2000).u16(peak); // embedded peak, private points
+    for (const [, t] of tuples) v.bytes(t);
+    if (v.length % 2) v.u8(0);
+    return v.done();
+  });
+  const n = TINY_GLYPHS.length, start = 20 + 4 * (n + 1);
+  const h = new BE().u16(1).u16(0).u16(1).u16(0).u32(start).u16(n).u16(1).u32(start);
+  let off = 0;
+  for (const d of datas) { h.u32(off); off += d.length; }
+  h.u32(off);
+  for (const d of datas) h.bytes(d);
+  return h.done();
 }
 
 function tinyTables(style) {
@@ -304,8 +364,14 @@ function tinySfnt(faces) {
   return file;
 }
 
-export function tinyTTF() {
-  return tinySfnt([tinyTables('Regular')]);
+// { variable: true } adds fvar and gvar (TINY_WGHT) and the axis's name; the
+// default instance is the static font's outlines.
+export function tinyTTF({ variable = false } = {}) {
+  if (!variable) return tinySfnt([tinyTables('Regular')]);
+  const t = tinyTables('Regular').map(([tag, b]) => [tag, tag === 'name' ? tinyName('Tiny', 'Regular', [[TINY_WGHT.nameId, 'Weight']]) : b]);
+  t.push(['fvar', tinyFvar()], ['gvar', tinyGvar()]);
+  t.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return tinySfnt([t]);
 }
 
 // n faces sharing every table but `name` (styles Regular, Bold, Italic, ...).

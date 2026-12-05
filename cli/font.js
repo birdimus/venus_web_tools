@@ -7,7 +7,7 @@
 
 import { PRESETS, presetCount, parseRanges, resolve } from '../font/lib/charset.js';
 import { createFont, runFontJob, metricsObject, MODE } from '../font/lib/font-job.js';
-import { layoutJSON, exportBaseName, modeName } from '../font/lib/layout.js';
+import { layoutJSON, exportBaseName, modeName, instanceNames } from '../font/lib/layout.js';
 import { parseArgs, UsageError } from './lib/args.js';
 import { writePNG8 } from './lib/pngio.js';
 import { joinPath, baseName, writeText } from './lib/runtime.js';
@@ -37,6 +37,7 @@ export const spec = {
     chars: { type: 'string', def: '', value: 'text', help: 'extra characters, literally' },
     ranges: { type: 'string', def: '', value: 'spec', help: 'extra code points, e.g. "U+2190-21FF,20AC"' },
     face: { type: 'int', def: 0, min: 0, max: 255, help: 'face index in a collection' },
+    weight: { type: 'number', def: null, min: 1, max: 1000, help: 'a variable font\'s wght, clamped to its axis (default: the font\'s own instance)' },
     info: { type: 'flag', def: false, help: 'print the face, its metrics and the charset coverage, and stop' },
     'list-charsets': { type: 'flag', def: false, help: 'print the charset presets and exit' },
     'json-summary': { type: 'flag', def: false, help: 'print the run summary as JSON on stdout' },
@@ -46,12 +47,14 @@ export const spec = {
     'Curves is the page default and evaluates the outline\'s own lines and Béziers; a glyph whose contour overlaps itself cannot be signed that way and falls back to the raster path, counted in the summary and in the JSON\'s generator block.',
     'The atlas PNG and the layout JSON belong together, so both are written unless you name only one of them.',
     '--json names the layout file; the run summary is --json-summary.',
+    '--weight bakes that instance of a variable font (--info prints its axis) and names the outputs after it, 700 as Bold; a font without a weight axis is baked as it is.',
   ],
   examples: [
     'ico font Inter.ttf',
     'ico font Inter.ttf --mode sdf --em 64 --all --out-dir atlas/',
     'ico font NotoSans.ttf --charset latin,greek,cyrillic --ranges "U+2190-21FF"',
     'ico font Fonts.ttc --face 2 --info',
+    'ico font InterVariable.ttf --weight 700',
   ],
 };
 
@@ -91,17 +94,30 @@ export async function run(io, argv) {
     const coverage = face.coverage(cps);
     let missing = 0;
     for (const c of coverage) if (!c) missing++;
-    const name = `${face.names.family || baseName(input)} ${face.names.style || ''}`.trim();
+    // The page's rule: a weight is clamped to the axis, and the axis default is no weight.
+    const axis = face.weight;
+    let weight = 0;
+    if (opts.weight !== null) {
+      if (!axis) { if (!opts.quiet) io.err(`--weight: ${input} has no weight axis, so it is baked as it is`); }
+      else {
+        const w = Math.min(axis.max, Math.max(axis.min, opts.weight));
+        weight = w === axis.default ? 0 : w;
+      }
+    }
+    const names = instanceNames(face.names, weight);
+    const name = `${names.family || baseName(input)} ${names.style || ''}`.trim();
 
     if (opts.info) {
       const summary = {
         tool: 'font', input, face: opts.face, faces, name, names: face.names,
         metrics, codePoints: cps.length, missing,
       };
+      if (axis) summary.weightAxis = axis;
       if (opts['json-summary']) io.out(JSON.stringify(summary, null, 2));
       else {
         io.out(`${name} · face ${opts.face} of ${faces} · ${metrics.glyphCount} glyphs · ${metrics.unitsPerEm} upem${metrics.hasKern ? ' · kerning' : ''}`);
         io.out(`  ascender ${metrics.ascender.toFixed(3)} descender ${metrics.descender.toFixed(3)} line height ${(metrics.lineHeight + metrics.lineGap).toFixed(3)} em`);
+        if (axis) io.out(`  weight axis ${axis.min}..${axis.max}, default ${axis.default} (--weight)`);
         io.out(`  charset ${cps.length} code points, ${missing} missing in this font`);
       }
       return summary;
@@ -113,6 +129,7 @@ export async function run(io, argv) {
       mode, pxPerEm: opts.em, pxRange: opts['px-range'], glyphPadding: opts.padding,
       atlasMax: opts['atlas-max'], pot: opts.pot, upscale: +opts['raster-factor'],
       curves: opts.outline === 'curves', yOrigin: opts['y-origin'] === 'top' ? 1 : 0,
+      weight,
     };
 
     let lastPercent = -1;
@@ -127,17 +144,17 @@ export async function run(io, argv) {
     });
     const elapsed = (Date.now() - started) / 1000;
 
-    const stem = exportBaseName(face.names.family, face.names.style, input, mode, params.pxPerEm);
+    const stem = exportBaseName(names.family, names.style, input, mode, params.pxPerEm);
     const onlyOne = (opts.png && !opts.json) || (opts.json && !opts.png);
     const targets = {
       png: opts.png || (onlyOne ? null : joinPath(opts['out-dir'], `${stem}.png`)),
       json: opts.json || (onlyOne ? null : joinPath(opts['out-dir'], `${stem}.json`)),
-      font: opts.font || (opts.all && result.venus ? joinPath(opts['out-dir'], `${(face.names.family ? `${face.names.family}-${face.names.style || 'Regular'}` : baseName(input)).replace(/\s+/g, '')}.font`) : null),
+      font: opts.font || (opts.all && result.venus ? joinPath(opts['out-dir'], `${(names.family ? `${names.family}-${names.style || 'Regular'}` : baseName(input)).replace(/\s+/g, '')}.font`) : null),
     };
     const outputs = [];
     if (targets.png) outputs.push({ path: targets.png, bytes: await writePNG8(io, targets.png, result.w, result.h, result.channels, result.atlas) });
     if (targets.json) {
-      const text = layoutJSON(result, params, face.metrics, face.names);
+      const text = layoutJSON(result, params, result.metrics, names);
       outputs.push({ path: targets.json, bytes: writeText(io, targets.json, text) });
     }
     if (targets.font) {
@@ -154,6 +171,7 @@ export async function run(io, argv) {
       outline: params.curves ? 'curves' : 'raster', rasterFactor: params.upscale,
       pxPerEm: params.pxPerEm, pxRange: params.pxRange, outputs, seconds: +elapsed.toFixed(2),
     };
+    if (weight) summary.weight = weight;
     if (opts['json-summary']) io.out(JSON.stringify(summary, null, 2));
     else {
       io.out(`${name} · ${modeName(mode).toUpperCase()} · ${result.w}×${result.h} · ${result.channels} ch · ${result.glyphCount} glyphs${result.kerningCount ? `, ${result.kerningCount} kerning pairs` : ''}${result.fallbacks ? `, ${result.fallbacks} by the raster path` : ''} · ${elapsed.toFixed(2)}s`);

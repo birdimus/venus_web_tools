@@ -18,6 +18,10 @@ export const MODE = { SDF: 1, MSDF: 3, MTSDF: 4 };
 // params.curves picks the exact outline path; params.upscale the raster
 // factor (raster path, and the curve path's per-glyph fallback); the result's
 // `fallbacks` counts glyphs the curve path handed to the raster path.
+// params.weight bakes a variable face at that `wght` value, clamped to the
+// axis (face.weight is the axis, or null); 0 is the font's default instance,
+// as is any weight on a face without the axis.
+export const WGHT = 0x77676874; // 'wght', big-endian
 export const ERRORS = {
   1: 'the glyphs do not fit the atlas: lower the em size or the atlas padding, raise the atlas size, or trim the charset',
   2: 'a glyph could not be rasterized',
@@ -30,7 +34,7 @@ export const ERRORS = {
 const defaultYield = () => new Promise(r => setTimeout(r, 0));
 
 export function defaultParams() {
-  return { mode: MODE.MSDF, pxPerEm: 48, pxRange: 8, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 0, yOrigin: 0, curves: false };
+  return { mode: MODE.MSDF, pxPerEm: 48, pxRange: 8, glyphPadding: 1, atlasMax: 2048, pot: false, upscale: 0, yOrigin: 0, curves: false, weight: 0 };
 }
 
 // The wasm's 12 metric floats by name (em-relative except unitsPerEm and glyphCount).
@@ -66,6 +70,8 @@ export async function createFont(wasmBytes) {
   if (E.font_params_size() !== PARAMS_SIZE) throw new Error(`font.wasm params are ${E.font_params_size()} bytes, expected ${PARAMS_SIZE}`);
   if (E.font_glyph_stride() !== GLYPH_STRIDE) throw new Error(`font.wasm glyph stride is ${E.font_glyph_stride()}, expected ${GLYPH_STRIDE}`);
   if (E.font_metrics_count() !== METRICS_FLOATS) throw new Error(`font.wasm metrics are ${E.font_metrics_count()} floats, expected ${METRICS_FLOATS}`);
+  // A cached font.wasm from before the weight (an older build behind newer scripts).
+  if (typeof E.font_axis !== 'function' || typeof E.font_job_metrics !== 'function') throw new Error('font.wasm is older than this page: reload it without the cache');
 
   // Looked up per use: growing the wasm memory detaches the old ArrayBuffer.
   function heap() { return new Uint8Array(E.memory.buffer); }
@@ -105,6 +111,12 @@ export async function createFont(wasmBytes) {
       E.font_metrics(handle, p);
       return Array.from(new Float32Array(heap().buffer, p, METRICS_FLOATS));
     });
+    // { min, default, max } in the axis's units, or null.
+    const weight = withScratch(12, p => {
+      if (!E.font_axis(handle, WGHT, p)) return null;
+      const [min, def, max] = new Float32Array(heap().buffer, p, 3);
+      return { min, default: def, max };
+    });
     const name = (which) => {
       const len = E.font_name(handle, which, 0, 0);
       if (!len) return '';
@@ -129,7 +141,7 @@ export async function createFont(wasmBytes) {
       const n = cps.length;
       let job = withScratch(PARAMS_SIZE, pp => withScratch(n * 4, cp => {
         const v = new DataView(heap().buffer, pp, PARAMS_SIZE);
-        v.setFloat64(0, p.pxPerEm, true); v.setFloat64(8, p.pxRange, true); v.setFloat64(16, 0, true);
+        v.setFloat64(0, p.pxPerEm, true); v.setFloat64(8, p.pxRange, true); v.setFloat64(16, p.weight || 0, true);
         v.setUint32(24, 0, true); v.setUint32(28, 0, true); // seed, unused
         v.setUint32(32, p.mode, true); v.setUint32(36, p.glyphPadding, true);
         v.setUint32(40, p.atlasMax, true); v.setUint32(44, p.pot ? 1 : 0, true);
@@ -167,14 +179,19 @@ export async function createFont(wasmBytes) {
           return new Uint8Array(heap().buffer.slice(vp, vp + len));
         });
         const fallbacks = E.font_job_fallbacks(job);
-        return { atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks };
+        // The instance's own (a weight moves what the font's MVAR varies).
+        const metrics = withScratch(METRICS_FLOATS * 4, p => {
+          E.font_job_metrics(job, p);
+          return Array.from(new Float32Array(heap().buffer, p, METRICS_FLOATS));
+        });
+        return { atlas, w, h, channels, glyphs, glyphCount, kerning, kerningCount, venus, fallbacks, metrics };
       }
       function free() { if (job) { E.font_job_free(job); job = 0; } }
       return { step, progress, error, result, free };
     }
 
     function close() { if (handle) { E.font_close(handle); handle = 0; } }
-    return { faceIndex, faceCount: faces, metrics, names, coverage, newJob, close };
+    return { faceIndex, faceCount: faces, metrics, names, weight, coverage, newJob, close };
   }
 
   return { faceCount, open };

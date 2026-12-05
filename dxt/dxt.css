@@ -87,7 +87,6 @@
 .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .group-title { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--ls-caps); text-transform: uppercase; }
 .pane-body .field-grid { margin-bottom: var(--sp-3); }
-.pane-body .toggle-row:last-of-type { border-bottom: 1px solid var(--line); }
 .pane-body .note { margin: 8px 0; min-height: 2.8em; }
 .pane-body .progress { margin-top: 8px; }
 .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }

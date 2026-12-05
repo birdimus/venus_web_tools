@@ -106,6 +106,37 @@ export async function run(api) {
   out['job.cancelled.progress'] = partial;
   out['job.cancelled'] = none === null ? 'no result' : 'RESULT LEAKED';
 
+  // the weight of a variable face (harness TINY_WGHT: 100..900 from 400)
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]) ? 'identical' : 'DIFFER';
+  const vttf = tinyTTF({ variable: true });
+  out['fixture.variable.ttf'] = vttf;
+  const vface = await api.open(vttf);
+  out['open.variable.weight'] = vface.weight;
+  out['open.variable.metrics'] = same(vface.metrics, face.metrics);
+  out['open.static.weight'] = String(face.weight);
+  const vp = { ...base, mode: 3 };
+  const at = async (weight, f = vface) => (await api.run(f, { ...vp, weight }, TINY_CPS)).res;
+  const v0 = await at(0);
+  out['job.variable.default'] = [same(v0.atlas, results[3].atlas), same(v0.glyphs, results[3].glyphs)]; // the static font's outlines
+  const v400 = await at(400), vNaN = await at(NaN);
+  out['job.variable.atDefault'] = [same(v400.atlas, v0.atlas), same(v400.glyphs, v0.glyphs), same(vNaN.atlas, v0.atlas)];
+  const byWeight = {};
+  for (const w of [100, 700, 900]) {
+    const r = byWeight[w] = await at(w);
+    out[`job.variable.${w}.atlas`] = r.atlas;
+    out[`job.variable.${w}.glyphs`] = r.glyphs;
+    out[`job.variable.${w}.meta`] = [r.w, r.h, r.glyphCount, r.kerningCount, same(r.atlas, v0.atlas)];
+  }
+  // U+0041's advance: 700 units, +100 at 900 (its width / 5) and -50 at 100, linear between.
+  out['job.variable.advanceA'] = [100, 0, 700, 900].map(w => +(w ? byWeight[w] : v0).glyphs[api.GLYPH_STRIDE + 2].toFixed(6));
+  out['job.variable.metrics'] = same(byWeight[900].metrics, vface.metrics);
+  const v2000 = await at(2000), v50 = await at(50);
+  out['job.variable.clamp'] = [same(v2000.atlas, byWeight[900].atlas), same(v50.atlas, byWeight[100].atlas)];
+  const s700 = await at(700, face);
+  out['job.static.weightIgnored'] = [same(s700.atlas, results[3].atlas), same(s700.glyphs, results[3].glyphs)];
+  out['job.weight.infinite'] = await api.run(vface, { ...vp, weight: Infinity }, TINY_CPS).then(() => 'accepted', e => e.message);
+  out['job.weight.ttc'] = String((await api.open(ttc, 0)).weight);
+
   // layout
   const p3 = { ...base, mode: 3 };
   out['layout.json.msdf'] = api.layoutJSON(results[3], p3, face.metrics, face.names);
@@ -118,6 +149,16 @@ export async function run(api) {
     api.exportBaseName('Tiny', 'Bold', '', 4, 64),
     api.exportBaseName('', '', '', 3, 48),
   ];
+  out['layout.weightName'] = [100, 400, 650, 700, 899.6, 950, 1000].map(api.weightName);
+  out['layout.instanceNames'] = [
+    [vface.names, 0], [vface.names, 700], [vface.names, 400], [vface.names, 650],
+    [{ family: 'X', style: 'Italic' }, 700], [{ family: 'X', style: 'Italic' }, 400], [{ family: 'X', style: 'BoldItalic' }, 300],
+    [{ family: 'X', style: 'Oblique' }, 900], [{ family: '', style: '', full: '' }, 500], [null, 700],
+  ].map(([n, w]) => api.instanceNames(n, w));
+  const boldNames = api.instanceNames(vface.names, 700);
+  out['layout.json.weight'] = api.layoutJSON(byWeight[700], { ...vp, weight: 700 }, byWeight[700].metrics, boldNames);
+  out['layout.baseName.weight'] = api.exportBaseName(boldNames.family, boldNames.style, 'tiny-var.ttf', 3, 32);
+  vface.close();
 
   // 8-bit PNG writer
   const gray = await api.encodePNG8(results[1].w, results[1].h, 1, results[1].atlas);

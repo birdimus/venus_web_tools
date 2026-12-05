@@ -177,6 +177,7 @@ ico font <font.ttf> [options]
   --chars <text>                  extra characters, literally
   --ranges <spec>                 extra code points, e.g. "U+2190-21FF,20AC"
   --face <n>              0       face index in a collection (0..255)
+  --weight <n>                    a variable font's wght, clamped to its axis (default: the font's own instance) (1..1000)
   --info                  off     print the face, its metrics and the charset coverage, and stop
   --list-charsets         off     print the charset presets and exit
   --json-summary          off     print the run summary as JSON on stdout

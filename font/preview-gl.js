@@ -1,15 +1,19 @@
 // The text preview: the atlas as a texture, the sample string laid out from
-// the glyph records (advances, plane bounds, kerning) and shaded with the
-// msdfgen reference shader. screenPxRange is computed on the CPU and passed
+// the glyph records (advances, plane bounds, kerning), wrapped to the stage
+// and shaded with the msdfgen reference shader. screenPxRange is computed on the CPU and passed
 // as a uniform, so WebGL1 needs no derivative extension. WebGL2 preferred,
 // WebGL1 fallback: the GLSL is a template so both share it.
 
 const STRIDE = 11; // font-job.js GLYPH_STRIDE
-const PAD = 8;     // CSS px kept clear at the left when the text is wider than the stage
+const PAD = 8;     // CSS px kept clear at each edge: rows wrap at the stage width less twice this
+const MAX_H = 4096; // CSS px: the most height render() asks for (past it the rows clip at the bottom)
+
+// Where a row may break: the spaces a line breaks at (not U+00A0 or U+2007, which hold).
+const isBreak = (cp) => cp === 0x20 || cp === 0x3000 || (cp >= 0x2000 && cp <= 0x200b && cp !== 0x2007);
 
 // Throws if the shader fails to compile. `available` is false without WebGL.
 export function createTextPreview(canvas) {
-  const none = { screenPxRange: 0, missing: 0, tooBig: false };
+  const none = { screenPxRange: 0, missing: 0, tooBig: false, height: 0 };
   const contextOptions = { alpha: true, antialias: false, premultipliedAlpha: false };
   const gl2 = canvas.getContext('webgl2', contextOptions);
   const gl = gl2 || canvas.getContext('webgl', contextOptions);
@@ -77,6 +81,8 @@ export function createTextPreview(canvas) {
     metrics = m; yOrigin = origin;
   }
   // { text, px (CSS px per em), pxRange, pxPerEm (the atlas's), ink: [r, g, b] bytes }.
+  // Returns `height`, the CSS px the wrapped rows need with the padding: the
+  // caller grows the stage to it and renders again (rows depend on the width only).
   function render({ text, px, pxRange, pxPerEm, ink }) {
     const dpr = Math.min(devicePixelRatio || 1, 2), rect = canvas.getBoundingClientRect();
     const W = Math.max(1, Math.round(rect.width * dpr)), H = Math.max(1, Math.round(rect.height * dpr));
@@ -84,23 +90,46 @@ export function createTextPreview(canvas) {
     gl.viewport(0, 0, W, H); gl.useProgram(program); gl.clear(gl.COLOR_BUFFER_BIT);
     if (!metrics || tooBig || !atlas.w) return { ...none, tooBig };
     const s = px * dpr; // device px per em
-    const lines = String(text).split('\n');
-    const lineH = (metrics.ascender - metrics.descender + metrics.lineGap) * s;
-    const blockH = (lines.length - 1) * lineH + (metrics.ascender - metrics.descender) * s;
-    const top = (H - blockH) / 2;
-    const verts = [];
+    const pad = PAD * dpr, maxW = W - 2 * pad;
     let missing = 0;
     const kern = (a, b) => (a >= 0 ? kerning.get(a * 0x110000 + b) || 0 : 0) * s;
-    lines.forEach((line, li) => {
-      const cps = Array.from(line, (ch) => ch.codePointAt(0));
+    // Each paragraph's glyphs (characters without one are skipped and counted),
+    // then its rows: greedy, broken at the last space that keeps a row within
+    // maxW, inside a word only when the word alone is wider. The spaces at a
+    // break are dropped; a row starts without kerning against the one before.
+    const rows = [];
+    for (const line of String(text).split('\n')) {
+      const list = [];
+      for (const ch of line) { const cp = ch.codePointAt(0), g = glyphs.get(cp); if (g) list.push([cp, g]); else missing++; }
+      let start = 0;
+      do {
+        let end = start, w = 0, prev = -1, lastBreak = -1;
+        for (; end < list.length; end++) {
+          const [cp, g] = list[end], adv = kern(prev, cp) + g[2] * s;
+          if (end > start && !isBreak(cp) && w + adv > maxW) break;
+          if (isBreak(cp)) lastBreak = end;
+          w += adv; prev = cp;
+        }
+        let next = end;
+        if (end < list.length && lastBreak > start) end = next = lastBreak;
+        if (next < list.length) while (end > start && isBreak(list[end - 1][0])) end--;
+        while (next < list.length && next > start && isBreak(list[next][0])) next++;
+        if (end > start || next >= list.length) rows.push(list.slice(start, end)); // an empty paragraph is a blank row
+        start = next;
+      } while (start < list.length);
+    }
+    const lineH = (metrics.ascender - metrics.descender + metrics.lineGap) * s;
+    const blockH = (rows.length - 1) * lineH + (metrics.ascender - metrics.descender) * s;
+    // Centred, or from the top edge when the rows are taller than the stage.
+    const top = Math.max(pad, (H - blockH) / 2);
+    const verts = [];
+    rows.forEach((row, li) => {
       let width = 0, prev = -1;
-      for (const cp of cps) { const g = glyphs.get(cp); if (!g) { missing++; continue; } width += kern(prev, cp) + g[2] * s; prev = cp; }
-      let pen = Math.max(PAD * dpr, (W - width) / 2);
+      for (const [cp, g] of row) { width += kern(prev, cp) + g[2] * s; prev = cp; }
+      let pen = Math.max(pad, (W - width) / 2);
       const baseline = top + metrics.ascender * s + li * lineH;
       prev = -1;
-      for (const cp of cps) {
-        const g = glyphs.get(cp);
-        if (!g) continue;
+      for (const [cp, g] of row) {
         pen += kern(prev, cp);
         if (g[9] !== g[7]) {
           const x0 = pen + g[3] * s, x1 = pen + g[5] * s, y0 = baseline - g[6] * s, y1 = baseline - g[4] * s;
@@ -116,7 +145,7 @@ export function createTextPreview(canvas) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     if (verts.length) gl.drawArrays(gl.TRIANGLES, 0, verts.length / 4);
-    return { screenPxRange, missing, tooBig: false };
+    return { screenPxRange, missing, tooBig: false, height: Math.min(MAX_H, Math.ceil((blockH + 2 * pad) / dpr)) };
   }
   return { available: true, setAtlas, setGlyphs, render };
 }
