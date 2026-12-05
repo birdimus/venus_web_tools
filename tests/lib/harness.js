@@ -1,4 +1,6 @@
 // Helpers for the jsc golden tests. jsc has print()/read()/writeFile() but no console.
+import { fbxWriter } from '../../rig/lib/fbx-writer.js';
+import { qmul, qconj, qrot, qnorm, qaxis, qFromTo, eulerDegOf, sub, norm } from '../../rig/lib/math.js';
 
 export function fnv1a(bytes) {
   let h = 0x811c9dc5;
@@ -410,9 +412,8 @@ class LE {
   done() { return new Uint8Array(this.b); }
 }
 
-// A binary FBX 7.4 of the cube (8 control points, 6 quads), as fbxcel writes
-// one: magic, nodes with u32 end offsets, 13-byte end markers where a node has
-// children or no attributes, the implicit root's end, the standard footer.
+// A binary FBX 7.4 of the cube (8 control points, 6 quads), encoded by the
+// site's FBX writer (rig/lib/fbx-writer.js, which the rig's bake uses too).
 // Normals are per polygon vertex (Direct), UVs per polygon vertex through
 // UVIndex (IndexToDirect). The options grow the file around the same cube, so
 // every variant is the same 24 corners and their digests read across:
@@ -441,29 +442,7 @@ class LE {
 // and `animated`.
 export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false, animated = false, cycle = false } = {}) {
   if (cycle && (skinned || animated)) throw new Error('tinyFBX: cycle is its own rig and take');
-  const w = new LE();
-  w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
-  // node(name, attrs, children): attrs are [type, value]; children functions.
-  const node = (name, attrs, children = []) => {
-    const start = w.length;
-    w.u32(0).u32(attrs.length).u32(0).u8(name.length).str(name);
-    const a0 = w.length;
-    for (const [t, v] of attrs) {
-      w.u8(t.charCodeAt(0));
-      if (t === 'L') w.i64(v);
-      else if (t === 'I') w.i32(v);
-      else if (t === 'D') w.f64(v);
-      else if (t === 'S') { w.u32(v.length); w.str(v); }
-      else if (t === 'd') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.f64(x); }
-      else if (t === 'i') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.i32(x); }
-      else if (t === 'l') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.i64(x); }
-      else if (t === 'f') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.f32(x); }
-    }
-    w.at(start + 8, w.length - a0);
-    for (const c of children) c();
-    if (children.length || !attrs.length) for (let k = 0; k < 13; k++) w.u8(0);
-    w.at(start, w.length);
-  };
+  const { node, P, props, model, finish } = fbxWriter();
   // A layer element: its data per polygon vertex, through an index array when given.
   const layer = (kind, index, name, reference, dataName, data, indexName = null, indices = null) => () => node(kind, [['I', index]], [
     () => node('Version', [['I', 101]]),
@@ -473,15 +452,6 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     () => node(dataName, [['d', data]]),
     ...(indices ? [() => node(indexName, [['i', indices]])] : []),
   ]);
-  // A Properties70 block of P nodes: name, type, label, flags, then f64 values (an
-  // integer value is written as ['I', v]).
-  const P = (name, type, label, flags, ...values) => () => node('P', [['S', name], ['S', type], ['S', label], ['S', flags], ...values.map(v => Array.isArray(v) ? v : ['D', v])]);
-  const props = (ps) => () => node('Properties70', [], ps);
-  const model = (id, name, subclass, ps = []) => () => node('Model', [['L', id], ['S', `${name}\0\x01Model`], ['S', subclass]], [
-    () => node('Version', [['I', 232]]),
-    ...(ps.length ? [props(ps)] : []),
-  ]);
-
   const positions = CUBE_CORNERS.flat();
   const pvi = [], faceNormals = [], uvIndex = [], faceColors = [];
   CUBE_FACES.forEach(([q, n], f) => {
@@ -642,13 +612,105 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   else if (animated || cycle) node('GlobalSettings', [], [props([P('TimeMode', 'enum', '', '', ['I', 6])])]);
   node('Objects', [], objects);
   node('Connections', [], conns);
-  for (let k = 0; k < 13; k++) w.u8(0);
-  w.bytes([0xf0, 0xb1, 0xa2, 0x03, 0xd4, 0xc5, 0xd6, 0x67, 0xb8, 0x79, 0xfa, 0x8b, 0x1c, 0xfd, 0x2e, 0x7f]);
-  while (w.length % 16) w.u8(0);
-  w.u32(0).u32(7400);
-  for (let k = 0; k < 120; k++) w.u8(0);
-  w.bytes([0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29, 0x0b]);
-  return w.done();
+  return finish();
+}
+
+// ---- The rig's fixture: a small humanoid. ----
+
+// The T-pose of a 1.7-unit character in venus space (Y up, facing +Z, its
+// left side on +X): [vrm role, mixamo name, parent role, position].
+const HUMANOID = [
+  ['root', null, null, [0, 0, 0]],
+  ['hips', 'Hips', 'root', [0, 1, 0]],
+  ['spine', 'Spine', 'hips', [0, 1.1, 0]],
+  ['chest', 'Spine1', 'spine', [0, 1.25, 0]],
+  ['upperChest', 'Spine2', 'chest', [0, 1.38, 0]],
+  ['neck', 'Neck', 'upperChest', [0, 1.5, 0]],
+  ['head', 'Head', 'neck', [0, 1.6, 0]],
+  ['jaw', null, 'head', [0, 1.58, 0.04]],
+  ...['left', 'right'].flatMap((side) => {
+    const s = side === 'left' ? 1 : -1, M = side === 'left' ? 'Left' : 'Right';
+    return [
+      [`${side}Eye`, `${M}Eye`, 'head', [0.03 * s, 1.66, 0.08]],
+      [`${side}Shoulder`, `${M}Shoulder`, 'upperChest', [0.04 * s, 1.45, 0]],
+      [`${side}UpperArm`, `${M}Arm`, `${side}Shoulder`, [0.17 * s, 1.45, 0]],
+      [`${side}LowerArm`, `${M}ForeArm`, `${side}UpperArm`, [0.45 * s, 1.45, 0]],
+      [`${side}Hand`, `${M}Hand`, `${side}LowerArm`, [0.71 * s, 1.45, 0]],
+      [`${side}ThumbMetacarpal`, `${M}HandThumb1`, `${side}Hand`, [0.73 * s, 1.43, 0.03]],
+      [`${side}ThumbProximal`, `${M}HandThumb2`, `${side}ThumbMetacarpal`, [0.76 * s, 1.42, 0.05]],
+      [`${side}ThumbDistal`, `${M}HandThumb3`, `${side}ThumbProximal`, [0.785 * s, 1.41, 0.065]],
+      [`${side}IndexProximal`, `${M}HandIndex1`, `${side}Hand`, [0.79 * s, 1.45, 0.02]],
+      [`${side}IndexIntermediate`, `${M}HandIndex2`, `${side}IndexProximal`, [0.83 * s, 1.45, 0.02]],
+      [`${side}IndexDistal`, `${M}HandIndex3`, `${side}IndexIntermediate`, [0.855 * s, 1.45, 0.02]],
+      [`${side}MiddleProximal`, `${M}HandMiddle1`, `${side}Hand`, [0.795 * s, 1.45, -0.005]],
+      [`${side}MiddleIntermediate`, `${M}HandMiddle2`, `${side}MiddleProximal`, [0.84 * s, 1.45, -0.005]],
+      [`${side}MiddleDistal`, `${M}HandMiddle3`, `${side}MiddleIntermediate`, [0.865 * s, 1.45, -0.005]],
+      [`${side}UpperLeg`, `${M}UpLeg`, 'hips', [0.09 * s, 0.95, 0]],
+      [`${side}LowerLeg`, `${M}Leg`, `${side}UpperLeg`, [0.09 * s, 0.52, 0]],
+      [`${side}Foot`, `${M}Foot`, `${side}LowerLeg`, [0.09 * s, 0.08, 0]],
+      [`${side}Toes`, `${M}ToeBase`, `${side}Foot`, [0.09 * s, 0.02, 0.13]],
+    ];
+  }),
+];
+
+// The humanoid as a skinned binary FBX: one small cube per bone, weighted 1
+// to it. `names: 'vrm'` (the default) names the bones by their VRM roles
+// under a `root` bone; `names: 'mixamo'` uses "mixamorig:" names and no root
+// bone. `roll: true` gives every bone a bind rotation (its +Y along the bone
+// to its first child, then turned 15 degrees about that axis), the way
+// Blender and Mixamo rigs come, which the rig has to see past; otherwise
+// every bind rotation is the identity. Returns { bytes, bones } where bones
+// are [{ name, role, parent, t, q }] in file order, world bind.
+export function tinyHumanoid({ names = 'vrm', roll = false } = {}) {
+  const rows = HUMANOID.filter(r => names === 'vrm' || r[1]);
+  const index = new Map(rows.map((r, i) => [r[0], i]));
+  const bones = rows.map(([role, mixamo, parent, t]) => ({ role, name: names === 'vrm' ? role : `mixamorig:${mixamo}`, parent: index.has(parent) ? index.get(parent) : -1, t, q: [0, 0, 0, 1] }));
+  if (roll) {
+    bones.forEach((b, i) => {
+      const child = bones.findIndex(c => c.parent === i);
+      const dir = child >= 0 ? norm(sub(bones[child].t, b.t)) : b.parent >= 0 ? norm(sub(b.t, bones[b.parent].t), [0, 1, 0]) : [0, 1, 0];
+      b.q = qnorm(qmul(qaxis(dir, 15 * Math.PI / 180), qFromTo([0, 1, 0], dir)));
+    });
+  }
+  const { node, P, props, model, finish } = fbxWriter();
+  const S = 0.015, positions = [], pvi = [], normals = [], uvIndex = [];
+  bones.forEach((b, i) => {
+    CUBE_CORNERS.forEach(c => positions.push(b.t[0] + c[0] * S, b.t[1] + c[1] * S, b.t[2] + c[2] * S));
+    CUBE_FACES.forEach(([q, n]) => q.forEach((c, k) => { pvi.push(k === 3 ? ~(c + 8 * i) : c + 8 * i); normals.push(...n); uvIndex.push(k); }));
+  });
+  const geometry = [
+    () => node('Vertices', [['d', positions]]),
+    () => node('PolygonVertexIndex', [['i', pvi]]),
+    () => node('LayerElementNormal', [['I', 0]], [() => node('Version', [['I', 101]]), () => node('MappingInformationType', [['S', 'ByPolygonVertex']]), () => node('ReferenceInformationType', [['S', 'Direct']]), () => node('Normals', [['d', normals]])]),
+    () => node('LayerElementUV', [['I', 0]], [() => node('Version', [['I', 101]]), () => node('Name', [['S', 'map1']]), () => node('MappingInformationType', [['S', 'ByPolygonVertex']]), () => node('ReferenceInformationType', [['S', 'IndexToDirect']]), () => node('UV', [['d', QUAD_UV.flat()]]), () => node('UVIndex', [['i', uvIndex]])]),
+  ];
+  const objects = [() => node('Geometry', [['L', 1000], ['S', 'body\0\x01Geometry'], ['S', 'Mesh']], geometry), model(2000, 'body', 'Mesh')];
+  const conns = [];
+  const C = (child, parent) => conns.push(() => node('C', [['S', 'OO'], ['L', child], ['L', parent]]));
+  C(1000, 2000); C(2000, 0);
+  objects.push(() => node('Deformer', [['L', 4000], ['S', 'skin\0\x01Deformer'], ['S', 'Skin']], [() => node('Version', [['I', 101]])]));
+  C(4000, 1000);
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  // Column-major world matrix of a rotation and translation.
+  const matrix = (q, t) => { const x = qrot(q, [1, 0, 0]), y = qrot(q, [0, 1, 0]), z = qrot(q, [0, 0, 1]); return [...x, 0, ...y, 0, ...z, 0, ...t, 1]; };
+  bones.forEach((b, i) => {
+    const pq = b.parent >= 0 ? bones[b.parent].q : [0, 0, 0, 1], pt = b.parent >= 0 ? bones[b.parent].t : [0, 0, 0];
+    const lt = qrot(qconj(pq), sub(b.t, pt)), lr = eulerDegOf(qmul(qconj(pq), b.q));
+    objects.push(model(3000 + i, b.name, 'LimbNode', [P('Lcl Translation', 'Lcl Translation', '', 'A', ...lt), P('Lcl Rotation', 'Lcl Rotation', '', 'A', ...lr)]));
+    objects.push(() => node('Deformer', [['L', 5000 + i], ['S', `${b.name}\0\x01SubDeformer`], ['S', 'Cluster']], [
+      () => node('Version', [['I', 100]]),
+      () => node('Indexes', [['i', Array.from({ length: 8 }, (_, k) => 8 * i + k)]]),
+      () => node('Weights', [['d', Array(8).fill(1)]]),
+      () => node('Transform', [['d', identity]]),
+      () => node('TransformLink', [['d', matrix(b.q, b.t)]]),
+    ]));
+    C(5000 + i, 4000); C(3000 + i, 5000 + i);
+    C(3000 + i, b.parent >= 0 ? 3000 + b.parent : 0);
+  });
+  node('Documents', [], [() => node('Document', [['L', 999], ['S', 'Scene\0\x01Document'], ['S', 'Scene']])]);
+  node('Objects', [], objects);
+  node('Connections', [], conns);
+  return { bytes: finish(), bones: bones.map(b => ({ name: b.name, role: b.role, parent: b.parent, t: b.t.slice(), q: b.q.slice() })) };
 }
 
 // tinyFBX()'s default cube as ASCII FBX 7.4, the way the SDK writes text: the

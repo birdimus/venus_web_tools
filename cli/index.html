@@ -65,8 +65,9 @@ ico.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
 ico.bake({ high, low: { 'rock.obj': low } }, { all: true })
 ico.mesh(fbx, { scale: 0.1, flipV: true })
 ico.anim({ clip: walkFbx, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
+ico.rig({ clip: waveClip, skeleton: heroMesh, ops: [{ op: 'reach', limb: 'armL', frame: 15, position: [0.3, 1.3, 0.35] }] })
 
-ico.run('sdf in.png --chan 3', { 'in.png': png })   // anything the seven miss</code></pre>
+ico.run('sdf in.png --chan 3', { 'in.png': png })   // anything the eight miss</code></pre>
         <p class="note">
           An option becomes its flag — <code>atlasMax: 4096</code> is
           <code>--atlas-max 4096</code>, <code>psnr: true</code> is <code>--psnr</code>,
@@ -364,6 +365,48 @@ ico anim sit.fbx --skeleton robot.mesh --scale 0.01 --retarget-from joint_orient
               <tr><th scope="row"><code>--flip-yz</code></th><td>off</td><td>the &quot;x z -y&quot; preset (Z-up to Y-up), venus-mesh-tool&#x27;s flip_yz</td></tr>
               <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary as JSON on stdout</td></tr>
               <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no warnings on stderr</td></tr>
+              </tbody>
+            </table>
+          </dd>
+          <dt><code>ico rig</code> <code>ico.rig()</code></dt>
+          <dd>
+            <p>The control rig: an ico-clip (keys on animator controls, pins and the exporter&#x27;s settings) is
+              solved on a venus <code>.mesh</code>&#x27;s skeleton with FK, two-bone IK, a reverse foot, spine bend,
+              look-at and hand poses, baked to an FBX take and written as a <code>.anim</code> through the same
+              exporter as <code>ico anim</code>. <code>--ops</code> applies a JSON list of verbs (reach, plantFoot,
+              setPose, matchIkFk and more) first; <code>--check</code> reports what would go wrong, frame by frame.
+              In a browser the inputs go in as <code>{ clip, skeleton, ops }</code>, the clip and verbs as objects.
+              The clip format, the verbs and the diagnostics are in <a href="/llms.txt">llms.txt</a>.</p>
+            <pre class="cli-code"><code>ico rig walk.clip.json --skeleton hero.mesh
+ico rig --skeleton hero.mesh --frames 48 --ops wave.json --save wave.clip.json --fbx wave.fbx
+ico rig walk.clip.json --skeleton hero.mesh --check --json</code></pre>
+            <table class="flags">
+              <caption class="visually-hidden">ico rig arguments</caption>
+              <thead><tr><th scope="col">Argument</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+              <tbody>
+              <tr><th scope="row"><code>&lt;clip&gt;</code></th><td>optional</td><td>the clip: an ico-clip JSON file (walk.clip.json); leave it out to start an empty one (--fps, --frames) for --ops to fill</td></tr>
+              <tr><th scope="row"><code>--skeleton &lt;rig.mesh&gt;</code></th><td>required</td><td>the venus .mesh the clip is solved on and written for (from ico mesh)</td></tr>
+              <tr><th scope="row"><code>--out &lt;file&gt;</code></th><td>—</td><td>where the .anim lands (default: venus&#x27;s file name for the clip, in the current directory)</td></tr>
+              <tr><th scope="row"><code>--fbx &lt;file&gt;</code></th><td>—</td><td>also write the baked FBX take there (the exporter&#x27;s input: ico anim reads it with --skeleton)</td></tr>
+              <tr><th scope="row"><code>--ops &lt;file&gt;</code></th><td>—</td><td>a JSON list of verbs ({ &quot;op&quot;: &quot;reach&quot;, ... }) applied to the clip first (the verbs are in the notes below)</td></tr>
+              <tr><th scope="row"><code>--save &lt;file&gt;</code></th><td>—</td><td>write the clip as it stands after --ops (the editable result, keys and all)</td></tr>
+              <tr><th scope="row"><code>--check</code></th><td>off</td><td>solve every frame and report the diagnostics; bake nothing</td></tr>
+              <tr><th scope="row"><code>--inspect</code></th><td>off</td><td>print what the rig found on --skeleton: roles, unroled bones, foot pivots, limb lengths, rest offsets; no clip needed</td></tr>
+              <tr><th scope="row"><code>--strict</code></th><td>off</td><td>warnings block the bake as errors do</td></tr>
+              <tr><th scope="row"><code>--bone-map &lt;file&gt;</code></th><td>—</td><td>a .bonemap whose `map: &lt;role&gt; &lt;bone&gt;` lines name bones the role names miss</td></tr>
+              <tr><th scope="row"><code>--fps &lt;n&gt;</code></th><td>30</td><td>with no clip: the new clip&#x27;s frame rate (whole frames per second)</td></tr>
+              <tr><th scope="row"><code>--frames &lt;n&gt;</code></th><td>30</td><td>with no clip: the new clip&#x27;s length in frames</td></tr>
+              <tr><th scope="row"><code>--[no-]loop</code></th><td>off</td><td>the exporter&#x27;s --loop (overrides the clip&#x27;s export block, as every flag below does; --no-loop turns it off)</td></tr>
+              <tr><th scope="row"><code>--loop-frame &lt;auto|append|never&gt;</code></th><td>auto</td><td>the exporter&#x27;s --loop-frame</td></tr>
+              <tr><th scope="row"><code>--loop-blend &lt;n&gt;</code></th><td>0</td><td>the exporter&#x27;s --loop-blend: seconds of the end crossfaded onto the start</td></tr>
+              <tr><th scope="row"><code>--[no-]mirror</code></th><td>off</td><td>the exporter&#x27;s --mirror: reflect across YZ and swap Left/Right bones</td></tr>
+              <tr><th scope="row"><code>--additive &lt;off|first|bind&gt;</code></th><td>off</td><td>the exporter&#x27;s --additive</td></tr>
+              <tr><th scope="row"><code>--root-motion &lt;xz,y,yaw&gt;</code></th><td>—</td><td>the exporter&#x27;s --root-motion</td></tr>
+              <tr><th scope="row"><code>--root-bone &lt;name&gt;</code></th><td>—</td><td>the exporter&#x27;s --root-bone</td></tr>
+              <tr><th scope="row"><code>--name &lt;text&gt;</code></th><td>—</td><td>the clip&#x27;s name (the take&#x27;s, and the .anim&#x27;s default file name)</td></tr>
+              <tr><th scope="row"><code>--event &lt;T:NAME[:VALUE]&gt;</code></th><td>—</td><td>the exporter&#x27;s --event, seconds of the clip; replaces the clip&#x27;s events</td></tr>
+              <tr><th scope="row"><code>--json</code></th><td>off</td><td>print the summary (diagnostics included) as JSON on stdout</td></tr>
+              <tr><th scope="row"><code>--quiet</code></th><td>off</td><td>no diagnostics on stderr</td></tr>
               </tbody>
             </table>
           </dd>

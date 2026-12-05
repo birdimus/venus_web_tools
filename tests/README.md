@@ -1,7 +1,7 @@
 # Tests
 
 Golden-output regression tests for the DOM-free processing modules
-(`sdf/lib`, `dxt/lib`, `normals/lib`, `font/lib`, `bake/lib`, `mesh/lib`, `shared/png.js`, `cli/`) and the wasm binaries they drive
+(`sdf/lib`, `dxt/lib`, `normals/lib`, `font/lib`, `bake/lib`, `mesh/lib`, `rig/lib`, `shared/png.js`, `cli/`) and the wasm binaries they drive
 (`dxt/bcn*.wasm`, `normals/heightfield*.wasm`, `sdf/sdf.wasm`, `font/font.wasm`, `bake/bake.wasm`, `bake/import.wasm`, `mesh/mesh.wasm`, read with
 jsc's `readFile(path, 'binary')`; the bytes are pinned, and where a `-simd`
 twin ships its output is held equal). There

@@ -12,6 +12,7 @@ export const TOOLS = {
   bake: { module: '../bake.js', blurb: 'high + low mesh → normal, height, AO, thickness, bent-normal maps' },
   mesh: { module: '../mesh.js', blurb: 'FBX, OBJ or glTF → venus .mesh' },
   anim: { module: '../anim.js', blurb: 'FBX take + rig → venus .anim: trim, loop, mirror, additive, root motion, events' },
+  rig: { module: '../rig.js', blurb: 'ico-clip (controls, IK, pins) on a .mesh skeleton → FBX take and venus .anim' },
 };
 
 export function topHelp() {
@@ -29,7 +30,8 @@ export function topHelp() {
     'Each tool runs the page\'s own modules and wasm, and its defaults are the',
     'page\'s controls, so a default run writes what the page\'s download button',
     'writes. Input is PNG (any bit depth or colour type, non-interlaced); bake',
-    'and mesh read meshes (OBJ, glTF, GLB, FBX), anim an FBX with takes.',
+    'and mesh read meshes (OBJ, glTF, GLB, FBX), anim an FBX with takes, rig',
+    'an ico-clip JSON on a venus .mesh.',
     '',
     'examples:',
     '  ico normals height.png --out-dir out/',
@@ -39,6 +41,7 @@ export function topHelp() {
     '  ico bake rock_high.obj rock_low.obj --all',
     '  ico mesh dog.fbx --scale 0.1',
     '  ico anim walk.fbx --skeleton dog.mesh --loop',
+    '  ico rig wave.clip.json --skeleton dog.mesh',
     '',
     'exit codes: 0 success · 1 usage error · 2 runtime failure',
   ].join('\n');
