@@ -49,13 +49,24 @@
             </span>
           </label>
           <button class="btn btn-secondary btn-sm btn-block" id="loadSample" type="button">Load the sample mannequin</button>
+          <div class="select-row">
+            <label for="charScale">Scale</label>
+            <select id="charScale" aria-label="The import's scale into metres">
+              <option value="auto" selected>Auto</option>
+              <option value="1">×1 · metres</option>
+              <option value="0.01">×0.01 · centimetres</option>
+              <option value="0.0254">×0.0254 · inches</option>
+              <option value="0.001">×0.001 · millimetres</option>
+            </select>
+          </div>
           <dl class="meta-grid source-meta">
+            <dt>Scale</dt><dd id="metaScale">—</dd>
             <dt>Bones</dt><dd id="metaBones">—</dd>
             <dt>Roles</dt><dd id="metaRoles">—</dd>
             <dt>Vertices</dt><dd id="metaVerts">—</dd>
           </dl>
           <ul class="health-list" id="charHealth"></ul>
-          <p class="note" id="charNote">Bones get roles from their names: VRM, Unreal, Mixamo, Biped or Blender.</p>
+          <p class="note" id="charNote">The rig works in metres. Auto takes a character over 20 units across for centimetres; import it for your engine at the same scale so the .anim fits. Bones get roles from their names: VRM, Unreal, Mixamo, Biped or Blender.</p>
         </section>
 
         <section class="rail-section" aria-labelledby="clipHeading">

@@ -83,17 +83,19 @@ async function loadCharacter(kind, file = null) {
   setStatus(`Reading ${label}…`, 'busy');
   if (hasGL) $('stageTitle').textContent = `Loading ${file ? file.name : 'the mannequin'}`;
   try {
-    let msg = { type: 'character', kind }, transfers = [];
+    const scale = $('charScale').value;
+    let msg = { type: 'character', kind, scale }, transfers = [];
     if (file) {
       const buf = await file.arrayBuffer();
       const isMesh = MESH_NAME.test(file.name);
-      msg = { type: 'character', kind: isMesh ? 'mesh' : 'source', name: file.name, bytes: buf };
+      msg = { type: 'character', kind: isMesh ? 'mesh' : 'source', name: file.name, bytes: buf, scale };
       transfers = [buf];
     }
     const r = await request(msg, transfers);
     const poser = createPoser(r.meshBytes, { name: r.name, arrays: r.arrays });
     state.poser = poser;
     state.charName = r.name;
+    state.charSource = { kind, file };
     state.parents = poser.skeleton.parents;
     state.baked = null; state.bakedFor = null;
     $('charName').textContent = file ? file.name : 'The sample mannequin (44 bones)';
@@ -102,7 +104,13 @@ async function loadCharacter(kind, file = null) {
     $('metaBones').textContent = count(poser.skeleton.names.length);
     $('metaRoles').textContent = count(Object.keys(poser.roles).length);
     $('metaVerts').textContent = r.counts ? `${count(r.counts.vertices)} · ${count(r.counts.triangles)} tris` : '—';
-    renderCharHealth(poser);
+    const sized = `${r.size < 10 ? r.size.toFixed(2) : count(r.size)} units across`;
+    $('metaScale').textContent = r.scale === null ? `as stored · ${sized}` : `×${r.scale}${scale === 'auto' ? ' (auto)' : ''} · ${sized} before`;
+    // A .mesh is already in the engine's units: rescaling it would make a skeleton the .anim no longer fits.
+    $('charScale').disabled = r.scale === null;
+    renderCharHealth(poser, r.scale === null && r.size > 20
+      ? `This .mesh is ${count(r.size)} units across and the rig works in metres. Drop its FBX or glTF with Scale set to ×0.01 (or re-import it with ico mesh --scale 0.01).`
+      : null);
     if (hasGL) {
       preview.setMesh(r.arrays, { vDown: true });
       preview.setView({ mode: 'lit', wireframe: $('wireframe').checked, cull: false });
@@ -125,10 +133,11 @@ async function loadCharacter(kind, file = null) {
     if (file) $('charName').textContent = `${file.name}: ${e.message}`;
   } finally { state.loading = false; }
 }
-function renderCharHealth(poser) {
+function renderCharHealth(poser, unitWarning = null) {
   const list = $('charHealth');
   list.replaceChildren();
-  for (const d of [...poser.diagnostics, ...poser.notes.map(n => ({ severity: 'info', message: typeof n === 'string' ? n : n.message || JSON.stringify(n) }))]) {
+  const extra = unitWarning ? [{ severity: 'warning', message: unitWarning }] : [];
+  for (const d of [...extra, ...poser.diagnostics, ...poser.notes.map(n => ({ severity: 'info', message: typeof n === 'string' ? n : n.message || JSON.stringify(n) }))]) {
     const li = $('healthItem').content.firstElementChild.cloneNode(true);
     li.classList.add(d.severity === 'error' ? 'is-error' : d.severity === 'warning' ? 'is-warn' : 'is-info');
     li.querySelector('.health-text').textContent = d.message;
@@ -794,6 +803,11 @@ document.addEventListener('keydown', (e) => {
 $('charFile').addEventListener('change', () => { const f = $('charFile').files[0]; $('charFile').value = ''; if (f) loadCharacter('file', f); });
 setupDrop($('charDrop'), (f) => loadCharacter('file', f));
 $('loadSample').addEventListener('click', () => loadCharacter('sample'));
+// A new scale re-imports the character on show; the clip stays, keyed in metres.
+$('charScale').addEventListener('change', () => {
+  const c = state.charSource;
+  if (c) loadCharacter(c.kind, c.file);
+});
 // A clip dropped anywhere on the timeline opens.
 setupDrop($('timeline'), (f) => openClip(f));
 

@@ -5,11 +5,13 @@
 // the same solver; this worker holds the rig for the bake and the baked
 // .anim for the engine's own sampler. Messages run one at a time.
 // Protocol:
-//   in  { type:'character', jobId, kind:'sample' }                        the sample mannequin, built here
-//       { type:'character', jobId, kind:'mesh' | 'source', name, bytes } a .mesh as is; an FBX or glTF exported first
+//   in  { type:'character', jobId, kind:'sample', scale }                 the sample mannequin, built here
+//       { type:'character', jobId, kind:'mesh' | 'source', name, bytes, scale } a .mesh as is; an FBX or glTF exported first
+//       scale: 'auto' or a number, the import's uniform scale (a .mesh keeps its own)
 //       { type:'bake', jobId, clip, overrides, strict }                  rig.bake: the .anim and the FBX take
 //       { type:'baked-pose', jobId, time }                               the last bake at `time` seconds, by venus's sampler
-//   out { type:'character', jobId, name, meshBytes, arrays, counts, bounds, report, warnings, elapsed }   arrays and meshBytes transferred
+//   out { type:'character', jobId, name, meshBytes, arrays, counts, bounds, report, warnings, scale, size, elapsed }   arrays and meshBytes transferred
+//       scale: the one applied (null for a .mesh); size: the character's largest extent before it
 //       { type:'baked', jobId, ok, diagnostics, bytes, fbx, name, fileName, resource, report, lines, warnings, frames, fps, elapsed }
 //       { type:'baked-pose', jobId, time, dq }
 //       { type:'error', jobId, message }
@@ -27,6 +29,11 @@ modPromise.catch(() => {});
 let rig = null, baked = null;
 let queue = Promise.resolve();
 const stem = (n) => n.replace(/\.[^./]+$/, '');
+// The rig works in metres. Auto reads the character's largest extent at
+// scale 1: anything over 20 units is taken for centimetres (Mixamo, Unreal),
+// over 2000 for millimetres; a person in metres is 1-2 units tall.
+const autoScale = (size) => (size > 2000 ? 0.001 : size > 20 ? 0.01 : 1);
+const sizeOf = (bounds) => 2 * Math.max(...bounds.aabb.extents);
 const transfers = (arrays) => Object.values(arrays).filter(v => ArrayBuffer.isView(v)).map(v => v.buffer);
 
 function drop() {
@@ -39,13 +46,18 @@ async function handle(msg) {
   const { jobId } = msg;
   if (msg.type === 'character') {
     const t0 = performance.now();
-    let name = msg.name, meshBytes, report = null, warnings = [];
+    let name = msg.name, meshBytes, report = null, warnings = [], scale = null, size;
     if (msg.kind === 'sample' || msg.kind === 'source') {
       const src = msg.kind === 'sample' ? sampleCharacterFBX() : new Uint8Array(msg.bytes);
       const srcName = msg.kind === 'sample' ? SAMPLE_NAME : msg.name;
       const source = mod.open(srcName, src);
       try {
-        const e = source.export(defaultParams());
+        let e = source.export(defaultParams());
+        const file = mod.openFile(e.bytes);
+        try { size = sizeOf(file.bounds()); } finally { file.free(); }
+        scale = msg.scale === 'auto' || msg.scale === undefined ? autoScale(size) : Number(msg.scale);
+        if (!(scale > 0)) throw new Error('the scale must be a positive number');
+        if (scale !== 1) e = source.export({ ...defaultParams(), scale });
         meshBytes = e.bytes; report = e.report; warnings = e.warnings;
       } finally { source.free(); }
       name = `${stem(srcName)}.mesh`;
@@ -54,8 +66,9 @@ async function handle(msg) {
     drop();
     rig = next;
     const arrays = rig.file.arrays(), counts = rig.file.counts(), bounds = rig.file.bounds();
+    if (size === undefined) size = sizeOf(bounds);
     const copy = meshBytes.slice();
-    postMessage({ type: 'character', jobId, name, meshBytes: copy, arrays, counts, bounds, report, warnings, elapsed: (performance.now() - t0) / 1000 }, [copy.buffer, ...transfers(arrays)]);
+    postMessage({ type: 'character', jobId, name, meshBytes: copy, arrays, counts, bounds, report, warnings, scale, size, elapsed: (performance.now() - t0) / 1000 }, [copy.buffer, ...transfers(arrays)]);
   } else if (msg.type === 'bake') {
     if (!rig) throw new Error('load a character first');
     const t0 = performance.now();
