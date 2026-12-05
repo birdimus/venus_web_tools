@@ -44,7 +44,7 @@
             </span>
             <span class="drop-copy">
               <strong>Font file</strong>
-              <small id="fileName">TTF, OTF or TTC · stays in this tab</small>
+              <small id="fileName">TTF, OTF or TTC</small>
             </span>
           </label>
           <div class="select-row" id="faceRow" hidden>
@@ -91,14 +91,12 @@
 
         <section class="rail-section" aria-labelledby="fieldHeading">
           <div class="section-heading"><span>03</span><h2 id="fieldHeading">Field</h2></div>
-          <div class="control-group">
-            <div class="toggle-row is-stacked">
-              <span class="toggle-copy" id="modeLabel"><strong>Field type</strong><small>MSDF keeps corners sharp; MTSDF adds the true distance as alpha.</small></span>
-              <div class="seg" role="radiogroup" aria-labelledby="modeLabel">
-                <label><input type="radio" name="mode" value="1" /><span>SDF</span></label>
-                <label><input type="radio" name="mode" value="3" checked /><span>MSDF</span></label>
-                <label><input type="radio" name="mode" value="4" /><span>MTSDF</span></label>
-              </div>
+          <div class="toggle-row is-stacked">
+            <span class="toggle-copy" id="modeLabel"><strong>Field type</strong><small>MSDF keeps corners sharp; MTSDF adds the true distance as alpha.</small></span>
+            <div class="seg" role="radiogroup" aria-labelledby="modeLabel">
+              <label><input type="radio" name="mode" value="1" /><span>SDF</span></label>
+              <label><input type="radio" name="mode" value="3" checked /><span>MSDF</span></label>
+              <label><input type="radio" name="mode" value="4" /><span>MTSDF</span></label>
             </div>
           </div>
           <div class="control-group">
@@ -113,20 +111,18 @@
             </div>
             <p class="note">The range is the shader's pxRange; each glyph box is padded by half of it.</p>
           </div>
-          <div class="control-group">
-            <div class="toggle-row is-stacked">
-              <span class="toggle-copy" id="outlineLabel"><strong>Outline</strong><small>Curves evaluates the outline exactly; Raster traces a rasterization of it.</small></span>
-              <div class="seg" role="radiogroup" aria-labelledby="outlineLabel">
-                <label><input type="radio" name="outline" value="curves" checked /><span>Curves</span></label>
-                <label><input type="radio" name="outline" value="raster" /><span>Raster</span></label>
-              </div>
+          <div class="toggle-row is-stacked">
+            <span class="toggle-copy" id="outlineLabel"><strong>Outline</strong><small>Curves evaluates the outline exactly; Raster traces a rasterization of it.</small></span>
+            <div class="seg" role="radiogroup" aria-labelledby="outlineLabel">
+              <label><input type="radio" name="outline" value="curves" checked /><span>Curves</span></label>
+              <label><input type="radio" name="outline" value="raster" /><span>Raster</span></label>
             </div>
-            <div class="select-row">
-              <label for="rasterFactor">Raster factor</label>
-              <select id="rasterFactor"><option value="4">4×</option><option value="8" selected>8×</option><option value="12">12×</option><option value="16">16×</option></select>
-            </div>
-            <p class="note">The factor also serves glyphs the curve path hands back: a contour that overlaps itself cannot be signed from its edges and is rasterized instead.</p>
           </div>
+          <div class="select-row">
+            <label for="rasterFactor">Raster factor</label>
+            <select id="rasterFactor"><option value="4">4×</option><option value="8" selected>8×</option><option value="12">12×</option><option value="16">16×</option></select>
+          </div>
+          <p class="note">The factor also serves glyphs the curve path hands back: a contour that overlaps itself cannot be signed from its edges and is rasterized instead.</p>
         </section>
 
         <section class="rail-section" aria-labelledby="atlasHeading">
@@ -152,10 +148,10 @@
         <section class="rail-section" aria-labelledby="outputHeading">
           <div class="section-heading"><span>05</span><h2 id="outputHeading">Output</h2></div>
           <button class="btn btn-primary btn-block" id="gen" type="button" disabled>Generate</button>
-          <div class="btn-grid" id="downloads">
-            <button class="btn btn-secondary" id="dlPng" type="button" disabled>Atlas PNG</button>
-            <button class="btn btn-secondary" id="dlJson" type="button" disabled>Layout JSON</button>
-            <button class="btn btn-secondary" id="dlFont" type="button" disabled>venus .font</button>
+          <div class="btn-grid downloads" id="downloads">
+            <button class="btn btn-secondary btn-sm" id="dlPng" type="button" disabled>Atlas PNG</button>
+            <button class="btn btn-secondary btn-sm" id="dlJson" type="button" disabled>Layout JSON</button>
+            <button class="btn btn-secondary btn-sm" id="dlFont" type="button" disabled>venus .font</button>
           </div>
           <p class="note">8-bit grey, RGB or RGBA PNG with straight alpha, and msdf-atlas-gen layout JSON. The venus .font needs the 1-channel SDF.</p>
         </section>
@@ -195,10 +191,13 @@
           <canvas id="previewCanvas" width="512" height="224" aria-label="Sample text rendered from the atlas"></canvas>
         </div>
         <div class="pane-body">
-          <label class="field"><span>Sample text</span><input id="previewText" type="text" value="The quick brown fox 0123" spellcheck="false" /></label>
+          <label class="field"><span>Sample text</span><textarea id="previewText" rows="4" spellcheck="false">ABCDEFGHIJKLMNOPQRSTUVWXYZ
+abcdefghijklmnopqrstuvwxyz
+1234567890
+The quick brown fox jumps over the lazy dog.</textarea></label>
           <div class="control">
-            <div class="control-head"><label for="previewPx">Text size</label><output class="value" for="previewPx" aria-live="off">32 px</output></div>
-            <input id="previewPx" type="range" min="8" max="96" step="1" value="32" data-suffix=" px" aria-label="Preview text size in pixels" />
+            <div class="control-head"><label for="previewPx">Text size</label><output class="value" for="previewPx" aria-live="off">20 px</output></div>
+            <input id="previewPx" type="range" min="8" max="96" step="1" value="20" data-suffix=" px" aria-label="Preview text size in pixels" />
           </div>
         </div>
         <div class="pane-foot"><span id="previewInfo">Generate an atlas to preview text.</span></div>

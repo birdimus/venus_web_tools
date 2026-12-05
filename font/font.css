@@ -9,6 +9,8 @@
 .check-list .check { display: flex; min-width: 0; white-space: normal; }
 .check-list .check > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .check-list small { color: var(--dim); font-family: var(--font-mono); font-size: var(--fs-3xs); }
+/* Stacked fields: the extra characters over the extra ranges, the sample text over its size. */
+.field + :is(.field, .control) { margin-top: var(--control-gap); }
 
 /* The face readout under the drop zone. */
 .meta-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }
@@ -25,3 +27,14 @@
 /* The preview sizes its backing store from its CSS box and draws on the checkerboard. */
 #previewStage { --stage-ratio: 16 / 7; }
 #previewStage:not(.is-ready) > canvas { opacity: 0; }
+
+/* Three rail columns: Field is the tallest section, so it takes both rows of
+   the third, and the Output beside it carries the column rule down. */
+@media (max-width: 940px) {
+  .toolrail > .rail-section:nth-child(3) { grid-row: span 2; }
+  .toolrail > .rail-section:last-child { border-right: 1px solid var(--line); }
+}
+@media (max-width: 700px) {
+  .toolrail > .rail-section:nth-child(3) { grid-row: auto; }
+  .toolrail > .rail-section:last-child { border-right: 0; }
+}

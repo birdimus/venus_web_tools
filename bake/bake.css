@@ -4,9 +4,11 @@
   --wb-cols-md: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-/* Meshes: each drop names its file on one line and its first problem on the next. */
-.drop-copy small.mesh-file { padding-bottom: 0; }
-.drop-copy small.mesh-health { min-height: 1.35em; color: var(--dim); }
+/* Meshes: each drop names its file on one line and, once a mesh is in, its
+   first problem on the next; until then the line takes no room, so the copy
+   centres on the art. */
+.drop-copy small.mesh-health { color: var(--dim); }
+.drop-copy small.mesh-health:empty { display: none; }
 .drop.has-file .drop-copy small.mesh-health { color: var(--ok); }
 .drop.has-file .drop-copy small.mesh-health.is-note { color: var(--muted); }
 .drop.has-file .drop-copy small.mesh-health.is-error { color: var(--error); }
@@ -26,9 +28,7 @@
 #encodingGroup:has(input[name="space"][value="object"]:checked) #conventionRow { opacity: .45; pointer-events: none; }
 .atten { --cols: 3; margin-top: var(--sp-2); }
 .atten + .note { margin: var(--sp-2) 0 var(--sp-3); }
-.downloads { margin-top: var(--sp-2); }
 .note code { color: var(--muted); font-family: var(--font-mono); }
-.downloads > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* Pane A: the map at its own aspect, and the coverage overlay the Misses check shows. */
 .map-stage > canvas { position: absolute; inset: 0; object-fit: contain; }

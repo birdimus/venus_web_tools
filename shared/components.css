@@ -104,6 +104,7 @@
 .pane-head > .tabs + .mono-label { margin-left: 8px; }
 /* A raised strip of controls inside a pane. */
 .pane-body { padding: 12px; border-top: 1px solid var(--line); background: var(--panel-2); }
+.pane-body > .control:last-child { margin-bottom: 0; }  /* the strip's padding is its margin */
 .pane-foot {
   min-height: 42px;
   display: flex;
@@ -310,15 +311,21 @@ select:disabled { cursor: not-allowed; }
 .btn-block { width: 100%; }
 .btn-block + .btn-block, .control + .btn-block { margin-top: var(--sp-2); }
 .btn-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--sp-2); }
+/* The downloads under a page's primary action; an odd last one takes the whole row. */
+.downloads { margin-top: var(--sp-2); }
+.downloads > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* ---------- dropzone ---------- */
 .drop-stack { display: grid; gap: 6px; }
+/* The art and the copy, then the file button across the whole drop: the drop
+   is what takes the click, and the button is its full-width call to action.
+   One padding all round, and the same between the copy and the button. */
 .drop {
   position: relative;
   min-height: var(--drop-h);
   display: grid;
   grid-template-columns: var(--drop-art) minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--sp-3) 8px;
   align-items: center;
   padding: var(--sp-3);
   border: 1px dashed var(--line-bright);
@@ -330,19 +337,26 @@ select:disabled { cursor: not-allowed; }
 }
 .drop:hover, .drop:focus-within, .drop.is-drag { border-color: var(--accent); background: var(--panel-2); }
 .drop.has-file { border-style: solid; }
+/* The input comes first in the markup; it is placed in the second row. Its
+   "no file chosen" text is transparent and clipped behind the button. */
 .drop input[type="file"] {
-  position: absolute;
-  right: 6px;
-  bottom: 5px;
-  width: 76px;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
   height: var(--control-h-xs);
+  overflow: hidden;
+  white-space: nowrap;
   color: transparent;
   cursor: pointer;
-  z-index: 2;
 }
+/* The base reset's box-sizing does not reach this pseudo-element. */
 .drop input[type="file"]::file-selector-button {
-  width: 76px;
-  height: var(--control-h-xs);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  vertical-align: top;
   border: 1px solid var(--line-bright);
   border-radius: var(--radius-sm);
   color: var(--ink);
@@ -372,7 +386,7 @@ select:disabled { cursor: not-allowed; }
 .has-file .drop-art :is(svg, b) { display: none; }
 .drop-copy { min-width: 0; }
 .drop-copy strong { display: block; font-size: var(--fs-sm); }
-.drop-copy small { display: block; margin-top: 1px; padding-bottom: 22px; color: var(--muted); font-size: var(--fs-2xs); line-height: 1.35; }
+.drop-copy small { display: block; margin-top: 1px; color: var(--muted); font-size: var(--fs-2xs); line-height: 1.35; }
 .drop.has-file .drop-copy small { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- stage: a viewport on a transparency checkerboard ---------- */
@@ -502,6 +516,10 @@ progress.progress::-moz-progress-bar { background: var(--accent); }
   }
   .rail-section { border-bottom: 0; border-right: 1px solid var(--line); }
   .rail-section:last-child { border-right: 0; }
+  /* A rail of more than three sections wraps: the third column meets the
+     panel's own edge, and a wrapped row needs the rule the stack had. */
+  .toolrail > .rail-section:nth-child(3n) { border-right: 0; }
+  .toolrail > .rail-section:nth-child(n + 4) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 700px) {
   .suitebar { position: relative; gap: 12px; padding: 8px 10px; }
@@ -512,6 +530,7 @@ progress.progress::-moz-progress-bar { background: var(--accent); }
   .toolrail { grid-column: auto; grid-template-columns: 1fr; }
   .rail-section { border-right: 0; border-bottom: 1px solid var(--line); }
   .rail-section:last-child { border-bottom: 0; }
+  .toolrail > .rail-section:nth-child(n + 4) { border-top: 0; }
 }
 @media (max-width: 420px) {
   .suite-wordmark span { font-size: 17px; }
