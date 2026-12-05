@@ -23,6 +23,11 @@ import { createBake, runBakeJob, defaultParams, utf8Encode } from '../../bake/li
 import { createMesh, runMeshJob, defaultParams as defaultMeshParams } from '../../mesh/lib/mesh-job.js';
 import { animationOf, defaultAnimParams } from '../../mesh/lib/anim-job.js';
 import { paramsToArgv } from '../../anim/lib/clips.js';
+import { createRig } from '../../rig/lib/rig-job.js';
+import { readClip, writeClip } from '../../rig/lib/clip.js';
+import { applyOps } from '../../rig/lib/verbs.js';
+import { utf8Decode } from '../../shared/cabi.js';
+import { tinyHumanoid } from '../lib/harness.js';
 
 const noYield = () => Promise.resolve();
 const same = (a, b) => {
@@ -563,6 +568,66 @@ export async function run(api) {
     const cliDefaults = paramsFrom(api.parseArgs(spec, ['x']).opts);
     out['anim.parity.defaults'] = JSON.stringify(cliDefaults) === JSON.stringify(defaultAnimParams())
       ? 'the page\'s controls' : `DIFFER: ${JSON.stringify(cliDefaults)}`;
+  }
+
+  // ---------- rig ----------
+  // `ico rig` against the rig's own driver: the .anim it writes is the bake's,
+  // and `ico anim` on the --fbx take writes the same bytes again.
+  {
+    const meshWasm = await createMesh(readFile('mesh/mesh.wasm', 'binary'));
+    const hero = runMeshJob(meshWasm, 'hero.fbx', tinyHumanoid({ roll: true }).bytes, defaultMeshParams()).bytes;
+    const ops = [
+      { op: 'setPose', frame: 0, pose: 'idle' },
+      { op: 'reach', limb: 'armL', frame: 15, position: [0.3, 1.3, 0.35] },
+      { op: 'handPose', hand: 'handL', frame: 15, preset: 'point' },
+      { op: 'plantFoot', foot: 'footL', range: [0, 29] },
+      { op: 'setExport', loop: true },
+    ];
+    const enc = (t) => utf8Encode(t);
+    const files = { 'hero.mesh': hero, 'wave.json': enc(JSON.stringify(ops)) };
+    const run = await api.cli(['rig', '--skeleton', 'hero.mesh', '--name', 'wave', '--ops', 'wave.json', '--save', 'wave.clip.json', '--fbx', 'wave.fbx', '--quiet'], files);
+    out['rig.run'] = { exit: run.exit, stdout: run.stdout, stderr: run.stderr, paths: run.paths };
+    for (const [path, bytes] of Object.entries(run.written)) out[`rig.file.${path}`] = bytes;
+    const clipText = run.written['wave.clip.json'];
+    const again = await api.cli(['rig', 'wave.clip.json', '--skeleton', 'hero.mesh', '--json'], { ...files, 'wave.clip.json': clipText });
+    out['rig.json'] = { exit: again.exit, stdout: again.stdout, stderr: again.stderr, paths: again.paths };
+    out['rig.fromClip'] = same(again.written['wave.anim'], run.written['wave.anim']);
+    out['rig.check'] = await api.cli(['rig', 'wave.clip.json', '--skeleton', 'hero.mesh', '--check'], { ...files, 'wave.clip.json': clipText });
+    out['rig.inspect'] = (await api.cli(['rig', '--skeleton', 'hero.mesh', '--inspect'], files)).stdout;
+    out['rig.overrides'] = (await api.cli(['rig', 'wave.clip.json', '--skeleton', 'hero.mesh', '--no-loop', '--root-motion', 'xz,yaw', '--event', '0.5:point', '--json', '--quiet'], { ...files, 'wave.clip.json': clipText })).stdout;
+
+    // Parity: the driver on the same mesh and ops.
+    const rig = createRig(meshWasm, hero, { name: 'hero.mesh' });
+    const { clip: base } = readClip({ format: 'ico-clip', version: '1.0', name: 'wave', fps: 30, range: [0, 29], skeleton: 'hero.mesh', tracks: {} });
+    const { clip } = applyOps(base, ops, rig);
+    const baked = rig.bake(clip);
+    out['rig.parity.anim'] = same(run.written['wave.anim'], baked.bytes);
+    out['rig.parity.fbx'] = same(run.written['wave.fbx'], baked.fbx);
+    out['rig.parity.clip'] = writeClip(clip).replace(/"history": \[[\s\S]*?\]/, '') === utf8Decode(clipText).replace(/"history": \[[\s\S]*?\]/, '') ? 'same clip' : 'DIFFERS';
+    rig.free();
+    const viaAnim = await api.cli(['anim', 'wave.fbx', '--skeleton', 'hero.mesh', '--loop', '--quiet'], { 'wave.fbx': run.written['wave.fbx'], 'hero.mesh': hero });
+    out['rig.parity.icoAnim'] = same(viaAnim.written['wave.anim'], run.written['wave.anim']);
+
+    // The refusals.
+    const bad = enc(JSON.stringify({ format: 'ico-clip', version: '1.0', name: 'bad', fps: 29.97, range: [0, 5], tracks: { 'arml.target': [[0, [0, 0, 0]]] } }));
+    out['rig.badClip'] = await api.cli(['rig', 'bad.json', '--skeleton', 'hero.mesh'], { ...files, 'bad.json': bad });
+    out['rig.noSkeleton'] = await api.cli(['rig', 'wave.clip.json'], { 'wave.clip.json': clipText });
+    out['rig.notAMesh'] = await api.cli(['rig', '--skeleton', 'hero.fbx'], { 'hero.fbx': tinyHumanoid({}).bytes });
+    out['rig.fpsWithClip'] = await api.cli(['rig', 'wave.clip.json', '--skeleton', 'hero.mesh', '--fps', '24'], { ...files, 'wave.clip.json': clipText });
+    out['rig.inspectWithClip'] = await api.cli(['rig', 'wave.clip.json', '--skeleton', 'hero.mesh', '--inspect'], { ...files, 'wave.clip.json': clipText });
+    out['rig.badOps'] = await api.cli(['rig', '--skeleton', 'hero.mesh', '--ops', 'ops.json'], { ...files, 'ops.json': enc('[{"op":"mirror"}]') });
+    out['rig.strict'] = await api.cli(['rig', '--skeleton', 'hero.mesh', '--ops', 'ops.json', '--strict', '--quiet'], { ...files, 'ops.json': enc('[{"op":"key","track":"armL.ikfk","frame":0,"value":1},{"op":"key","track":"armL.target","frame":0,"value":[2,1.45,0]}]') });
+    out['rig.help'] = (await api.cli(['rig', '--help'])).stdout;
+
+    // ico.rig: the clip as an object, the ops as a list, the skeleton by name.
+    const flat = await api.browserTool('rig', { skeleton: { 'hero.mesh': hero }, ops }, { name: 'wave', fbx: 'wave.fbx', quiet: true });
+    out['browser.flat.rig'] = { ok: flat.ok, paths: Object.keys(flat.files) };
+    out['browser.flat.rig.parity'] = same(api.toBytes(flat.files['wave.anim']), run.written['wave.anim']);
+    const flatClip = await api.browserTool('rig', { skeleton: hero, clip: JSON.parse(utf8Decode(clipText)) }, { quiet: true });
+    out['browser.flat.rig.clip'] = same(api.toBytes(flatClip.files['wave.anim']), run.written['wave.anim']);
+    out['browser.flat.rig.badInput'] = await (async () => {
+      try { await api.browserTool('rig', hero); return 'NO THROW'; } catch (e) { return e.message; }
+    })();
   }
 
   // ---------- the flag tables ----------

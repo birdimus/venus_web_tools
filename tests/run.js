@@ -9,7 +9,7 @@
 import { digest } from './lib/harness.js';
 
 const GOLDEN = 'tests/golden.json';
-const PAGES = ['sdf', 'dxt', 'normals', 'font', 'bake', 'mesh', 'anim', 'cli'];
+const PAGES = ['sdf', 'dxt', 'normals', 'font', 'bake', 'mesh', 'anim', 'rig', 'cli'];
 
 const args = Array.from(typeof arguments === 'undefined' ? [] : arguments);
 const update = args.includes('--update');

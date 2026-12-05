@@ -11,6 +11,7 @@
 import { WASM, wasmFor } from '../cli/lib/manifest.js';
 import { memoryIO } from '../cli/lib/runtime.js';
 import { main } from '../cli/lib/router.js';
+import { utf8Encode } from '../shared/cabi.js';
 
 // This module's URL, not the page's: a cross-origin importer still gets the
 // wasm from the site this came from.
@@ -28,7 +29,7 @@ const loaded = new Map(); // path -> Promise<Uint8Array>
 // The tools read their wasm synchronously, so it has to be in hand before a
 // run starts. The list is the install manifest's, so the two routes cannot
 // disagree about what is needed; a run fetches its own tool's (wasmFor: the
-// tool's directory, plus the Mesh Importer's reader for bake) and keeps them,
+// tool's directory, plus the Mesh Importer's module for bake, anim and rig) and keeps them,
 // and preload() with no list fetches all nine, ~2.3 MB, early.
 export async function preload(load = fetchBinary, paths = WASM) {
   const files = new Map();
@@ -101,7 +102,10 @@ function parseJSON(stdout) {
 // one-entry `{ 'walk.fbx': bytes }`, the name is the clip's) and the rig as
 // `.mesh` bytes, `{ 'hero.mesh': bytes }` or 'self' (the clip's own skin),
 // and with `retargetFrom` optionally `rest`, the file the source's rest pose
-// is read from, and `boneMap`, the .bonemap of the two rigs.
+// is read from, and `boneMap`, the .bonemap of the two rigs; ico rig
+// `{ clip, skeleton, ops, boneMap }`: the clip as the ico-clip object itself,
+// its JSON bytes or `{ 'walk.clip.json': bytes }` (none starts an empty one),
+// the skeleton as for anim (a .mesh only), and ops as the list of verbs.
 const INPUT_NAME = { normals: 'depth.png', sdf: 'input.png', font: 'font.ttf', dxt: 'a.png', mesh: 'model.fbx' };
 
 export const normals = (input, options) => runTool('normals', input, options);
@@ -111,6 +115,7 @@ export const font = (input, options) => runTool('font', input, options);
 export const bake = (input, options) => runTool('bake', input, options);
 export const mesh = (input, options) => runTool('mesh', input, options);
 export const anim = (input, options) => runTool('anim', input, options);
+export const rig = (input, options) => runTool('rig', input, options);
 
 async function runTool(tool, input, options = {}) {
   const { files, args } = toolInputs(tool, input);
@@ -170,6 +175,7 @@ function toolInputs(tool, input) {
   const files = {}, args = [];
   if (tool === 'bake') return meshInputs(input);
   if (tool === 'anim') return animInputs(input);
+  if (tool === 'rig') return rigInputs(input);
   if (input === undefined || input === null) return { files, args };
   if (looksLikeBytes(input)) {
     files[INPUT_NAME[tool]] = input;
@@ -250,6 +256,39 @@ function animInputs(input) {
   return { files, args };
 }
 
+// ico rig's clip, skeleton, verbs and bone map. The clip and the verbs may be
+// the objects themselves, which go in as their JSON.
+function rigInputs(input) {
+  const files = {}, args = [];
+  const bad = input === undefined || input === null || looksLikeBytes(input) || !input.skeleton || input.skeleton === 'self';
+  if (bad) throw new Error('ico rig: pass { skeleton } and optionally clip, ops and boneMap: the skeleton as .mesh bytes or { "hero.mesh": bytes }, the clip as the ico-clip object or its JSON, ops as the list of verbs');
+  for (const key of Object.keys(input)) {
+    if (!['clip', 'skeleton', 'ops', 'boneMap'].includes(key)) throw new Error(`ico rig: "${key}" is not an input (clip, skeleton, ops or boneMap)`);
+  }
+  const json = (v) => utf8Encode(JSON.stringify(v));
+  const one = (slot, value, fallback) => {
+    if (slot === 'clip' && value && value.format !== undefined && !looksLikeBytes(value)) return [fallback, json(value)];
+    if (slot === 'ops' && Array.isArray(value) && value.some((v) => v && typeof v === 'object')) return [fallback, json(value)];
+    if (looksLikeBytes(value)) return [fallback, value];
+    const entries = Object.entries(value);
+    if (entries.length !== 1) throw new Error(`ico rig: ${slot} wants bytes or one { "name": bytes }`);
+    return entries[0];
+  };
+  const add = (slot, flag, fallback) => {
+    const value = input[slot];
+    if (value === undefined || value === null) return;
+    const [name, bytes] = one(slot, value, fallback);
+    if (files[name] !== undefined && files[name] !== bytes) throw new Error(`ico rig: two inputs are called "${name}"`);
+    files[name] = bytes;
+    args.push(...(flag ? [flag, name] : [name]));
+  };
+  add('clip', null, 'clip.clip.json');
+  add('skeleton', '--skeleton', 'rig.mesh');
+  add('ops', '--ops', 'ops.json');
+  add('boneMap', '--bone-map', 'rig.bonemap');
+  return { files, args };
+}
+
 // { atlasMax: 4096, psnr: true, simd: false } -> --atlas-max 4096 --psnr
 // --no-simd. The table says what an array means: the five gains of --eq are
 // one comma-separated value, a repeatable flag like --map wants saying again.
@@ -309,5 +348,5 @@ export function toBytes(value) {
 
 // `??=`: a cross-origin import must not take a name its page is already using.
 if (typeof globalThis !== 'undefined') {
-  globalThis.ico ??= { normals, dxt, sdf, font, bake, mesh, anim, run, spec, preload, toBase64, toBytes };
+  globalThis.ico ??= { normals, dxt, sdf, font, bake, mesh, anim, rig, run, spec, preload, toBase64, toBytes };
 }

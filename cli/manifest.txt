@@ -25,6 +25,7 @@ cli/lib/zlib.js
 cli/main.js
 cli/mesh.js
 cli/normals.js
+cli/rig.js
 cli/sdf.js
 dxt/lib/bcn-codec.js
 dxt/lib/dds.js
@@ -42,6 +43,15 @@ mesh/lib/mesh-job.js
 mesh/lib/report.js
 normals/lib/eq.js
 normals/lib/heightfield.js
+rig/lib/clip.js
+rig/lib/controls.js
+rig/lib/fbx-take.js
+rig/lib/fbx-writer.js
+rig/lib/math.js
+rig/lib/rig-job.js
+rig/lib/skeleton.js
+rig/lib/solve.js
+rig/lib/verbs.js
 sdf/lib/preview.js
 sdf/lib/sdf-job.js
 shared/cabi.js

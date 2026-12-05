@@ -9,7 +9,7 @@
 //
 // Pure: it takes a `readText(path)` callback and touches nothing itself.
 
-export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js', 'cli/bake.js', 'cli/mesh.js', 'cli/anim.js'];
+export const ENTRY_POINTS = ['cli/main.js', 'cli/normals.js', 'cli/dxt.js', 'cli/sdf.js', 'cli/font.js', 'cli/bake.js', 'cli/mesh.js', 'cli/anim.js', 'cli/rig.js'];
 
 // Loaded by path at run time, so the import walk cannot see them: every tool
 // picks its wasm from a string, the -simd twins depend on the engine, and
@@ -24,10 +24,11 @@ export const WASM = [
   'sdf/sdf.wasm',
 ];
 
-// What one tool can ask for: its own directory's, and for bake and anim the
-// Mesh Importer's module as well (anim is its animation half). api/ico.js
+// What one tool can ask for: its own directory's, and for bake, anim and rig
+// the Mesh Importer's module as well (anim is its animation half, and rig
+// bakes through it). api/ico.js
 // fetches this before a run.
-const SHARED = { bake: ['mesh/mesh.wasm'], anim: ['mesh/mesh.wasm'] };
+const SHARED = { bake: ['mesh/mesh.wasm'], anim: ['mesh/mesh.wasm'], rig: ['mesh/mesh.wasm'] };
 export function wasmFor(tool) {
   return WASM.filter((path) => path.startsWith(`${tool}/`) || (SHARED[tool] || []).includes(path));
 }

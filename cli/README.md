@@ -25,7 +25,7 @@ const out = await page.evaluate(`ico.sdf('${pngBase64}', { chan: 3, size: 256 })
 // out.json (the --json summary, parsed) are what the shell would have given you
 ```
 
-One call per tool, an option per flag, and `ico.run` for anything the seven miss:
+One call per tool, an option per flag, and `ico.run` for anything the eight miss:
 
 ```js
 ico.normals(depth, { all: true, convention: 'dx', smooth: 2 })
@@ -35,15 +35,16 @@ ico.dxt({ a: albedo, b: rough }, { preset: 'ue-orm', psnr: true })
 ico.bake({ high: highObj, low: { 'rock.obj': lowObj } }, { all: true, size: 2048 })
 ico.mesh({ 'dog.fbx': fbx }, { scale: 0.1, flipV: true })
 ico.anim({ clip: { 'walk.fbx': fbx }, skeleton: heroMesh }, { loop: true, rootMotion: 'xz,yaw' })
+ico.rig({ clip: waveClip, skeleton: heroMesh, ops: [{ op: 'setPose', frame: 0, pose: 'idle' }] })
 ico.run('sdf in.png --chan 3', { 'in.png': png })
 ```
 
 The flat calls hold no flag table of their own: an option becomes `--kebab-case`,
 `true` becomes the flag, `false` the `--no-` form, and the tool rejects what it
 does not know with the message the shell would have given. The only thing copied
-is the seven names and the file name each tool's input gets (`depth.png`,
+is the eight names and the file name each tool's input gets (`depth.png`,
 `input.png`, `font.ttf`, `a.png`, `model.fbx`; `ico.bake`'s meshes are `high`,
-`low` and `cage`; `ico.anim`'s inputs are `clip` and `skeleton`), which is why `{ 'logo.png': bytes }` is there for when the
+`low` and `cage`; `ico.anim`'s inputs are `clip` and `skeleton`, `ico.rig`'s `clip`, `skeleton` and `ops`, the clip and the verbs as objects), which is why `{ 'logo.png': bytes }` is there for when the
 name reaches the output — `ico dxt` names its DDS after its source, `ico bake`
 its maps after the low mesh, `ico mesh` its `.mesh` after the file (and reads
 the format off the name). They read the tool's spec for two
@@ -108,6 +109,7 @@ passed to the CLI separately so the wasm is found either way.
 | `ico bake <high> <low>` | `/bake/` | normal, height, AO, thickness and bent-normal PNGs, 8- or 16-bit, from OBJ, glTF, FBX or venus `.mesh` meshes |
 | `ico mesh <file>` | `/mesh/` | a venus `.mesh` from an OBJ, FBX, glTF or GLB: MikkTSpace tangents, the engine's vertex format, byte-identical to `venus-mesh-tool` |
 | `ico anim <clip>` | `/anim/` | a venus `.anim` from an FBX take, for a `.mesh`'s skeleton or the file's own skin: trim, loop, mirror, additive, root motion, events, byte-identical to `venus-mesh-tool anim` |
+| `ico rig [clip] --skeleton <rig.mesh>` | (none yet) | a venus `.anim` and, with `--fbx`, the FBX take, from an ico-clip solved on the `.mesh`'s skeleton by the control rig (`rig/lib/`): FK and IK, poses and verbs (`--ops`), diagnostics (`--check`); `ico anim` on the take writes the same `.anim` |
 
 Every tool takes `--json` (a machine-readable summary on stdout; `--json-summary`
 in `ico font`, where `--json` names the layout file) and `--quiet` (no progress
@@ -141,7 +143,8 @@ palette, with or without alpha, `tRNS` in all three forms. There is no canvas
 here to decode JPEG or WebP, and no decoder for them is worth carrying. Colour
 chunks (`gAMA`, `iCCP`, `sRGB`) are ignored, so a file that carries one can
 differ from what a browser shows. `ico bake` and `ico mesh` read meshes: OBJ,
-FBX 7.x (binary or ASCII), glTF with its buffers inside, GLB.
+FBX 7.x (binary or ASCII), glTF with its buffers inside, GLB. `ico rig` reads
+an ico-clip (JSON) and a venus `.mesh`.
 
 16-bit input keeps its precision in `ico normals` (through `shared/png.js`
 `decodePNG16`, as on the page); elsewhere it is reduced to 8 bits by
@@ -160,7 +163,7 @@ cli/lib/png-read.js the PNG reader (there is no canvas here)
 cli/lib/png-filter.js  adaptive row filtering for the writers
 cli/lib/pngio.js    PNG in and out, over shared/png.js
 cli/lib/image.js    resampling for `ico dxt --width/--height`
-cli/normals.js cli/dxt.js cli/sdf.js cli/font.js cli/bake.js cli/mesh.js cli/anim.js    one file per tool
+cli/normals.js cli/dxt.js cli/sdf.js cli/font.js cli/bake.js cli/mesh.js cli/anim.js cli/rig.js    one file per tool
 cli/skills/         a SKILL.md per tool, for agents
 cli/manifest.txt    every file an install needs; generated, drift-checked by the golden suite
 cli/install.sh      fetches the manifest and mirrors those files from the site

@@ -2,9 +2,10 @@
 
 > Normal maps, BCn/DDS texture compression, signed distance fields, SDF/MSDF
 > font atlases, high-to-low mesh baking, FBX/OBJ/glTF import to the venus
-> .mesh format and FBX animation import to venus .anim clips. Everything runs
-> locally — the pages in a tab, the same tools in a headless browser or a
-> shell. Nothing is uploaded.
+> .mesh format, FBX animation import to venus .anim clips and a scriptable
+> control rig (IK, poses, verbs) that bakes clips onto a venus skeleton.
+> Everything runs locally — the pages in a tab, the same tools in a headless
+> browser or a shell. Nothing is uploaded.
 
 ## Agents: do not automate the tool pages
 
@@ -43,6 +44,7 @@ input       base64 | data: URL | Uint8Array | ArrayBuffer
             ico.bake takes meshes: { high, low, cage }, each bytes or { 'name.obj': bytes }
             ico.mesh takes one mesh: bytes or { 'dog.fbx': bytes } (the name picks the format and the output's stem)
             ico.anim takes { clip, skeleton }: the clip FBX (bytes or { 'walk.fbx': bytes }) and the rig as .mesh bytes, { 'hero.mesh': bytes } or 'self'
+            ico.rig takes { clip, skeleton, ops }: the ico-clip object (or its JSON), the .mesh, the list of verbs
 options     one key per flag listed below, without the dashes and camelCased:
             --atlas-max 4096 -> atlasMax: 4096 · --psnr -> psnr: true · --no-simd -> simd: false
             an array is whatever the flag takes: eq: [3,2.5,2,1.5,1] is one value,
@@ -319,6 +321,129 @@ ico anim <clip> [options]
   --json                    off      print the summary as JSON on stdout
   --quiet                   off      no warnings on stderr
 ```
+
+## ico rig · ico.rig({ clip, skeleton, ops, boneMap }, options)
+
+The control rig: an ico-clip (keys on animator controls, pins and the
+exporter's settings) is solved on a venus .mesh's skeleton — FK, two-bone
+IK with soft reach, stretch, poles and an IK/FK blend, a reverse foot, spine
+bend with falloff, look-at, hand curls and presets — baked to an FBX take
+and written as a venus .anim through the same exporter as ico anim, so
+`ico anim take.fbx --skeleton rig.mesh` on the take (--fbx) gives the same
+bytes. Roles (hips, spine, leftUpperArm, ... the VRM 1.0 names) are found
+from the bone names: VRM, Mixamo, Unreal, Biped and Blender conventions, or
+a .bonemap of `map: <role> <bone>` lines. The skeleton is the bind pose; a
+clip with no keys bakes to it. In a browser the clip and the verbs go in as
+the objects themselves: ico.rig({ clip, skeleton, ops }, options).
+
+```
+ico rig [clip] --skeleton <rig.mesh> [options]
+  clip                  the clip: an ico-clip JSON file (walk.clip.json); leave it out to start an empty one (--fps, --frames) for --ops to fill
+
+  --skeleton <rig.mesh>   —        the venus .mesh the clip is solved on and written for (from ico mesh)
+  --out <file>            —        where the .anim lands (default: venus's file name for the clip, in the current directory)
+  --fbx <file>            —        also write the baked FBX take there (the exporter's input: ico anim reads it with --skeleton)
+  --ops <file>            —        a JSON list of verbs ({ "op": "reach", ... }) applied to the clip first (the verbs are in the notes below)
+  --save <file>           —        write the clip as it stands after --ops (the editable result, keys and all)
+  --check                 off      solve every frame and report the diagnostics; bake nothing
+  --inspect               off      print what the rig found on --skeleton: roles, unroled bones, foot pivots, limb lengths, rest offsets; no clip needed
+  --strict                off      warnings block the bake as errors do
+  --bone-map <file>       —        a .bonemap whose `map: <role> <bone>` lines name bones the role names miss
+  --fps <n>               30       with no clip: the new clip's frame rate (whole frames per second)
+  --frames <n>            30       with no clip: the new clip's length in frames
+  --[no-]loop             off      the exporter's --loop (overrides the clip's export block, as every flag below does; --no-loop turns it off)
+  --loop-frame <auto|append|never>auto     the exporter's --loop-frame
+  --loop-blend <n>        0        the exporter's --loop-blend: seconds of the end crossfaded onto the start
+  --[no-]mirror           off      the exporter's --mirror: reflect across YZ and swap Left/Right bones
+  --additive <off|first|bind>off      the exporter's --additive
+  --root-motion <xz,y,yaw>—        the exporter's --root-motion
+  --root-bone <name>      —        the exporter's --root-bone
+  --name <text>           —        the clip's name (the take's, and the .anim's default file name)
+  --event <T:NAME[:VALUE]>—        the exporter's --event, seconds of the clip; replaces the clip's events
+  --json                  off      print the summary (diagnostics included) as JSON on stdout
+  --quiet                 off      no diagnostics on stderr
+```
+
+The clip (walk.clip.json):
+
+```json
+{ "format": "ico-clip", "version": "1.0", "name": "wave", "fps": 30, "range": [0, 29],
+  "skeleton": "hero.mesh",
+  "tracks": { "armL.ikfk": [[0, 1]],
+              "armL.target": [[0, [0.71, 1.45, 0]], [15, [0.3, 1.3, 0.35], "linear"]],
+              "spine.bend": [[0, 0], [15, 10]] },
+  "contacts": [], "constraints": [{ "type": "pin", "control": "legL", "range": [0, 29] }],
+  "layers": [], "export": { "loop": true, "events": [{ "time": 0.5, "name": "point" }] }, "meta": {} }
+```
+
+- Units: meters in character space (Y up, +Z forward, the character's left
+  on +X), Euler degrees (X then Y then Z, applied Z·Y·X), whole frames, a
+  whole fps. A key is [frame, value] or [frame, value, interp] (auto, linear,
+  step, bezier with [frame, value, "bezier", inTangent, outTangent]); a
+  rotation track may be { "rotInterp": "slerp", "keys": [...] }.
+- Controls and channels (rest value in brackets):
+  root.translate, root.rotate · cog.translate, cog.rotate (the body:
+  hips and everything above) · hips.rotate, hips.isolate [0: 1 keeps the
+  hips still while the spine bends] · spine.bend, spine.side, spine.twist
+  (degrees spread up the spine), spine.falloff [0: -1 low, 1 high], spine.fkSpine,
+  fkChest, fkUpperChest · chest.rotate · shoulderL/R.rotate ·
+  armL/R and legL/R: ikfk [arms 0 = FK, legs 1 = IK; steps], target
+  [the rest end position], targetRotate, pole [auto], poleFollow [1],
+  twist, softDistance [0], stretch [0], stretchMax [1.2], space
+  [root | world | cog; steps], fkUpper, fkLower (the elbow or knee hinge),
+  fkEnd, legs fkToes · footL/R: heelLift, ballRoll, toeLift, heelTwist,
+  toeTwist (degrees) · neck.rotate, neck.follow, head.rotate, head.follow
+  [1: 0 holds the world aim] · lookAt.target, lookAt.weight [0],
+  lookAt.offset (m) · handL/R: curl (0 open, 1 closed), spread (-1 to 1), preset (none, relaxed,
+  fist, point, grip, flat, pinch), presetWeight · jaw.rotate, eyes.rotate.
+- A pin holds a limb's end at a position over a frame range (position
+  omitted: where its target is on the first frame), weight 0 to 1.
+- export takes the exporter's settings: name, loop, loopFrame, loopBlend,
+  mirror, additive, rootMotion { xz, y, yaw }, rootBone, events
+  [{ time (seconds), name, value }]. The flags override them.
+
+Verbs (--ops, a JSON list; each compiles to ordinary keys or pins and is
+recorded in meta.history; the first that fails stops the list, which
+returns the clip as it was before it):
+
+- key { track, frame, value, interp? } — one key: { "op": "key", "track": "spine.bend", "frame": 10, "value": 15 }
+- setPose { frame, pose } — tpose, apose, idle, crouch, sit, or a map of track: value: { "op": "setPose", "frame": 0, "pose": "idle" }
+- reach { limb, frame, position, rotation?, pole?, space? } — IK target (m), switches the limb to IK: { "op": "reach", "limb": "armL", "frame": 15, "position": [0.3, 1.3, 0.35] }
+- plantFoot { foot, range, position?, weight? } — a pin plus IK: { "op": "plantFoot", "foot": "footL", "range": [0, 12] }
+- rollFoot { foot, frame, heelLift?, ballRoll?, toeLift?, heelTwist?, toeTwist? } — degrees: { "op": "rollFoot", "foot": "footR", "frame": 20, "ballRoll": 30 }
+- lookAt { target, frame | range, weight?, offset? } — m: { "op": "lookAt", "range": [0, 30], "target": [0.5, 1.6, 1] }
+- bendSpine { frame, bend?, side?, twist?, falloff?, isolate? } — degrees: { "op": "bendSpine", "frame": 15, "bend": 20, "isolate": true }
+- handPose { hand, frame, preset?, weight?, curl?, spread? }: { "op": "handPose", "hand": "handR", "frame": 10, "preset": "fist" }
+- matchIkFk { limb, frame, direction } — ikToFk keys the IK target, rotation and pole on the FK pose; fkToIk keys the FK rotations from the IK pose; re-solved and checked: { "op": "matchIkFk", "limb": "armR", "frame": 25, "direction": "fkToIk" }
+- hold { range, controls? | tracks? } — keep the value at range[0] until range[1]: { "op": "hold", "range": [10, 20], "controls": ["armL"] }
+- moveBody { range, path, facing?, cog? } — root along [x, z] points by arc length, turning along it ("path"), "keep" or a yaw: { "op": "moveBody", "range": [0, 30], "path": [[0, 0], [0, 1.2]] }
+- retime { range, scale } — stretch the keys inside the range (2 = twice as long), shifting the rest: { "op": "retime", "range": [0, 15], "scale": 1.5 }
+- clean { tolerance? } — drop keys that change nothing: { "op": "clean" }
+- setRange { range, fps? }: { "op": "setRange", "range": [0, 47] }
+- setExport { ...export settings }: { "op": "setExport", "loop": true, "rootMotion": { "xz": true, "yaw": true } }
+
+setSpace, constrain (beyond pins), mirror, blend and loopify are a later
+phase and return an error saying so; the exporter's --mirror and --loop
+cover the baked clip meanwhile.
+
+Diagnostics ({ code, severity, control, frame, frames, message }; one per
+code and control over a run of frames). Errors block the bake; warnings
+block it only with --strict; exit code 2 when blocked.
+
+- SCHEMA (error): the clip or an op is malformed — fix the field it names.
+- VERSION (error): a newer major version — write version 1.x.
+- RATE (error): fps not a whole number — use 24, 25, 30, 60 or 120.
+- UNKNOWN_CONTROL (error): a track names no control or channel — use the suggested name.
+- ROLE_MISSING (error): a required bone (hips, spine, head, arms, legs, feet) was not found — rename it or map it in --bone-map.
+- SKELETON_LIMIT (error): over 128 bones or a name clash in the first 30 bytes — what venus keeps.
+- BIND_POSE (error): a scaled bind, head below hips, arms or toes the wrong way — import the mesh Y-up, facing +Z, its left on +X.
+- IK_UNREACHABLE (warning): the target is out of reach — move it closer or key stretch.
+- OVER_STRETCH (warning): the stretch wanted is past stretchMax — clamped; raise stretchMax or move the target.
+- JOINT_LIMIT (warning): an elbow or knee past its 150° hinge, or bent backward in FK — key the other way or move the target.
+- POLE_FLIP (warning): the pole is on the limb line, or the knee or elbow flips between frames — move the pole, or drop the pole track for the automatic one.
+- FOOT_SLIDE (warning): a pinned end moved more than 1 cm — keep the pin in reach, with ikfk at 1.
+- GROUND_PENETRATION (warning): a foot's heel, ball or toe below the ground — raise the target or the cog.
+- SPACE_POP (warning): a limb's space changed and its target jumped — key the target in the new space on that frame.
 
 ## Pages
 
