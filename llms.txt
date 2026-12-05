@@ -421,6 +421,10 @@ returns the clip as it was before it):
 - clean { tolerance? } — drop keys that change nothing: { "op": "clean" }
 - setRange { range, fps? }: { "op": "setRange", "range": [0, 47] }
 - setExport { ...export settings }: { "op": "setExport", "loop": true, "rootMotion": { "xz": true, "yaw": true } }
+- deleteKey { track | control, frame } — the key on that frame (a control: every track it keys): { "op": "deleteKey", "control": "armL", "frame": 15 }
+- moveKey { track | control, frame, to } — a key to another frame, replacing any key there: { "op": "moveKey", "track": "spine.bend", "frame": 15, "to": 18 }
+- setInterp { track | control, frame, interp, tangents? } — the key's interpolation; bezier takes [in, out] slopes per frame: { "op": "setInterp", "track": "spine.bend", "frame": 15, "interp": "bezier", "tangents": [0, 0.5] }
+- rename { name }: { "op": "rename", "name": "wave" }
 
 setSpace, constrain (beyond pins), mirror, blend and loopify are a later
 phase and return an error saying so; the exporter's --mirror and --loop
@@ -454,6 +458,7 @@ block it only with --strict; exit code 2 when blocked.
 - <https://icosahedra.com/bake/> — normal, height, AO, thickness and bent-normal maps from a high mesh onto a low mesh, cage editor, lit preview
 - <https://icosahedra.com/mesh/> — FBX, OBJ, glTF or GLB into a venus .mesh, with a report and a preview of what the engine loads
 - <https://icosahedra.com/anim/> — FBX takes onto a rig as venus .anim clips: trim, loop (with a suggested loop), mirror, additive, root motion, events, the rig posed by the engine's own sampler
+- <https://icosahedra.com/rig/> — the control rig with a face: pose a .mesh character (or the sample mannequin) with IK/FK handles, key it on a timeline with curves, run verbs, save the ico-clip and bake the .anim and FBX take; the clip is the one `ico rig` reads
 - <https://icosahedra.com/cli/> — the above for people, and the page that carries `window.ico`
 - <https://icosahedra.com/cli/README.md> — layout, the three places CLI output differs from the page, how it is tested
 - <https://icosahedra.com/credits/> — third-party notices and licenses
