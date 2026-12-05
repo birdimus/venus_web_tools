@@ -81,7 +81,7 @@ async function loadCharacter(kind, file = null) {
   state.loading = true;
   const label = file ? file.name : 'the sample mannequin';
   setStatus(`Reading ${label}…`, 'busy');
-  $('stageTitle').textContent = `Loading ${file ? file.name : 'the mannequin'}`;
+  if (hasGL) $('stageTitle').textContent = `Loading ${file ? file.name : 'the mannequin'}`;
   try {
     let msg = { type: 'character', kind }, transfers = [];
     if (file) {
@@ -111,7 +111,7 @@ async function loadCharacter(kind, file = null) {
     if (!poser.solver) {
       setStatus(`${r.name}: the skeleton cannot be rigged; see the notes under the drop`, 'error');
       $('stage').classList.remove('is-ready');
-      $('stageTitle').textContent = 'This skeleton cannot be rigged';
+      if (hasGL) $('stageTitle').textContent = 'This skeleton cannot be rigged';
       return;
     }
     $('stage').classList.add('is-ready');
@@ -164,10 +164,25 @@ function commit(ops, { quiet = false } = {}) {
   else if (!quiet) setStatus(describe(ops));
   return r;
 }
+const POSE_NAMES = { tpose: 'the T-pose', apose: 'the A-pose', idle: 'the idle pose', crouch: 'the crouch', sit: 'the sitting pose' };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const handName = h => (h === 'handL' ? 'the left hand' : 'the right hand');
+// The status line after an edit, in words: every op the page commits.
 function describe(ops) {
-  const o = ops[0];
-  if (o.op === 'key') return `Keyed ${o.track} on frame ${o.frame}${ops.length > 1 ? ` and ${ops.length - 1} more` : ''}`;
-  return `${o.op}${ops.length > 1 ? ` and ${ops.length - 1} more` : ''}`;
+  const o = ops[0], n = ops.length, more = n > 1 ? ` and ${n - 1} more` : '';
+  switch (o.op) {
+    case 'key': return `Keyed ${o.track} on frame ${o.frame}${more}`;
+    case 'setPose': return `Keyed ${POSE_NAMES[o.pose] || o.pose} on frame ${o.frame}`;
+    case 'handPose': return `Keyed the ${o.preset} hand on ${n > 1 ? 'both hands' : handName(o.hand)}, frame ${o.frame}`;
+    case 'deleteKey': return n > 1 ? `Deleted ${plural(n, 'key')}` : `Deleted the ${o.control || o.track} key on frame ${o.frame}`;
+    case 'moveKey': return `Moved ${plural(n, 'key')} by ${o.to - o.frame > 0 ? '+' : ''}${o.to - o.frame} frame${Math.abs(o.to - o.frame) === 1 ? '' : 's'}`;
+    case 'setInterp': return n > 1 ? `Set ${plural(n, 'key')} to ${o.interp}` : `Set the ${o.track} key on frame ${o.frame} to ${o.interp}`;
+    case 'matchIkFk': return `Matched ${o.limb}'s ${o.direction === 'ikToFk' ? 'IK to its FK' : 'FK to its IK'} on frame ${o.frame}`;
+    case 'rename': return `Renamed the clip ${o.name}`;
+    case 'setRange': return `Frames ${o.range[0]}–${o.range[1]} at ${o.fps} fps`;
+    case 'setExport': return 'Export settings changed';
+    default: return `${o.op}${more}`;
+  }
 }
 function undo() {
   if (!state.undo.length) return;
@@ -260,7 +275,10 @@ const viewport = !hasGL ? { update() {}, dragging: () => false } : createViewpor
     commit(ops) { commit(ops); },
   },
 });
-if (!hasGL) $('stageNote').textContent = 'This browser has no WebGL2, which the viewport needs.';
+if (!hasGL) {
+  $('stageTitle').textContent = 'No WebGL2';
+  $('stageNote').textContent = 'This browser cannot draw the viewport. Posing from the panel, the timeline, saving and baking still work.';
+}
 
 // ---------- the timeline ----------
 const timeline = createTimeline($('timeline'), {
