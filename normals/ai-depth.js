@@ -15,11 +15,37 @@ const MODEL_PATH = '/normals/models/';
 const DEPTH_MODEL_ID = 'onnx-community/depth-anything-v2-small';
 const MODEL_INPUT_SIZE = 518;
 
-// Transformers.js picks the non-asyncify ONNX Runtime build on Safari; this mirrors its test.
+// Transformers.js 4.2 picks the plain ONNX Runtime build on Safari; this mirrors its test.
+// That build has no WebGPU execution provider, so asking it for WebGPU fails with
+// "webgpuInit is not a function", whatever the browser itself supports.
 function isSafari() {
   const ua = navigator.userAgent, vendor = navigator.vendor || '';
   return vendor.includes('Apple') && !/CriOS|FxiOS|EdgiOS|OPiOS|mercury|brave/i.test(ua) &&
     !ua.includes('Chrome') && !ua.includes('Android');
+}
+
+// Imports the runtime and points it at the local model and ONNX Runtime files. A non-empty
+// `instance` (a query string, which every host here ignores) is a different module
+// specifier, so it gets a module instance of its own: see the WebGPU fallback in load().
+async function importRuntime(instance = '') {
+  let mod, vendored = true;
+  try {
+    mod = await import(LOCAL_RUNTIME_URL + instance);
+  } catch (_) {
+    vendored = false;
+    mod = await import(REMOTE_RUNTIME_URL + instance);
+  }
+  const env = mod.env;
+  env.allowLocalModels = true;
+  env.allowRemoteModels = true;
+  env.localModelPath = MODEL_PATH;
+  // Only point ONNX Runtime at our copy when the rest of the vendor directory is there
+  // too; otherwise leave the runtime's own default, which resolves against the CDN.
+  if (vendored) {
+    const ort = isSafari() ? 'ort-wasm-simd-threaded' : 'ort-wasm-simd-threaded.asyncify';
+    env.backends.onnx.wasm.wasmPaths = { wasm: `${ORT_DIR}${ort}.wasm`, mjs: `${ORT_DIR}${ort}.mjs` };
+  }
+  return mod;
 }
 
 // onStatus(text) receives progress lines for the UI.
@@ -41,31 +67,15 @@ export function createDepthEstimator({ onStatus }) {
 
   // fp16 on WebGPU when the adapter has shader-f16; otherwise the q8 model on WASM. WebGPU
   // without f16 gains nothing from q8 (its integer matmuls are not GPU-accelerated), and the
-  // fp32 model is not shipped.
+  // fp32 model is not shipped. Safari always takes WASM: its ONNX Runtime build has no
+  // WebGPU provider (see isSafari).
   async function load() {
     if (model) return;
     onStatus('LOADING AI RUNTIME');
-    let mod, vendored = true;
-    try {
-      mod = await import(LOCAL_RUNTIME_URL);
-    } catch (_) {
-      vendored = false;
-      mod = await import(REMOTE_RUNTIME_URL);
-    }
-    RawImage = mod.RawImage;
-    const env = mod.env;
-    env.allowLocalModels = true;
-    env.allowRemoteModels = true;
-    env.localModelPath = MODEL_PATH;
-    // Only point ONNX Runtime at our copy when the rest of the vendor directory is there
-    // too; otherwise leave the runtime's own default, which resolves against the CDN.
-    if (vendored) {
-      const ort = isSafari() ? 'ort-wasm-simd-threaded' : 'ort-wasm-simd-threaded.asyncify';
-      env.backends.onnx.wasm.wasmPaths = { wasm: `${ORT_DIR}${ort}.wasm`, mjs: `${ORT_DIR}${ort}.mjs` };
-    }
+    let mod = await importRuntime();
 
     let f16 = false;
-    if (navigator.gpu) {
+    if (navigator.gpu && !isSafari()) {
       try {
         const adapter = await navigator.gpu.requestAdapter();
         f16 = !!(adapter && adapter.features.has('shader-f16'));
@@ -78,12 +88,17 @@ export function createDepthEstimator({ onStatus }) {
       } catch (err) {
         console.warn('WebGPU depth model failed, falling back to WASM', err);
         onStatus('WEBGPU FAILED · TRYING CPU');
+        // Transformers.js queues every session creation on one promise chain, and a link
+        // that rejects leaves the chain rejected: this instance would hand the WASM session
+        // the same WebGPU error without trying it. A second instance has a chain of its own.
+        mod = await importRuntime('?wasm');
       }
     }
     if (!model) {
       model = await mod.AutoModel.from_pretrained(DEPTH_MODEL_ID, { device: 'wasm', dtype: 'q8', progress_callback: onProgress });
       device = 'wasm'; dtype = 'q8';
     }
+    RawImage = mod.RawImage;
     processor = await mod.AutoProcessor.from_pretrained(DEPTH_MODEL_ID, { progress_callback: onProgress });
     if (processor.feature_extractor) processor.feature_extractor.size = { width: MODEL_INPUT_SIZE, height: MODEL_INPUT_SIZE };
     onStatus(`MODEL READY · ${label()}`);
