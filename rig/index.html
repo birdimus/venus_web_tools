@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
+  <title>Rig Animator · ICO Graphics</title>
+  <meta name="description" content="Pose and key a character on a control rig: IK and FK limbs, foot roll, fingers, look-at and pins, a dope sheet and curves, then bake to a venus .anim byte-identical to ico rig. Nothing is uploaded." />
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/shared/fonts/azeret-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/shared/tokens.css" />
+  <link rel="stylesheet" href="/shared/base.css" />
+  <link rel="stylesheet" href="/shared/components.css" />
+  <link rel="stylesheet" href="/rig/rig.css" />
+</head>
+<body>
+  <!-- shared:header -->
+  <header class="suitebar">
+    <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
+    <nav class="suite-nav" aria-label="Tools">
+      <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
+      <a href="/mesh/">Mesh</a>
+      <a href="/anim/">Anim</a>
+      <a href="/rig/" aria-current="page">Rig</a>
+    </nav>
+  </header>
+  <!-- /shared:header -->
+
+  <main class="shell">
+    <h1 class="visually-hidden">Rig Animator</h1>
+    <div class="workbench">
+      <aside class="toolrail panel" aria-label="Character and clip">
+        <section class="rail-section" aria-labelledby="charHeading">
+          <div class="section-heading"><span>01</span><h2 id="charHeading">Character</h2></div>
+          <label class="drop" id="charDrop">
+            <input id="charFile" type="file" accept=".mesh,.fbx,.gltf,.glb" aria-label="Choose the character" />
+            <span class="drop-art" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.5"/><path d="M12 6v7m0 0-4 7m4-7 4 7M5 9h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="drop-copy">
+              <strong>Character</strong>
+              <small id="charName">A venus .mesh, or a skinned FBX or glTF</small>
+            </span>
+          </label>
+          <button class="btn btn-secondary btn-sm btn-block" id="loadSample" type="button">Load the sample mannequin</button>
+          <dl class="meta-grid source-meta">
+            <dt>Bones</dt><dd id="metaBones">—</dd>
+            <dt>Roles</dt><dd id="metaRoles">—</dd>
+            <dt>Vertices</dt><dd id="metaVerts">—</dd>
+          </dl>
+          <ul class="health-list" id="charHealth"></ul>
+          <p class="note" id="charNote">Bones get roles from their names: VRM, Unreal, Mixamo, Biped or Blender.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="clipHeading">
+          <div class="section-heading"><span>02</span><h2 id="clipHeading">Clip</h2></div>
+          <div class="btn-grid clip-files">
+            <button class="btn btn-secondary btn-sm" id="newClip" type="button">New</button>
+            <label class="btn btn-secondary btn-sm file-btn"><input id="clipFile" type="file" accept=".json,application/json" aria-label="Open a .clip.json" />Open</label>
+            <button class="btn btn-secondary btn-sm" id="saveClip" type="button">Save</button>
+          </div>
+          <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" value="clip" /></label>
+          <div class="field-grid clip-grid">
+            <label class="field"><span>FPS</span><input id="clipFps" type="number" min="1" max="1000" step="1" value="30" inputmode="numeric" /></label>
+            <label class="field"><span>First</span><input id="clipFirst" type="number" step="1" value="0" inputmode="numeric" /></label>
+            <label class="field"><span>Last</span><input id="clipLast" type="number" step="1" value="29" inputmode="numeric" /></label>
+          </div>
+          <p class="note" id="clipNote">The clip is an ico-clip: the same file ico rig and ico.rig() read and write.</p>
+        </section>
+
+        <section class="rail-section" aria-labelledby="posesHeading">
+          <div class="section-heading"><span>03</span><h2 id="posesHeading">Poses</h2></div>
+          <div class="btn-grid pose-grid" id="poseButtons">
+            <button class="btn btn-secondary btn-xs" type="button" data-pose="tpose">T-pose</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-pose="apose">A-pose</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-pose="idle">Idle</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-pose="crouch">Crouch</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-pose="sit">Sit</button>
+          </div>
+          <p class="note">Keys the pose's controls at the playhead; the rest stay as they are.</p>
+          <div class="control-group">
+            <h3>Hands</h3>
+            <div class="seg" role="radiogroup" aria-label="Which hand">
+              <label><input type="radio" name="presetHand" value="both" checked /><span>Both</span></label>
+              <label><input type="radio" name="presetHand" value="handL" /><span>Left</span></label>
+              <label><input type="radio" name="presetHand" value="handR" /><span>Right</span></label>
+            </div>
+            <div class="btn-grid pose-grid" id="handButtons">
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="relaxed">Relaxed</button>
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="fist">Fist</button>
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="point">Point</button>
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="grip">Grip</button>
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="pinch">Pinch</button>
+              <button class="btn btn-secondary btn-xs" type="button" data-preset="flat">Flat</button>
+            </div>
+            <div class="control">
+              <div class="control-head"><label for="presetWeight">Weight</label><output class="value" for="presetWeight" aria-live="off">1.00</output></div>
+              <input id="presetWeight" type="range" min="0" max="1" step="0.05" value="1" data-decimals="2" aria-label="How far toward the preset" />
+            </div>
+          </div>
+        </section>
+
+        <section class="rail-section" aria-labelledby="bakeHeading">
+          <div class="section-heading"><span>04</span><h2 id="bakeHeading">Bake</h2></div>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Loop</strong><small>Write the clip as a cycle.</small></span>
+            <span class="switch"><input id="exLoop" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <div class="control-group">
+            <h3>Root motion</h3>
+            <div class="check-list">
+              <label class="check"><input type="checkbox" name="rootMotion" value="xz" /><span>Planar travel</span></label>
+              <label class="check"><input type="checkbox" name="rootMotion" value="y" /><span>Height</span></label>
+              <label class="check"><input type="checkbox" name="rootMotion" value="yaw" /><span>Yaw</span></label>
+            </div>
+          </div>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Strict</strong><small>Warnings block the bake, as ico rig --strict.</small></span>
+            <span class="switch"><input id="strict" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <button class="btn btn-primary btn-block" id="bake" type="button" disabled>Bake</button>
+          <div class="btn-grid">
+            <button class="btn btn-secondary btn-sm" id="dlAnim" type="button" disabled>venus .anim</button>
+            <button class="btn btn-secondary btn-sm" id="dlFbx" type="button" disabled>FBX take</button>
+          </div>
+          <p class="note" id="bakeNote">The bake solves every frame and writes the .anim through venus's exporter, so it is the file ico rig writes.</p>
+        </section>
+      </aside>
+
+      <section class="panel pane viewport-pane" aria-label="Viewport">
+        <div class="pane-head">
+          <div class="seg tool-seg" role="radiogroup" aria-label="Tool">
+            <label title="Move (W)"><input type="radio" name="tool" value="move" checked /><span>Move</span></label>
+            <label title="Rotate (E)"><input type="radio" name="tool" value="rotate" /><span>Rotate</span></label>
+          </div>
+          <select id="gizmoSpace" aria-label="Gizmo axes" title="The axes the gizmo turns and moves along">
+            <option value="world">World</option>
+            <option value="local">Local</option>
+            <option value="parent">Parent</option>
+          </select>
+          <label class="check" title="The frames before and after, as stick figures"><input type="checkbox" id="onion" /><span>Onion</span></label>
+          <label class="check" title="Play the last bake through venus's own sampler"><input type="checkbox" id="showBaked" disabled /><span>Baked</span></label>
+          <label class="check"><input type="checkbox" id="wireframe" /><span>Wire</span></label>
+        </div>
+        <div class="stage preview-stage" id="stage">
+          <canvas id="previewCanvas" tabindex="0" aria-label="The character, posed; pick a handle to select its control"></canvas>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div class="empty">
+            <div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.5"/><path d="M12 6v7m0 0-4 7m4-7 4 7M5 9h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <strong id="stageTitle">Loading the mannequin</strong>
+              <span id="stageNote">Drop a venus .mesh or a skinned FBX or glTF to pose your own character.</span>
+            </div>
+          </div>
+        </div>
+        <div class="pane-body transport" role="group" aria-label="Transport">
+          <button class="btn btn-secondary btn-sm" id="playPause" type="button" aria-pressed="false" title="Space">Play</button>
+          <button class="btn btn-secondary btn-sm" id="frameBack" type="button" aria-label="Previous frame" title="←">‹</button>
+          <button class="btn btn-secondary btn-sm" id="frameForward" type="button" aria-label="Next frame" title="→">›</button>
+          <output class="transport-time" id="timeReadout" aria-live="off">—</output>
+          <button class="btn btn-secondary btn-sm" id="keyControl" type="button" title="Key every channel of the selected control at the playhead (K)">Key</button>
+          <button class="btn btn-ghost btn-sm" id="undo" type="button" disabled title="Ctrl+Z">Undo</button>
+          <button class="btn btn-ghost btn-sm" id="redo" type="button" disabled title="Ctrl+Shift+Z">Redo</button>
+        </div>
+        <div class="timeline-block">
+          <div class="timeline-head">
+            <div class="tabs view-tabs" role="radiogroup" aria-label="Timeline view">
+              <label><input type="radio" name="timelineView" value="dope" checked /><span>Dope sheet</span></label>
+              <label><input type="radio" name="timelineView" value="curves" /><span>Curves</span></label>
+            </div>
+            <select id="keyInterp" aria-label="The selected key's interpolation" disabled>
+              <option value="auto">Auto (clamped)</option>
+              <option value="linear">Linear</option>
+              <option value="step">Step</option>
+              <option value="bezier">Bezier</option>
+            </select>
+            <button class="btn btn-ghost btn-xs" id="deleteKeys" type="button" disabled title="Delete">Delete keys</button>
+          </div>
+          <canvas id="timeline" tabindex="0" role="application" aria-label="Timeline: drag the ruler to scrub, a diamond to move a key; in Curves, drag a key's value or its tangent handles"></canvas>
+        </div>
+        <div class="statusbar">
+          <span id="status" role="status">Loading the mannequin</span>
+          <span id="fileInfo">—</span>
+        </div>
+        <div class="pane-foot">
+          <span>Pick a handle and drag · drag empty space to orbit · right-drag pans · W move, E rotate, K key, Space plays, ←/→ step</span>
+        </div>
+      </section>
+
+      <aside class="panel pane inspector" aria-label="Inspector">
+        <div class="pane-head">
+          <div class="tabs" role="radiogroup" aria-label="Inspector section">
+            <label><input type="radio" name="inspector" value="control" checked /><span>Control</span></label>
+            <label><input type="radio" name="inspector" value="diagnostics" /><span>Checks <b id="diagCount"></b></span></label>
+            <label><input type="radio" name="inspector" value="script" /><span>Script</span></label>
+            <label><input type="radio" name="inspector" value="history" /><span>History</span></label>
+          </div>
+        </div>
+        <div class="report-body">
+          <section class="report-section" data-inspector="control" aria-label="Control">
+            <div class="picker" id="picker" role="group" aria-label="Pick a control">
+              <button type="button" data-control="lookAt" class="p-look">Look</button>
+              <button type="button" data-control="eyes" class="p-eyes">Eyes</button>
+              <button type="button" data-control="head" class="p-head">Head</button>
+              <button type="button" data-control="jaw" class="p-jaw">Jaw</button>
+              <button type="button" data-control="neck" class="p-neck">Neck</button>
+              <button type="button" data-control="shoulderR" class="p-shR">Shoulder</button>
+              <button type="button" data-control="shoulderL" class="p-shL">Shoulder</button>
+              <button type="button" data-control="armR" class="p-armR">Arm R</button>
+              <button type="button" data-control="chest" class="p-chest">Chest</button>
+              <button type="button" data-control="armL" class="p-armL">Arm L</button>
+              <button type="button" data-control="handR" class="p-handR">Hand R</button>
+              <button type="button" data-control="spine" class="p-spine">Spine</button>
+              <button type="button" data-control="handL" class="p-handL">Hand L</button>
+              <button type="button" data-control="hips" class="p-hips">Hips</button>
+              <button type="button" data-control="cog" class="p-cog">Body</button>
+              <button type="button" data-control="legR" class="p-legR">Leg R</button>
+              <button type="button" data-control="legL" class="p-legL">Leg L</button>
+              <button type="button" data-control="footR" class="p-footR">Foot R</button>
+              <button type="button" data-control="footL" class="p-footL">Foot L</button>
+              <button type="button" data-control="root" class="p-root">Root</button>
+            </div>
+            <div class="picker-tools">
+              <button class="btn btn-ghost btn-xs" id="selectMirror" type="button" title="The same control on the other side">Mirror side</button>
+              <button class="btn btn-ghost btn-xs" id="selectLimb" type="button" title="The limb a hand or foot belongs to, or its hand or foot">Limb ↔ end</button>
+            </div>
+            <h3 class="report-title" id="controlTitle">No control selected</h3>
+            <div class="limb-switch" id="limbSwitch" hidden>
+              <div class="control">
+                <div class="control-head"><label for="ikfk">FK ↔ IK</label><output class="value" for="ikfk" aria-live="off">0.00</output></div>
+                <input id="ikfk" type="range" min="0" max="1" step="0.01" value="0" data-decimals="2" aria-label="0 FK, 1 IK; keyed as a step" />
+              </div>
+              <div class="btn-grid">
+                <button class="btn btn-secondary btn-xs" id="toIK" type="button" title="Put the IK target and pole on the FK pose, then key IK: no pop">Switch to IK</button>
+                <button class="btn btn-secondary btn-xs" id="toFK" type="button" title="Copy the IK pose onto the FK controls, then key FK: no pop">Switch to FK</button>
+              </div>
+              <p class="note">The switches match the pose first, so the limb does not move.</p>
+            </div>
+            <div class="channels" id="channels"></div>
+            <p class="note" id="channelNote">◆ keyed on this frame · ◇ keyed elsewhere · an edit keys the playhead.</p>
+          </section>
+          <section class="report-section" data-inspector="diagnostics" aria-label="Checks">
+            <p class="note" id="diagNote">Every frame is solved as you edit; what it finds is listed here. Pick one to jump to it.</p>
+            <ul class="diag-list" id="diagList"></ul>
+          </section>
+          <section class="report-section" data-inspector="script" aria-label="Script">
+            <p class="note">Verbs as JSON, the list ico rig --ops takes. They edit this clip, and Undo takes them back.</p>
+            <textarea id="script" spellcheck="false" rows="12" aria-label="Verbs as JSON">[
+  { "op": "reach", "limb": "armL", "frame": 0, "position": [0.35, 1.3, 0.35] },
+  { "op": "handPose", "hand": "handL", "frame": 0, "preset": "point" }
+]</textarea>
+            <button class="btn btn-secondary btn-sm btn-block" id="runScript" type="button">Run</button>
+            <ul class="diag-list" id="scriptResult"></ul>
+          </section>
+          <section class="report-section" data-inspector="history" aria-label="History">
+            <p class="note">Every edit is a verb, recorded in the clip's meta.history as an agent's would be.</p>
+            <ol class="history-list" id="historyList"></ol>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <template id="chanRow"><div class="chan-row"><button class="key-mark" type="button" data-action="key" aria-label="Key this channel"></button><span class="chan-name"></span><span class="chan-edit"></span></div></template>
+  <template id="diagItem"><li><button type="button" class="diag-item"><span class="health-dot" aria-hidden="true"></span><span class="diag-text"></span></button></li></template>
+  <template id="healthItem"><li><span class="health-dot" aria-hidden="true"></span><span class="health-text"></span></li></template>
+
+  <!-- shared:footer -->
+  <footer class="suitefoot"><a href="/cli/">CLI</a><a href="/credits/">Credits &amp; licenses</a></footer>
+  <!-- /shared:footer -->
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

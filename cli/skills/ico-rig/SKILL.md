@@ -30,7 +30,7 @@ ico rig --help             # the full flag table with defaults
 - `--ops ops.json`: a JSON list of verbs applied first — `key`, `setPose`,
   `reach`, `plantFoot`, `rollFoot`, `lookAt`, `bendSpine`, `handPose`,
   `matchIkFk`, `hold`, `moveBody`, `retime`, `clean`, `setRange`,
-  `setExport`. Each compiles to ordinary keys or pins and is recorded in
+  `setExport`, `deleteKey`, `moveKey`, `setInterp`, `rename`. Each compiles to ordinary keys or pins and is recorded in
   `meta.history`. `--save out.clip.json` keeps the edited clip.
 - `--check`: solve and report the diagnostics, bake nothing. `--strict`:
   warnings block the bake as errors do.

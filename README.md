@@ -11,6 +11,7 @@ Static site for game-dev graphics tools (icosahedra.com, "ICO Graphics"). Everyt
 - `/bake/` — Texture Baker (high + low mesh as OBJ, glTF, FBX or venus .mesh → normal, height, AO, thickness and bent-normal maps; MikkTSpace, cage editor, lit preview)
 - `/mesh/` — Mesh Importer (FBX, OBJ, glTF or GLB → venus `.mesh`, byte-identical to `venus-mesh-tool`; six preview views, health report, `.mesh` viewer)
 - `/anim/` — Animation Importer (a rig plus FBX takes → venus `.anim` clips, byte-identical to `venus-mesh-tool anim`: trim, a suggested loop, loop frame or crossfade, mirror, additive, root motion, events; the rig posed by the engine's own sampler; `.anim` viewer)
+- `/rig/` — Rig Animator (pose a `.mesh` character, or the sample mannequin, with IK/FK handles; key it on a dope sheet and curves; save the `ico-clip`; bake the venus `.anim` and its FBX take through the same exporter as `/anim/`)
 - `/cli/` — the tools without their interface: `ico.run` and `ico.<tool>` on the page for a browser, install instructions for a shell
 - `/credits/` — third-party notices and licenses (msdfgen port, AI depth model and runtime, papers, fonts)
 

@@ -99,34 +99,28 @@ function footBounds(arrays, sk, roles, side) {
   return count ? { minY, minAlong, maxAlong } : null;
 }
 
-export function createRig(mod, meshBytes, { name = 'character.mesh', boneMap = null } = {}) {
-  const file = mod.openFile(meshBytes);
-  try {
-    const sk = readMeshSkeleton(meshBytes);
-    const engine = file.skeleton();
-    if (JSON.stringify(engine.names) !== JSON.stringify(sk.names) || JSON.stringify(Array.from(engine.parents)) !== JSON.stringify(sk.parents)) {
-      throw new Error(`${name}: the skeleton read from the file disagrees with venus's reader`);
-    }
-    if (!sk.names.length) throw new Error(`${name}: the mesh has no skeleton; export it from a skinned source`);
-    const { roles, notes } = assignRoles(sk.names, sk.parents, boneMap);
-    const diagnostics = checkSkeleton(sk, roles, name).map(d => ({ ...d }));
-    let arrays = null;
-    try { arrays = file.arrays(); } catch { arrays = null; }
-    const pivots = {};
-    for (const side of ['left', 'right']) {
-      const bounds = arrays ? footBounds(arrays, sk, roles, side) : null;
-      const p = footPivots(sk, roles, side, bounds);
-      if (p) pivots[side] = p;
-    }
-    const ok = !diagnostics.some(d => d.severity === 'error');
-    const solver = ok ? createSolver(sk, roles, { pivots }) : null;
-    const locals0 = bindLocals(sk);
-    const anim = animationOf(mod);
-    return makeRig({ mod, anim, file, sk, roles, notes, diagnostics, pivots, solver, locals0, name });
-  } catch (e) { file.free(); throw e; }
-}
-
-function makeRig({ mod, anim, file, sk, roles, notes, diagnostics, pivots, solver, locals0, name }) {
+// The rig without the exporter: the skeleton read from the .mesh bytes by
+// hand, its roles, pivots and solver, and every frame's solve. No wasm, so
+// the page poses on the main thread while the bake runs in its worker. Pass
+// the mesh's decoded arrays (mesh-job's file.arrays()) for the foot pivots;
+// without them the pivots come from the bones alone.
+//
+//   const poser = createPoser(meshBytes, { name, boneMap, arrays });
+//   const session = poser.session(clip);  // one evaluator for many frames
+//   const pose = session.pose(12);        // { W, P, limbs, diags, ... }
+export function createPoser(meshBytes, { name = 'character.mesh', boneMap = null, arrays = null, skeleton = null } = {}) {
+  const sk = skeleton || readMeshSkeleton(meshBytes);
+  if (!sk.names.length) throw new Error(`${name}: the mesh has no skeleton; export it from a skinned source`);
+  const { roles, notes } = assignRoles(sk.names, sk.parents, boneMap);
+  const diagnostics = checkSkeleton(sk, roles, name).map(d => ({ ...d }));
+  const pivots = {};
+  for (const side of ['left', 'right']) {
+    const bounds = arrays ? footBounds(arrays, sk, roles, side) : null;
+    const p = footPivots(sk, roles, side, bounds);
+    if (p) pivots[side] = p;
+  }
+  const ok = !diagnostics.some(d => d.severity === 'error');
+  const solver = ok ? createSolver(sk, roles, { pivots }) : null;
   const need = () => { if (!solver) throw new Error(`${name}: the skeleton has errors; ${diagnostics.filter(d => d.severity === 'error').map(d => d.message).join('; ')}`); };
 
   // Pins per frame: { limb: { position (world), weight } }. A pin with no
@@ -173,6 +167,59 @@ function makeRig({ mod, anim, file, sk, roles, notes, diagnostics, pivots, solve
   }
 
   function check(clip) { return { diagnostics: run(clip).diagnostics }; }
+
+  // One frame's pose: world rotations and positions per bone, and each
+  // limb's FK and IK solutions (the verbs' matchIkFk reads these).
+  function pose(clip, frame) {
+    need();
+    const ev = evaluator(clip);
+    return solver.solve(ev, frame, pinsOf(clip, ev)(frame));
+  }
+
+  // One clip, many frames: the evaluator and the pins built once. A frame
+  // may be fractional (the page plays between keys); pins hold on whole ones.
+  function session(clip) {
+    need();
+    const ev = evaluator(clip);
+    const pins = pinsOf(clip, ev);
+    return { clip, ev, pose: (frame) => solver.solve(ev, frame, pins(Math.round(frame))) };
+  }
+
+  function inspect() {
+    const role = Object.fromEntries(Object.entries(roles).sort((a, b) => a[1] - b[1]).map(([r, i]) => [r, sk.names[i]]));
+    const unroled = sk.names.filter((_, i) => !Object.values(roles).includes(i));
+    const round = (v) => v.map(x => Math.round(x * 1e4) / 1e4);
+    const restOffsets = Object.fromEntries(Object.entries(roles).sort((a, b) => a[1] - b[1]).map(([r, i]) => [r, round(sk.bind[i].q)]));
+    const feet = Object.fromEntries(Object.entries(pivots).map(([s, p]) => [s, { heel: round(p.heel), ball: round(p.ball), tip: round(p.tip) }]));
+    const limbs = solver ? Object.fromEntries(Object.entries(solver.limbs).map(([c, l]) => [c, { upper: Math.round(l.l1 * 1e4) / 1e4, lower: Math.round(l.l2 * 1e4) / 1e4, restTarget: round(sk.bind[l.E].t) }])) : {};
+    return { mesh: name, bones: sk.names.length, roles: role, unroled, notes, pivots: feet, limbs, restOffsets, diagnostics };
+  }
+
+  return {
+    name, skeleton: sk, roles, notes, pivots, diagnostics, solver,
+    restTarget: (c) => (solver ? solver.restTarget(c) : null),
+    run, check, pose, session, inspect,
+  };
+}
+
+export function createRig(mod, meshBytes, { name = 'character.mesh', boneMap = null } = {}) {
+  const file = mod.openFile(meshBytes);
+  try {
+    const sk = readMeshSkeleton(meshBytes);
+    const engine = file.skeleton();
+    if (JSON.stringify(engine.names) !== JSON.stringify(sk.names) || JSON.stringify(Array.from(engine.parents)) !== JSON.stringify(sk.parents)) {
+      throw new Error(`${name}: the skeleton read from the file disagrees with venus's reader`);
+    }
+    if (!sk.names.length) throw new Error(`${name}: the mesh has no skeleton; export it from a skinned source`);
+    let arrays = null;
+    try { arrays = file.arrays(); } catch { arrays = null; }
+    const poser = createPoser(meshBytes, { name, boneMap, arrays, skeleton: sk });
+    return makeRig({ mod, anim: animationOf(mod), file, poser, locals0: bindLocals(sk), name });
+  } catch (e) { file.free(); throw e; }
+}
+
+function makeRig({ mod, anim, file, poser, locals0, name }) {
+  const { skeleton: sk, roles, solver, run } = poser;
 
   // The take: every bone's bind locals as its static Lcl, R curves where a
   // bone turns away from its bind, T curves on the root, the hips and any
@@ -237,28 +284,10 @@ function makeRig({ mod, anim, file, sk, roles, notes, diagnostics, pivots, solve
     } finally { source.free(); }
   }
 
-  // One frame's pose: world rotations and positions per bone, and each
-  // limb's FK and IK solutions (the verbs' matchIkFk reads these).
-  function pose(clip, frame) {
-    need();
-    const ev = evaluator(clip);
-    return solver.solve(ev, frame, pinsOf(clip, ev)(frame));
-  }
-
-  function inspect() {
-    const role = Object.fromEntries(Object.entries(roles).sort((a, b) => a[1] - b[1]).map(([r, i]) => [r, sk.names[i]]));
-    const unroled = sk.names.filter((_, i) => !Object.values(roles).includes(i));
-    const round = (v) => v.map(x => Math.round(x * 1e4) / 1e4);
-    const restOffsets = Object.fromEntries(Object.entries(roles).sort((a, b) => a[1] - b[1]).map(([r, i]) => [r, round(sk.bind[i].q)]));
-    const feet = Object.fromEntries(Object.entries(pivots).map(([s, p]) => [s, { heel: round(p.heel), ball: round(p.ball), tip: round(p.tip) }]));
-    const limbs = solver ? Object.fromEntries(Object.entries(solver.limbs).map(([c, l]) => [c, { upper: Math.round(l.l1 * 1e4) / 1e4, lower: Math.round(l.l2 * 1e4) / 1e4, restTarget: round(sk.bind[l.E].t) }])) : {};
-    return { mesh: name, bones: sk.names.length, roles: role, unroled, notes, pivots: feet, limbs, restOffsets, diagnostics };
-  }
-
   return {
-    name, skeleton: sk, roles, notes, pivots, diagnostics, solver, file,
-    restTarget: (c) => (solver ? solver.restTarget(c) : null),
-    check, bake, pose, inspect, exportParams,
+    name, skeleton: sk, roles, notes: poser.notes, pivots: poser.pivots, diagnostics: poser.diagnostics, solver, file, poser,
+    restTarget: poser.restTarget,
+    check: poser.check, bake, pose: poser.pose, session: poser.session, inspect: poser.inspect, exportParams,
     free() { file.free(); },
   };
 }

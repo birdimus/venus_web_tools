@@ -412,8 +412,9 @@ class LE {
   done() { return new Uint8Array(this.b); }
 }
 
-// A binary FBX 7.4 of the cube (8 control points, 6 quads), encoded by the
-// site's FBX writer (rig/lib/fbx-writer.js, which the rig's bake uses too).
+// A binary FBX 7.4 of the cube (8 control points, 6 quads), as fbxcel writes
+// one: magic, nodes with u32 end offsets, 13-byte end markers where a node has
+// children or no attributes, the implicit root's end, the standard footer.
 // Normals are per polygon vertex (Direct), UVs per polygon vertex through
 // UVIndex (IndexToDirect). The options grow the file around the same cube, so
 // every variant is the same 24 corners and their digests read across:
@@ -442,7 +443,29 @@ class LE {
 // and `animated`.
 export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = false, hierarchy = false, geometries = 1, oddities = false, animated = false, cycle = false } = {}) {
   if (cycle && (skinned || animated)) throw new Error('tinyFBX: cycle is its own rig and take');
-  const { node, P, props, model, finish } = fbxWriter();
+  const w = new LE();
+  w.str('Kaydara FBX Binary  ').u8(0).u8(0x1a).u8(0).u32(7400);
+  // node(name, attrs, children): attrs are [type, value]; children functions.
+  const node = (name, attrs, children = []) => {
+    const start = w.length;
+    w.u32(0).u32(attrs.length).u32(0).u8(name.length).str(name);
+    const a0 = w.length;
+    for (const [t, v] of attrs) {
+      w.u8(t.charCodeAt(0));
+      if (t === 'L') w.i64(v);
+      else if (t === 'I') w.i32(v);
+      else if (t === 'D') w.f64(v);
+      else if (t === 'S') { w.u32(v.length); w.str(v); }
+      else if (t === 'd') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.f64(x); }
+      else if (t === 'i') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.i32(x); }
+      else if (t === 'l') { w.u32(v.length).u32(0).u32(v.length * 8); for (const x of v) w.i64(x); }
+      else if (t === 'f') { w.u32(v.length).u32(0).u32(v.length * 4); for (const x of v) w.f32(x); }
+    }
+    w.at(start + 8, w.length - a0);
+    for (const c of children) c();
+    if (children.length || !attrs.length) for (let k = 0; k < 13; k++) w.u8(0);
+    w.at(start, w.length);
+  };
   // A layer element: its data per polygon vertex, through an index array when given.
   const layer = (kind, index, name, reference, dataName, data, indexName = null, indices = null) => () => node(kind, [['I', index]], [
     () => node('Version', [['I', 101]]),
@@ -452,6 +475,15 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
     () => node(dataName, [['d', data]]),
     ...(indices ? [() => node(indexName, [['i', indices]])] : []),
   ]);
+  // A Properties70 block of P nodes: name, type, label, flags, then f64 values (an
+  // integer value is written as ['I', v]).
+  const P = (name, type, label, flags, ...values) => () => node('P', [['S', name], ['S', type], ['S', label], ['S', flags], ...values.map(v => Array.isArray(v) ? v : ['D', v])]);
+  const props = (ps) => () => node('Properties70', [], ps);
+  const model = (id, name, subclass, ps = []) => () => node('Model', [['L', id], ['S', `${name}\0\x01Model`], ['S', subclass]], [
+    () => node('Version', [['I', 232]]),
+    ...(ps.length ? [props(ps)] : []),
+  ]);
+
   const positions = CUBE_CORNERS.flat();
   const pvi = [], faceNormals = [], uvIndex = [], faceColors = [];
   CUBE_FACES.forEach(([q, n], f) => {
@@ -612,7 +644,13 @@ export function tinyFBX({ normals = true, uvSets = 1, colors = false, skinned = 
   else if (animated || cycle) node('GlobalSettings', [], [props([P('TimeMode', 'enum', '', '', ['I', 6])])]);
   node('Objects', [], objects);
   node('Connections', [], conns);
-  return finish();
+  for (let k = 0; k < 13; k++) w.u8(0);
+  w.bytes([0xf0, 0xb1, 0xa2, 0x03, 0xd4, 0xc5, 0xd6, 0x67, 0xb8, 0x79, 0xfa, 0x8b, 0x1c, 0xfd, 0x2e, 0x7f]);
+  while (w.length % 16) w.u8(0);
+  w.u32(0).u32(7400);
+  for (let k = 0; k < 120; k++) w.u8(0);
+  w.bytes([0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29, 0x0b]);
+  return w.done();
 }
 
 // ---- The rig's fixture: a small humanoid. ----

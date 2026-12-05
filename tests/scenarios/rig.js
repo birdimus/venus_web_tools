@@ -286,5 +286,102 @@ export async function run(api) {
     out['verbs.needsRig'] = api.applyOps(start, [{ op: 'matchIkFk', limb: 'armL', frame: 0, direction: 'fkToIk' }]).diagnostics;
     rig.free();
   }
+
+  // ---------- the page's arithmetic: the sample, the poser, the handles ----------
+  {
+    // The sample character's skeleton is the test humanoid's.
+    const built = tinyHumanoid({}).bones;
+    const sample = api.HUMANOID.map(([role, , parent, t]) => ({ role, parent: api.HUMANOID.findIndex(r => r[0] === parent), t }));
+    out['page.sample.skeletonIsFixture'] = same(sample, built.map(b => ({ role: b.role, parent: b.parent, t: b.t }))) ? 'same table' : 'DIFFERS';
+    const fbx = api.sampleCharacterFBX();
+    out['page.sample.fbx'] = fbx;
+    out['page.sample.deterministic'] = same(Array.from(fbx), Array.from(api.sampleCharacterFBX())) ? 'same bytes' : 'DIFFERS';
+    const src = mod.open(api.SAMPLE_NAME, fbx);
+    let meshBytes, arrays;
+    try { meshBytes = src.export({}).bytes; } finally { src.free(); }
+    out['page.sample.mesh'] = meshBytes;
+    const file = mod.openFile(meshBytes);
+    try { arrays = file.arrays(); out['page.sample.counts'] = file.counts(); } finally { file.free(); }
+    const poser = api.createPoser(meshBytes, { name: 'mannequin.mesh', arrays });
+    out['page.sample.roles'] = Object.keys(poser.roles).length;
+    out['page.sample.diagnostics'] = poser.diagnostics;
+    out['page.sample.pivots'] = round(Object.values(poser.pivots).map(p => [p.heel, p.ball, p.tip]), 1e4);
+
+    // The poser agrees with the rig's own solve, and the rest skins to nothing.
+    const rig = api.createRig(mod, meshBytes, { name: 'mannequin.mesh' });
+    const idle = api.applyOps(api.emptyClip({ name: 'idle', fps: 30, frames: 10 }), [{ op: 'setPose', frame: 0, pose: 'idle' }, { op: 'reach', limb: 'armL', frame: 9, position: [0.35, 1.2, 0.3] }], rig).clip;
+    const session = poser.session(idle);
+    out['page.poser.matchesRig'] = gap(session.pose(9).P, rig.pose(idle, 9).P) === 0 ? 'identical' : 'DIFFERS';
+    out['page.poser.check'] = poser.check(idle).diagnostics;
+    const rest = session.pose(0) && poser.session(api.emptyClip({ name: 'rest', fps: 30, frames: 1 })).pose(0);
+    const dq0 = api.skinPose(rest, poser.solver.rest);
+    out['page.skin.rest'] = Array.from(dq0).every((x, i) => Math.abs(x - (i % 8 === 3 ? 1 : 0)) < 1e-6) ? 'identity' : 'NOT IDENTITY';
+    // A posed frame's dual quaternions carry each bone's rest joint to its posed place.
+    const posed = session.pose(9), dq = api.skinPose(posed, poser.solver.rest);
+    let far = 0;
+    posed.P.forEach((p, i) => {
+      const o = i * 8, r = [dq[o], dq[o + 1], dq[o + 2], dq[o + 3]], d = [dq[o + 4], dq[o + 5], dq[o + 6], dq[o + 7]];
+      const t = api.math.qmul(d, api.math.qconj(r)).slice(0, 3).map(x => 2 * x);
+      const q = api.math.add(api.math.qrot(r, poser.solver.rest.P0[i]), t);
+      far = Math.max(far, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
+    });
+    out['page.skin.joints'] = far < 1e-5 ? 'within 0.01 mm' : `OFF BY ${far}`;
+
+    // The handles on a frame, and the keys a drag writes.
+    const ctx = { poser, pose: posed, ev: session.ev, frame: 9 };
+    const list = api.handlesOf(ctx);
+    out['page.handles.ids'] = list.map(h => `${h.id}:${h.shape}:${h.move || '-'}:${h.rotate || '-'}`);
+    out['page.handles.at'] = round(list.map(h => h.at), 1e4);
+    const H = (id) => list.find(h => h.id === id);
+    out['page.handles.moveTarget'] = api.moveOps(ctx, H('armL.target'), [0.1, 0, 0]);
+    out['page.handles.moveCog'] = api.moveOps(ctx, H('cog'), [0, -0.1, 0]);
+    out['page.handles.movePole'] = api.moveOps(ctx, H('armL.pole'), [0, 0, -0.1]);
+    out['page.handles.moveLookAt'] = api.moveOps(ctx, H('lookAt'), [0, 0.2, 0]);
+    out['page.handles.rotateFk'] = api.rotateOps(ctx, H('armR.fkUpper'), [0, 0, 1], 30 * Math.PI / 180);
+    out['page.handles.rotateSpine'] = api.rotateOps(ctx, H('spine'), [1, 0, 0], 10 * Math.PI / 180);
+    out['page.handles.rotateHead'] = api.rotateOps(ctx, H('head'), [0, 1, 0], 20 * Math.PI / 180);
+    // A turn about a world axis, keyed, turns the bone by that much in the world.
+    {
+      const h = H('armR.fkUpper'), R = poser.roles.rightUpperArm;
+      const turned = api.applyOps(idle, api.rotateOps(ctx, h, [0, 0, 1], 30 * Math.PI / 180)).clip;
+      const W0 = posed.W[R], W1 = poser.session(turned).pose(9).W[R];
+      const want = api.math.qmul(api.math.qaxis([0, 0, 1], 30 * Math.PI / 180), W0);
+      out['page.handles.rotateExact'] = 1 - Math.abs(want[0] * W1[0] + want[1] * W1[1] + want[2] * W1[2] + want[3] * W1[3]) < 1e-8 ? '30° about world Z' : `OFF: ${W1}`;
+      // A move of the IK target moves the wrist by the drag.
+      const moved = api.applyOps(idle, api.moveOps(ctx, H('armL.target'), [0.05, 0, 0])).clip;
+      const a = posed.limbs.armL.ik.target, b = poser.session(moved).pose(9).limbs.armL.ik.target;
+      out['page.handles.moveExact'] = Math.abs(b[0] - a[0] - 0.05) < 1e-4 && Math.abs(b[1] - a[1]) < 1e-4 && Math.abs(b[2] - a[2]) < 1e-4 ? '5 cm along X' : `OFF: ${a} → ${b}`;
+    }
+    out['page.handles.gizmo'] = round(['world', 'parent', 'local'].map(m => api.gizmoFrame(ctx, H('armR.fkLower'), m)), 1e6);
+    out['page.handles.lines'] = api.boneLines(posed, poser.solver.parents).length;
+
+    // The verbs the page's timeline writes.
+    const keyed = api.applyOps(idle, [
+      { op: 'key', track: 'spine.bend', frame: 3, value: 10 },
+      { op: 'key', track: 'spine.bend', frame: 6, value: -5 },
+      { op: 'moveKey', track: 'spine.bend', frame: 3, to: 4 },
+      { op: 'setInterp', track: 'spine.bend', frame: 4, interp: 'bezier', tangents: [0, 2] },
+      { op: 'setInterp', control: 'armL', frame: 9, interp: 'linear' },
+      { op: 'rename', name: 'idle reach' },
+    ], rig);
+    out['page.verbs.clip'] = api.writeClip(keyed.clip);
+    out['page.verbs.diagnostics'] = keyed.diagnostics;
+    out['page.verbs.replace'] = api.applyOps(keyed.clip, [{ op: 'moveKey', track: 'spine.bend', frame: 4, to: 6 }]).diagnostics;
+    out['page.verbs.deleteControl'] = Object.keys(api.applyOps(keyed.clip, [{ op: 'deleteKey', control: 'armL', frame: 9 }]).clip.tracks).filter(t => t.startsWith('armL.'));
+    out['page.verbs.errors'] = [
+      [{ op: 'deleteKey', track: 'spine.bend', frame: 7 }],
+      [{ op: 'moveKey', track: 'spine.bend', frame: 7, to: 8 }],
+      [{ op: 'setInterp', track: 'armL.ikfk', frame: 0, interp: 'linear' }],
+      [{ op: 'setInterp', track: 'spine.bend', frame: 4, interp: 'linear', tangents: [0, 0] }],
+      [{ op: 'setInterp', track: 'spine.bend', frame: 4, interp: 'bezier', tangents: [0] }],
+      [{ op: 'rename', name: '' }],
+    ].map(o => api.applyOps(keyed.clip, o).diagnostics);
+    // A switch either way holds the hand and the foot where they were.
+    const hand = (c) => poser.session(c).pose(5).P[poser.roles.leftHand], foot = (c) => poser.session(c).pose(5).P[poser.roles.leftFoot];
+    const toIk = api.applyOps(idle, [{ op: 'matchIkFk', limb: 'armL', frame: 5, direction: 'ikToFk' }], rig).clip;
+    const toFk = api.applyOps(idle, [{ op: 'matchIkFk', limb: 'legL', frame: 5, direction: 'fkToIk' }], rig).clip;
+    out['page.switch.noPop'] = gap([hand(idle), foot(idle)], [hand(toIk), foot(toFk)]) < 1e-3 ? 'under 1 mm' : `MOVED ${gap([hand(idle), foot(idle)], [hand(toIk), foot(toFk)])}`;
+    rig.free();
+  }
   return out;
 }

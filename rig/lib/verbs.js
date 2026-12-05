@@ -78,6 +78,72 @@ export const verbs = {
     setKey(clip, track, intFrame(a.frame), a.value, a.interp || null);
     return [];
   },
+  // The keys a UI edits: delete, move and the segment's interpolation. Each
+  // takes a track ("armL.target") or a control ("armL": every track it keys).
+  deleteKey(clip, a) {
+    const f = intFrame(a.frame);
+    const list = keyedTracks(clip, a, 'deleteKey');
+    let n = 0;
+    for (const t of list) {
+      const keys = keysOf(clip.tracks[t]);
+      const i = keys.findIndex(k => k[0] === f);
+      if (i < 0) continue;
+      keys.splice(i, 1); n++;
+      if (!keys.length) delete clip.tracks[t];
+    }
+    if (!n) fail(`no key on frame ${f} in ${list.length === 1 ? list[0] : a.control || a.track}`);
+    return [];
+  },
+  moveKey(clip, a) {
+    const f = intFrame(a.frame), to = intFrame(a.to, 'to');
+    const list = keyedTracks(clip, a, 'moveKey');
+    const out = [];
+    let n = 0;
+    for (const t of list) {
+      const keys = keysOf(clip.tracks[t]);
+      const i = keys.findIndex(k => k[0] === f);
+      if (i < 0 || f === to) continue;
+      const k = keys.splice(i, 1)[0];
+      const j = keys.findIndex(x => x[0] === to);
+      if (j >= 0) { keys.splice(j, 1); out.push(diag('SCHEMA', 'info', `moveKey replaced the ${t} key on frame ${to}`, { control: t.split('.')[0], frame: to })); }
+      k[0] = to;
+      const at = keys.findIndex(x => x[0] > to);
+      if (at < 0) keys.push(k); else keys.splice(at, 0, k);
+      n++;
+    }
+    if (!n && f !== to) fail(`no key on frame ${f} in ${list.length === 1 ? list[0] : a.control || a.track}`);
+    return out;
+  },
+  setInterp(clip, a) {
+    const f = intFrame(a.frame);
+    if (!['auto', 'linear', 'step', 'bezier'].includes(a.interp)) fail(`interp is auto, linear, step or bezier, got ${JSON.stringify(a.interp)}`);
+    const list = keyedTracks(clip, a, 'setInterp');
+    let n = 0;
+    for (const t of list) {
+      const spec = channelOf(t);
+      const keys = keysOf(clip.tracks[t]);
+      const i = keys.findIndex(k => k[0] === f);
+      if (i < 0) continue;
+      if ((spec.kind === 'enum' || spec.step) && a.interp !== 'step') { if (list.length === 1) fail(`${t} only steps`); continue; }
+      const k = keys[i];
+      let tan = null;
+      if (a.tangents !== undefined) {
+        if (a.interp !== 'bezier') fail('tangents go with interp bezier');
+        const ok = (x) => (spec.kind === 'number' ? isNum(x) : isVec(x));
+        if (!Array.isArray(a.tangents) || a.tangents.length !== 2 || !a.tangents.every(ok)) fail(`${t} tangents are [in, out] slopes per frame, ${spec.kind === 'number' ? 'numbers' : 'three numbers each'}`);
+        tan = a.tangents.map(x => (Array.isArray(x) ? x.map(num) : num(x)));
+      }
+      keys[i] = tan ? [k[0], k[1], 'bezier', tan] : a.interp === 'auto' ? [k[0], k[1]] : [k[0], k[1], a.interp];
+      n++;
+    }
+    if (!n) fail(`no key on frame ${f} in ${list.length === 1 ? list[0] : a.control || a.track}`);
+    return [];
+  },
+  rename(clip, a) {
+    if (typeof a.name !== 'string' || !a.name || /[^\x20-\x7e]/.test(a.name)) fail('rename wants name: printable ASCII text');
+    clip.name = a.name;
+    return [];
+  },
   setPose(clip, a, rig) {
     const f = intFrame(a.frame);
     let map = a.pose;
@@ -311,6 +377,22 @@ export const verbs = {
   },
 };
 const LATER = ['setSpace', 'constrain', 'mirror', 'blend', 'loopify'];
+
+// The keyed tracks an op names: { track } or { control }.
+function keyedTracks(clip, a, verb) {
+  if (a.track) {
+    if (!channelOf(a.track)) fail(`${a.track} is not a control channel`);
+    if (!clip.tracks[a.track]) fail(`${a.track} has no keys`);
+    return [a.track];
+  }
+  if (a.control) {
+    if (!CONTROLS[a.control]) fail(`${a.control} is not a control`);
+    const list = Object.keys(clip.tracks).filter(t => t.startsWith(a.control + '.'));
+    if (!list.length) fail(`${a.control} has no keys`);
+    return list;
+  }
+  return fail(`${verb} wants track ("armL.target") or control ("armL")`);
+}
 
 function withKey(clip, track, frame, value) { const c = clone(clip); setKey(c, track, frame, value); return c; }
 
