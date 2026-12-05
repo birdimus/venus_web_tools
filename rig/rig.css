@@ -6,7 +6,7 @@
 
 /* Character, clip, poses, bake. */
 #loadSample { margin-top: var(--sp-3); }
-.clip-files .file-btn { position: relative; overflow: hidden; }
+.clip-files .file-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 .clip-files .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .clip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field + .clip-grid, .clip-files + .field { margin-top: var(--sp-3); }
@@ -57,7 +57,7 @@
   grid-template-areas:
     ".     look  look  eyes  ."
     ".     jaw   head  .     ."
-    "shR   .     neck  .     shL"
+    "shR   shR   neck  shL   shL"
     "armR  .     chest .     armL"
     "handR .     spine .     handL"
     ".     hips  hips  cog   ."
