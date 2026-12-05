@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/" aria-current="page">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/" aria-current="page">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -326,8 +326,8 @@
           <p class="note" id="formatNote"></p>
           <div class="btn-grid">
             <button type="button" class="btn btn-secondary span-all" id="previewCompressionBtn" disabled>Build compression preview</button>
-            <button type="button" class="btn btn-primary" id="downloadDdsBtn" disabled>Download DDS</button>
-            <button type="button" class="btn btn-secondary" id="downloadPngBtn" disabled>Download PNG</button>
+            <button type="button" class="btn btn-primary" id="downloadDdsBtn" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>BCn DDS</button>
+            <button type="button" class="btn btn-secondary" id="downloadPngBtn" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Packed PNG</button>
           </div>
           <progress class="progress" id="progressBar" max="100" value="0" aria-label="Compression progress"></progress>
           <div class="metric-grid">

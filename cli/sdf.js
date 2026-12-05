@@ -1,4 +1,4 @@
-// ico sdf — the SDF Generator (/sdf/) without a browser.
+// ico sdf — SDF from Mask (/sdf/) without a browser.
 //
 // Same modules as the page: sdf/lib/sdf-job.js drives sdf.wasm, and the export
 // is sdf/lib/preview.js fieldsToRGBA with unused channels at 255, exactly what

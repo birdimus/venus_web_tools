@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/" aria-current="page">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -120,7 +120,7 @@
               <button class="btn btn-secondary btn-sm" id="cageGenerate" type="button" disabled>Generate</button>
               <button class="btn btn-secondary btn-sm" id="cageEdit" type="button" disabled>Edit</button>
               <button class="btn btn-secondary btn-sm" id="cageValidate" type="button" disabled>Validate</button>
-              <button class="btn btn-secondary btn-sm" id="cageExport" type="button" disabled>Export OBJ</button>
+              <button class="btn btn-secondary btn-sm" id="cageExport" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Export OBJ</button>
             </div>
             <label class="toggle-row">
               <span class="toggle-copy"><strong>Use the cage</strong><small id="cageNote">No cage yet: generate one, or load one above.</small></span>
@@ -224,11 +224,11 @@
           </label>
           <button class="btn btn-primary btn-block" id="bake" type="button" disabled>Bake</button>
           <div class="btn-grid downloads" id="downloads">
-            <button class="btn btn-secondary btn-sm" type="button" data-map="normal" disabled>Normal</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-map="height" disabled>Height</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-map="ao" disabled>AO</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-map="thickness" disabled>Thickness</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-map="bent" disabled>Bent normal</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-map="normal" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Normal</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-map="height" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Height</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-map="ao" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>AO</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-map="thickness" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Thickness</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-map="bent" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Bent normal</button>
           </div>
           <p class="note">PNGs named after the low mesh, as <code>low-normal.png</code>.</p>
         </section>
@@ -303,7 +303,7 @@
             <span class="switch"><input id="previewAO" type="checkbox" role="switch" checked /><span></span></span>
           </label>
         </div>
-        <div class="pane-body cage-controls" role="group" aria-label="Cage editor controls">
+        <div class="pane-body control-grid cage-controls" role="group" aria-label="Cage editor controls">
           <div class="toggle-row is-stacked">
             <span class="toggle-copy" id="cageModeLabel"><strong>Drag moves</strong><small>Along the normals, or across them.</small></span>
             <div class="seg" role="radiogroup" aria-labelledby="cageModeLabel">

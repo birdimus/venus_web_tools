@@ -34,7 +34,8 @@
   font-size: var(--fs-2xs);
   letter-spacing: .16em;
 }
-.suite-nav { display: flex; align-items: center; gap: 2px; min-width: 0; }
+/* Wraps rather than running under the wordmark or off the edge when the links do not fit. */
+.suite-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 .suite-nav a {
   display: grid;
   place-items: center;
@@ -78,8 +79,17 @@
   top: calc(var(--suitebar-h) + 12px);
   max-height: calc(100vh - var(--suitebar-h) - 24px);
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+}
+/* A thin scrollbar of fixed width. Blink and WebKit draw a styled
+   ::-webkit-scrollbar as a plain bar, which does not widen under the pointer
+   the way the overlay scrollbar does. Chrome ignores these pseudo-elements
+   on an element with scrollbar-width or scrollbar-color, so those two are
+   only for Firefox. The track stops short of the panel's rounded corners. */
+.toolrail::-webkit-scrollbar { width: 4px; }
+.toolrail::-webkit-scrollbar-track { margin: var(--radius) 0; background: transparent; }
+.toolrail::-webkit-scrollbar-thumb { border-radius: 2px; background: var(--line-strong); }
+@supports not selector(::-webkit-scrollbar) {
+  .toolrail { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
 .rail-section { padding: var(--pad-y) var(--pad-x); border-bottom: 1px solid var(--line); }
 .rail-section:last-child { border-bottom: 0; }
@@ -130,6 +140,10 @@
 .control-group > .note { margin: 3px 0 8px; }
 .control-group h3 + .note { margin: -2px 0 6px; line-height: 1.35; }  /* one-line help under a group title */
 .rail-section > .note { margin-top: var(--sp-2); }
+/* A row's rule wants as much room above it as the row's padding gives below.
+   A row, slider or group ends with that room already; a note, field, readout
+   or button ends flush, so a row or a slider after one of those adds it. */
+:is(.note, .field, .field-grid, .meta-grid, .btn) + :is(.toggle-row, .select-row, .control-group, .control) { margin-top: var(--sp-3); }
 .control-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 10px 12px; }
 .control-grid > .control { margin-bottom: 0; }
 .control-grid > .toggle-row { padding-bottom: 0; padding-top: 8px; }
@@ -224,6 +238,10 @@ input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
 /* Plain checkbox with a label, for dense rows. */
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .check input { accent-color: var(--accent); margin: 0; }
+/* Checkboxes in columns, a label too long for its column cut short. */
+.check-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+.check-list .check { min-width: 0; }
+.check-list .check > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- segmented control and tabs (radio inputs) ----------
    <div class="seg" role="radiogroup"><label><input type="radio"><span>…</span></label>…</div>
@@ -311,6 +329,10 @@ select:disabled { cursor: not-allowed; }
 .btn-block { width: 100%; }
 .btn-block + .btn-block, .control + .btn-block { margin-top: var(--sp-2); }
 .btn-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--sp-2); }
+/* An icon before the label, in the label's colour: the arrow on every button
+   that saves a file to disk. */
+.btn:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn > svg { flex: none; }
 /* The downloads under a page's primary action; an odd last one takes the whole row. */
 .downloads { margin-top: var(--sp-2); }
 .downloads > :last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -477,12 +499,18 @@ progress.progress::-moz-progress-bar { background: var(--accent); }
 .source-meta { margin-top: var(--sp-3); }
 .drop.is-error .drop-copy small { color: var(--error); }
 .pane-head > .check { flex: none; }
+/* The view checks and the up-axis select gather at the right, apart from the title. */
+.pane-title + .check { margin-left: auto; }
 .pane-head > select { flex: none; }
 .pane-title .mono-label { overflow: hidden; text-overflow: ellipsis; }
 .preview-stage { --stage-ratio: 4 / 3; touch-action: none; }
 .preview-stage > canvas { position: absolute; inset: 0; }
 .preview-stage:not(.is-ready) > canvas { visibility: hidden; }
 .preview-stage.is-unsupported .empty { display: grid; }
+/* The orbit hint is a caption under the status line, not a strip of its own:
+   the two share one strip and its one rule. */
+.statusbar:has(+ .pane-foot) { min-height: 0; padding-bottom: var(--sp-1); }
+.statusbar + .pane-foot { min-height: 0; padding-top: 0; border-top: 0; }
 /* A view the file cannot show (no colours, no bones). */
 .tabs input:disabled + span { opacity: .35; }
 .report-body { padding: 12px; max-height: calc(100vh - var(--suitebar-h) - 120px); overflow: auto; }

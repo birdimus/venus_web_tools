@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#110c0e" /><!-- = --bg in /shared/tokens.css -->
-  <title>SDF Generator · ICO Graphics</title>
+  <title>SDF from Mask · ICO Graphics</title>
   <meta name="description" content="Generate a 1-channel signed distance field, a 2-channel convex-corner field or a 3-channel MSDF from a shape image, in the browser. Nothing is uploaded." />
   <link rel="icon" href="data:," />
   <link rel="preload" href="/shared/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/" aria-current="page">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/" aria-current="page">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -32,7 +32,7 @@
   <!-- /shared:header -->
 
   <main class="shell">
-    <h1 class="visually-hidden">SDF Generator</h1>
+    <h1 class="visually-hidden">SDF from Mask</h1>
     <div class="workbench">
       <aside class="toolrail panel" aria-label="Distance field controls">
         <section class="rail-section" aria-labelledby="sourceHeading">
@@ -93,7 +93,7 @@
         <section class="rail-section" aria-labelledby="outputHeading">
           <div class="section-heading"><span>03</span><h2 id="outputHeading">Output</h2></div>
           <button class="btn btn-primary btn-block" id="gen" type="button" disabled>Generate</button>
-          <button class="btn btn-secondary btn-block" id="dl" type="button" disabled>Download PNG</button>
+          <button class="btn btn-secondary btn-block" id="dl" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Distance field PNG</button>
           <p class="note">8-bit RGBA PNG. Unused channels are written as 255.</p>
         </section>
       </aside>

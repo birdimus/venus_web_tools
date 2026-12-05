@@ -5,7 +5,7 @@ description: Generate a 1-, 2- or 3-channel signed distance field from a rasteri
 
 # ico sdf
 
-Distance fields from a shape image, with the same generator as the SDF Generator
+Distance fields from a shape image, with the same generator as SDF from Mask
 on icosahedra.com: `sdf.wasm` (venus-sdf) driven by `sdf/lib/sdf-job.js`. The
 three-channel mode is the msdfgen port with its error correction.
 

@@ -5,9 +5,8 @@
 }
 
 /* Presets: two columns of checkboxes, each with its codepoint count. */
-.check-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
-.check-list .check { display: flex; min-width: 0; white-space: normal; }
-.check-list .check > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-list .check { display: flex; white-space: normal; }
+.check-list .check > span { flex: 1; min-width: 0; white-space: nowrap; }
 .check-list small { color: var(--dim); font-family: var(--font-mono); font-size: var(--fs-3xs); }
 /* Stacked fields: the extra characters over the extra ranges, the sample text over its size. */
 .field + :is(.field, .control) { margin-top: var(--control-gap); }
@@ -15,10 +14,6 @@
 /* A variable face's weight, under the drop (or the Face row, whose padding is the gap). */
 #weightRow { margin-top: var(--sp-3); }
 .select-row:not([hidden]) + #weightRow { margin-top: 0; }
-
-/* The download buttons: an arrow before each label, in the label's colour. */
-.downloads > .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.downloads > .btn > svg { flex: none; }
 
 /* The face readout under the drop zone. */
 .meta-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }

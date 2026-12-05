@@ -1,4 +1,4 @@
-# SDF Generator: implementation notes for 2-field and 3-field output
+# SDF from Mask: implementation notes for 2-field and 3-field output
 
 Working notes for replacing the 3-channel path in `sdf/index.html`, written 2026-09-17
 after profiling the current code and reading the msdfgen 1.13 source. Sections:

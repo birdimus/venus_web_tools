@@ -19,9 +19,7 @@
 .test-pair select { min-width: 0; }
 
 /* Maps: a check per map; the encoding and ray groups show only when a map that uses them is ticked. */
-.check-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding-bottom: var(--sp-3); }
-.check-list .check { min-width: 0; }
-.check-list .check > span { overflow: hidden; text-overflow: ellipsis; }
+.check-list { gap: 6px 10px; padding-bottom: var(--sp-3); }
 .map-list:not(:has(input[name="map"]:is([value="normal"], [value="bent"]):checked)) #encodingGroup,
 .map-list:not(:has(input[name="map"]:is([value="ao"], [value="thickness"], [value="bent"]):checked)) #rayGroup { display: none; }
 /* Object space has no Y convention. */
@@ -30,11 +28,20 @@
 .atten + .note { margin: var(--sp-2) 0 var(--sp-3); }
 .note code { color: var(--muted); font-family: var(--font-mono); }
 
+/* The rail's rhythm. A group's title already sits under the group's rule, so
+   the first row after it (or after its one-line help) draws none. Every other
+   rule stands a control-gap below what comes before it: a slider or a row
+   brings that gap with it; a note, a row of buttons and a pair of fields do not. */
+.control-group > :is(h3, h3 + .note) + :is(.toggle-row, .select-row) { border-top: 0; padding-top: 0; }
+.rail-section > .note:not(:last-child) { margin-bottom: var(--control-gap); }
+:is(.btn-grid, .field-grid) + .toggle-row { margin-top: var(--control-gap); }
+/* Bake stands clear of the output settings above it. */
+.toggle-row + .btn-primary { margin-top: var(--sp-3); }
+
 /* Pane A: the map at its own aspect, and the coverage overlay the Misses check shows. */
 .map-stage > canvas { position: absolute; inset: 0; object-fit: contain; }
 .map-stage:not(.is-ready) > canvas, #missCanvas { display: none; }
 .pane:has(#showMisses:checked) .map-stage.is-ready #missCanvas { display: block; }
-/* A tab whose map was not baked. */
 
 /* Pane B: one stage, two canvases; the tabs pick the canvas and its controls. */
 .view3d { touch-action: none; }
@@ -45,13 +52,30 @@
 .pane:has(input[name="view3d"][value="preview"]:checked) .cage-controls,
 .pane:has(input[name="view3d"][value="cage"]:checked) .preview-controls { display: none; }
 #cageCanvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pane-head > select { flex: none; }
-.cage-controls > .toggle-row:first-child { border-top: 0; padding-top: 0; }
-.cage-buttons { --cols: 3; margin: var(--sp-3) 0; }
-.preview-controls > .toggle-row.is-stacked { border-top: 0; padding-top: 0; }
+/* Both strips are control grids with the same row gap, so switching views
+   keeps the rhythm; the cage's is one column. A strip's padding is its
+   margin, so its first row draws no rule. */
+:is(.preview-controls, .cage-controls) > .toggle-row:first-child { border-top: 0; padding-top: 0; }
+.cage-controls { --cols: 1; }
+.cage-buttons { --cols: 3; }
 @supports not selector(:has(*)) {
   #previewCanvas { display: block; }
   .cage-controls { display: none; }
+}
+
+/* Three rail columns: Projection and Maps are the tall sections, so they take
+   both rows of the second and third, and the Output stacks under the Meshes,
+   carrying the column rule down. The first row is only as tall as the Meshes
+   (a spanning item grows only the flexible row), so no gap opens between them. */
+@media (max-width: 940px) {
+  .toolrail { grid-template-rows: auto 1fr; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: span 2; }
+  .toolrail > .rail-section:last-child { border-right: 1px solid var(--line); }
+}
+@media (max-width: 700px) {
+  .toolrail { grid-template-rows: none; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: auto; }
+  .toolrail > .rail-section:last-child { border-right: 0; }
 }
 
 /* check.html: the backends table. */

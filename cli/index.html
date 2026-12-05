@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -117,7 +117,7 @@ sh install.sh ./ico
       <section aria-labelledby="tools">
         <h2 id="tools">The tools</h2>
         <dl class="cli-tools">
-          <dt><code>ico normals</code> <code>ico.normals()</code> <a class="cli-page-link" href="/normals/">Normal Map Generator</a></dt>
+          <dt><code>ico normals</code> <code>ico.normals()</code> <a class="cli-page-link" href="/normals/">Normal Map from Image</a></dt>
           <dd>
             <p>A height or depth image becomes normal, height and cavity-AO maps. Five-band detail EQ,
               levels, unsharp, GL or DirectX green, 8- or 16-bit out.</p>
@@ -188,7 +188,7 @@ ico dxt -a ao.png -b rough.png -c metal.png --preset ue-orm</code></pre>
             </table>
           </dd>
 
-          <dt><code>ico sdf</code> <code>ico.sdf()</code> <a class="cli-page-link" href="/sdf/">SDF Generator</a></dt>
+          <dt><code>ico sdf</code> <code>ico.sdf()</code> <a class="cli-page-link" href="/sdf/">SDF from Mask</a></dt>
           <dd>
             <p>A shape image becomes a 1-channel distance field, a 2-channel convex-corner field, or a
               3-channel MSDF that keeps corners sharp under magnification.</p>
@@ -406,7 +406,7 @@ ico anim sit.fbx --skeleton robot.mesh --scale 0.01 --retarget-from joint_orient
           Three things do differ, on purpose: PNG files are compressed by our own deflate rather than a
           browser's, so the pixels match but the bytes of the container do not; resizing a source in
           <code>ico dxt</code> uses our filter instead of the browser's canvas; and the AI depth pass in
-          the Normal Map Generator is a WebGPU runtime with no offline equivalent — feed the CLI a depth
+          Normal Map from Image is a WebGPU runtime with no offline equivalent — feed the CLI a depth
           image instead. <a href="/cli/README.md">The README</a> has the details.
         </p>
       </section>

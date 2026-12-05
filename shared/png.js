@@ -1,5 +1,5 @@
 // PNG reader and writers, by hand: browsers decode PNGs through an 8-bit canvas, and
-// canvas.toBlob premultiplies alpha. 16-bit for the Normal Map Generator, 8-bit for the
+// canvas.toBlob premultiplies alpha. 16-bit for Normal Map from Image, 8-bit for the
 // Font Atlas Generator, both for the Texture Baker. DOM-free (runs under jsc); the
 // encoders return the file as a list of byte chunks for new Blob(parts, {type: 'image/png'}).
 //

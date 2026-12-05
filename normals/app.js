@@ -25,7 +25,7 @@ const normalCanvas = $('#normalCanvas'), heightCanvas = $('#heightCanvas'), aoCa
 const statusEl = $('#status'), dimensionsEl = $('#dimensions');
 const downloadBtn = $('#download'), downloadDepthBtn = $('#downloadDepth'), downloadAOBtn = $('#downloadAO');
 const normalDepth = $('#normalDepth'), dithering = $('#dithering');
-const generateDepthBtn = $('#generateDepth'), aiStatus = $('#aiStatus');
+const generateDepthBtn = $('#generateDepth');
 const stage = $('#stage'), normalStage = $('#normalStage'), lightDot = $('#lightDot');
 const smooth = $('#smooth'), invert = $('#invert');
 const blackPoint = $('#blackPoint'), whitePoint = $('#whitePoint'), gamma = $('#gamma');
@@ -82,7 +82,8 @@ const eq = createEQWidget($('#frequencyEQ'), {
   getSize: () => ({ w: state.width, h: state.height }),
   onChange: () => scheduleGenerate(),
 });
-const depthEstimator = createDepthEstimator({ onStatus: (text) => { aiStatus.textContent = text; } });
+// AI depth reports in the output pane's status bar, like the pipeline.
+const depthEstimator = createDepthEstimator({ onStatus: (text) => setStatus(`AI · ${text}`, true) });
 
 // ---------- WebGL preview ----------
 let preview = { available: false, setNormals() {}, setAlbedo() {}, render() {} };
@@ -189,10 +190,9 @@ async function loadTexture(file) {
     thumbFromFile(file, $('#textureThumb'));
     setOutputNames(file.name, 'image');
     generateDepthBtn.disabled = false;
-    aiStatus.textContent = depthEstimator.loaded ? `MODEL READY · ${depthEstimator.label}` : 'READY TO GENERATE';
     updateTexturePreview();
   } catch (err) {
-    setStatus(err.message || 'TEXTURE READ FAILED', false, true);
+    setStatus(err.message || 'INPUT IMAGE READ FAILED', false, true);
   }
 }
 
@@ -237,11 +237,10 @@ async function generateAIDepth() {
     $('#depthFile').textContent = 'AI depth · 16-bit';
     setGeneratedDepthThumb(luma, w, h);
     await showLoadedHeight(w, h);
-    aiStatus.textContent = `DEPTH READY · 16-BIT · ${depthEstimator.label}`;
+    if (state.ready) setStatus(`READY · AI DEPTH · ${depthEstimator.label}`); // which device and model made it
   } catch (err) {
     console.error(err);
-    aiStatus.textContent = 'AI DEPTH FAILED';
-    setStatus(err.message || 'AI DEPTH FAILED', false, true);
+    setStatus(err.message ? `AI DEPTH FAILED · ${err.message}` : 'AI DEPTH FAILED', false, true);
   } finally {
     generateDepthBtn.disabled = !state.textureBitmap;
   }
@@ -380,7 +379,7 @@ whitePoint.addEventListener('input', () => {
 invert.addEventListener('change', scheduleGenerate);
 dithering.addEventListener('change', scheduleGenerate);
 normalDepth.addEventListener('change', () => {
-  downloadBtn.textContent = normalDepth.value === '16' ? 'Download 16-bit normal' : 'Download normal PNG';
+  $('#downloadLabel').textContent = normalDepth.value === '16' ? '16-bit normal PNG' : 'Normal PNG';
 });
 for (const radio of $$('input[name="convention"]')) {
   if (radio.checked) state.convention = radio.value; // the browser may have restored it

@@ -6,7 +6,7 @@ description: Generate tangent-space normal maps, processed height views and cavi
 # ico normals
 
 Normal, height and cavity-AO maps from a height or depth image, with the same
-pipeline as the Normal Map Generator on icosahedra.com: `heightfield.wasm`
+pipeline as Normal Map from Image on icosahedra.com: `heightfield.wasm`
 driven by `normals/lib/heightfield.js`. The defaults are the page's controls, so
 a default run writes what the page's download button writes.
 

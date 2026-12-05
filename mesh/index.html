@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/" aria-current="page">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -60,57 +60,55 @@
           <p class="note" id="sourceNote">Drop a file. An FBX lists its meshes here; OBJ and glTF import as one.</p>
         </section>
 
-        <fieldset id="importControls" disabled>
-          <section class="rail-section" aria-labelledby="transformHeading">
-            <div class="section-heading"><span>02</span><h2 id="transformHeading">Transform</h2></div>
-            <div class="field-grid transform-grid">
-              <label class="field"><span>Scale</span><input id="scale" type="number" min="0" step="any" value="1" inputmode="decimal" /></label>
-              <label class="field"><span>Axes preset</span>
-                <select id="axesPreset">
-                  <option value="identity" selected>Identity</option>
-                  <option value="zup">Z-up to Y-up</option>
-                  <option value="unreal">Unreal FBX</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </label>
-            </div>
-            <label class="field axes-field" id="axesField"><span>Axes</span><input id="axes" type="text" value="x y z" readonly spellcheck="false" autocomplete="off" aria-describedby="axesNote" /></label>
-            <p class="note" id="axesNote">X stays · Y stays · Z stays</p>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Flip winding</strong><small>Reverse every triangle. venus culls clockwise faces: a mesh that vanishes with Cull on is wound the other way.</small></span>
-              <span class="switch"><input id="flipWinding" type="checkbox" role="switch" /><span></span></span>
+        <fieldset class="rail-section" aria-labelledby="transformHeading" data-import-controls disabled>
+          <div class="section-heading"><span>02</span><h2 id="transformHeading">Transform</h2></div>
+          <div class="field-grid transform-grid">
+            <label class="field"><span>Scale</span><input id="scale" type="number" min="0" step="any" value="1" inputmode="decimal" /></label>
+            <label class="field"><span>Axes preset</span>
+              <select id="axesPreset">
+                <option value="identity" selected>Identity</option>
+                <option value="zup">Z-up to Y-up</option>
+                <option value="unreal">Unreal FBX</option>
+                <option value="custom">Custom</option>
+              </select>
             </label>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Flip V</strong><small>OBJ and FBX store V up and venus samples V down; tick this for sources not already in venus space. glTF stores V down already.</small></span>
-              <span class="switch"><input id="flipV" type="checkbox" role="switch" /><span></span></span>
-            </label>
-            <p class="note">Unreal FBX is meant with scale 0.01, Flip winding and Flip V.</p>
-          </section>
+          </div>
+          <label class="field axes-field" id="axesField"><span>Axes</span><input id="axes" type="text" value="x y z" readonly spellcheck="false" autocomplete="off" aria-describedby="axesNote" /></label>
+          <p class="note" id="axesNote">X stays · Y stays · Z stays</p>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Flip winding</strong><small>Reverse every triangle. venus culls clockwise faces: a mesh that vanishes with Cull on is wound the other way.</small></span>
+            <span class="switch"><input id="flipWinding" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Flip V</strong><small>OBJ and FBX store V up and venus samples V down; tick this for sources not already in venus space. glTF stores V down already.</small></span>
+            <span class="switch"><input id="flipV" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <p class="note">Unreal FBX is meant with scale 0.01, Flip winding and Flip V.</p>
+        </fieldset>
 
-          <section class="rail-section" aria-labelledby="attributesHeading">
-            <div class="section-heading"><span>03</span><h2 id="attributesHeading">Attributes</h2></div>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Generate normals</strong><small>Flat normals where the file has none.</small></span>
-              <span class="switch"><input id="generateNormals" type="checkbox" role="switch" checked /><span></span></span>
-            </label>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Bake node transform</strong><small id="bakeNote">Apply the owner model's world transform to the vertices. FBX only.</small></span>
-              <span class="switch"><input id="bakeTransform" type="checkbox" role="switch" /><span></span></span>
-            </label>
-            <p class="note">Tangents are always MikkTSpace on uv0, vertices split where corners disagree. uv2–uv5 are stored as f16; skinned meshes drop uv4 and uv5.</p>
-          </section>
+        <fieldset class="rail-section" aria-labelledby="attributesHeading" data-import-controls disabled>
+          <div class="section-heading"><span>03</span><h2 id="attributesHeading">Attributes</h2></div>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Generate normals</strong><small>Flat normals where the file has none.</small></span>
+            <span class="switch"><input id="generateNormals" type="checkbox" role="switch" checked /><span></span></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Bake node transform</strong><small id="bakeNote">Apply the owner model's world transform to the vertices. FBX only.</small></span>
+            <span class="switch"><input id="bakeTransform" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <p class="note">Tangents are always MikkTSpace on uv0, vertices split where corners disagree. uv2–uv5 are stored as f16; skinned meshes drop uv4 and uv5.</p>
         </fieldset>
 
         <section class="rail-section" aria-labelledby="outputHeading">
           <div class="section-heading"><span>04</span><h2 id="outputHeading">Output</h2></div>
-          <button class="btn btn-primary btn-block" id="dlMesh" type="button" disabled>Download .mesh</button>
+          <button class="btn btn-primary btn-block" id="dlMesh" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>venus .mesh</button>
           <p class="note" id="outputNote">Byte-identical to venus-mesh-tool for the same file and settings.</p>
         </section>
       </aside>
 
       <section class="panel pane" aria-label="Preview">
         <div class="pane-head">
-          <div class="pane-title"><strong>Preview</strong><span class="mono-label" id="previewInfo">the exported .mesh, as venus loads it</span></div>
+          <div class="pane-title"><strong>Preview</strong></div>
           <label class="check"><input type="checkbox" id="wireframe" /><span>Wireframe</span></label>
           <label class="check"><input type="checkbox" id="cull" /><span>Cull</span></label>
           <label class="check"><input type="checkbox" id="inspect" /><span>Inspect</span></label>

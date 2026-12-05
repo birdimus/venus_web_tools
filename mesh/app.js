@@ -142,7 +142,7 @@ function syncBakeControl(info) {
 
 function setViewerMode(viewing, failed = false) {
   state.viewing = viewing;
-  $('importControls').disabled = viewing || failed || !state.source;
+  for (const section of document.querySelectorAll('[data-import-controls]')) section.disabled = viewing || failed || !state.source;
   $('geometry').disabled = viewing || !state.source || state.source.info.geometries.length < 2;
   $('healthNote').textContent = viewing ? 'Reported for a fresh import: drop the FBX, OBJ or glTF this came from.' : 'What venus\'s health report and the export found, worst first.';
 }

@@ -33,12 +33,15 @@
 /* The frame-rate field shows only when the rate is set by hand. */
 .fps-field { display: none; }
 #clipControls:has(input[name="fpsMode"][value="custom"]:checked) .fps-field { display: grid; }
-.range-grid { margin-top: var(--sp-2); }
 #applySuggestion { margin-top: var(--sp-2); }
+/* Root motion: the From row's rule stands a row's gap below the checks. */
+.check-list + .select-row { margin-top: var(--sp-3); }
 
 /* The transport under the preview, and the timeline under that. */
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .transport .seg { margin-top: 0; margin-left: auto; }
+/* The speed segments shrink so the whole control stands as tall as the buttons beside it. */
+.transport .seg span { min-height: calc(var(--control-h-sm) - 8px); }
 .transport-time { flex: 1; min-width: 96px; color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: nowrap; }
 .timeline-block { padding: 0 12px 12px; border-top: 0; background: var(--panel-2); }
 #timeline { display: block; width: 100%; height: 84px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--well); touch-action: none; cursor: ew-resize; }
@@ -57,3 +60,18 @@
 .event-table input { min-height: var(--control-h-xs); padding: 0 6px; font-family: var(--font-mono); font-size: var(--fs-xs); }
 .event-table input[data-field="time"], .event-table input[data-field="id"] { width: 7em; }
 .event-table tr.is-error input { border-color: var(--error); }
+
+/* Three rail columns: Clips and Clip are the tall sections, so they take both
+   rows of the second and third, and the Output stacks under the Rig, carrying
+   the column rule down. The first row is only as tall as the Rig (a spanning
+   item grows only the flexible row), so no gap opens between them. */
+@media (max-width: 940px) {
+  .toolrail { grid-template-rows: auto 1fr; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: span 2; }
+  .toolrail > .rail-section:last-child { border-right: 1px solid var(--line); }
+}
+@media (max-width: 700px) {
+  .toolrail { grid-template-rows: none; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: auto; }
+  .toolrail > .rail-section:last-child { border-right: 0; }
+}

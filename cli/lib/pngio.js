@@ -24,7 +24,7 @@ export function readImage(io, path) {
   return decodePNG(io.readBinary(path), inflate);
 }
 
-// The Normal Map Generator's two input paths, in the order loadDepth() tries
+// The two input paths of Normal Map from Image, in the order loadDepth() tries
 // them: a 16-bit PNG keeps full precision, anything else is 8-bit luminance.
 export async function readDepth(io, path) {
   const bytes = io.readBinary(path);

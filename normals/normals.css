@@ -1,18 +1,22 @@
-/* Height source: the AI depth buttons sit under the depth dropzone. */
-.ai-depth {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-2);
-}
-.ai-progress {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: var(--fs-3xs);
-  line-height: 1.15;
-  text-align: right;
-}
+/* Height source, in the order it is used: the input image, the AI depth pair
+   that reads it, then the depth image they fill. The space under the pair is
+   wider than the space above it, so the depth drop does not read as part of
+   the group. AI progress goes to the output pane's status bar. */
+.drop-stack { gap: var(--sp-5); }
+.ai-depth { margin-top: var(--sp-3); }
+
+/* Inside a section, a group's title and the space above it set it apart, and
+   the rows inside a group are spaced rather than ruled: the rail keeps its
+   rules for the sections. */
+.toolrail .control-group { padding: 0; border-top: 0; }
+.toolrail .control-group + .control-group { margin-top: var(--sp-5); }
+.toolrail .control-group :is(.toggle-row, .select-row) { border-top: 0; }
+.toolrail .control-group h3 + .toggle-row { padding-top: 0; }
+.toolrail .control-group > :last-child { margin-bottom: 0; }
+.toolrail .control-group > .toggle-row:last-child { padding-bottom: 0; }
+.rail-section > .control-group + .note { margin-top: var(--sp-4); }
+/* The preview strip's switch sits a grid gap under its sliders, unruled. */
+.pane-body > .toggle-row { border-top: 0; padding-top: var(--sp-1); }
 
 /* The EQ canvas height is fixed: eq-widget.js lays the plot out with pixel paddings. */
 .frequency-eq { position: relative; width: 100%; }

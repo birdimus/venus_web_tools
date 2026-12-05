@@ -4,9 +4,9 @@ Static site for game-dev graphics tools (icosahedra.com, "ICO Graphics"). Everyt
 
 ## Routes
 - `/` — Suite landing
-- `/normals/` — Normal Map Generator (16-bit PNG in and out, 5-band detail EQ, AI depth via Depth Anything V2)
+- `/normals/` — Normal Map from Image (16-bit PNG in and out, 5-band detail EQ, AI depth via Depth Anything V2)
 - `/dxt/` — BCn Texture Exporter (channel packing, BC1/3/4/5/7, DDS with mips)
-- `/sdf/` — SDF Generator (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
+- `/sdf/` — SDF from Mask (1-channel SDF, 2-channel convex corners, 3-channel MSDF)
 - `/font/` — Font Atlas Generator (TTF/OTF/TTC → SDF, MSDF or MTSDF glyph atlas, msdf-atlas-gen JSON, venus `.font`)
 - `/bake/` — Texture Baker (high + low mesh as OBJ, glTF, FBX or venus .mesh → normal, height, AO, thickness and bent-normal maps; MikkTSpace, cage editor, lit preview)
 - `/mesh/` — Mesh Importer (FBX, OBJ, glTF or GLB → venus `.mesh`, byte-identical to `venus-mesh-tool`; six preview views, health report, `.mesh` viewer)

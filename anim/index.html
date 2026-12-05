@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/" aria-current="page">Anim</a>
     </nav>
@@ -106,80 +106,78 @@
           <p class="note" id="clipsNote">Each take becomes one clip; pick a row to set it up.</p>
         </section>
 
-        <fieldset id="clipControls" disabled>
-          <section class="rail-section" aria-labelledby="clipHeading">
-            <div class="section-heading"><span>03</span><h2 id="clipHeading">Clip</h2></div>
-            <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" placeholder="the file's stem" /></label>
+        <fieldset class="rail-section" id="clipControls" aria-labelledby="clipHeading" disabled>
+          <div class="section-heading"><span>03</span><h2 id="clipHeading">Clip</h2></div>
+          <label class="field"><span>Name</span><input id="clipName" type="text" spellcheck="false" autocomplete="off" placeholder="the file's stem" /></label>
+          <div class="select-row">
+            <label for="stack">Take</label>
+            <select id="stack" aria-label="Which take of the file" disabled><option>—</option></select>
+          </div>
+          <div class="toggle-row is-stacked">
+            <span class="toggle-copy" id="fpsLabel"><strong>Frame rate</strong><small>The file's, or one you set: a loop lands its loop frame on a frame at any rate.</small></span>
+            <div class="seg" role="radiogroup" aria-labelledby="fpsLabel">
+              <label><input type="radio" name="fpsMode" value="file" checked /><span>File's</span></label>
+              <label><input type="radio" name="fpsMode" value="custom" /><span>Set</span></label>
+            </div>
+          </div>
+          <label class="field fps-field" id="fpsField"><span>Frames per second</span><input id="fps" type="number" min="1" step="1" value="30" inputmode="numeric" /></label>
+          <p class="note" id="rateNote">The rate written, and what the engine's lerp misses between its frames.</p>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Loop</strong><small>A cycle: the file says so, and its loop frame lands on a frame at any rate.</small></span>
+            <span class="switch"><input id="loop" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <div class="select-row">
+            <label for="loopFrame">Loop frame</label>
+            <select id="loopFrame" aria-label="Where the loop frame sits: auto reads it off the take's ends"><option value="auto" selected>Auto</option><option value="append">Append</option><option value="never">Never</option></select>
+          </div>
+          <div class="field-grid range-grid">
+            <label class="field"><span>From (s)</span><input id="rangeStart" type="number" min="0" step="0.001" inputmode="decimal" placeholder="0" /></label>
+            <label class="field"><span>To (s)</span><input id="rangeStop" type="number" min="0" step="0.001" inputmode="decimal" placeholder="end" /></label>
+          </div>
+          <p class="note" id="rangeNote">The whole take · drag the handles on the timeline to trim.</p>
+          <div class="control">
+            <div class="control-head"><label for="loopBlend">Loop blend</label><output class="value" for="loopBlend" aria-live="off">0.00 s</output></div>
+            <input id="loopBlend" type="range" min="0" max="1" step="0.01" value="0" data-decimals="2" data-suffix=" s" aria-label="Seconds eased into the first frame at the end" />
+          </div>
+          <p class="note" id="loopNote">Where the take cycles appears here, dashed on the timeline.</p>
+          <button class="btn btn-secondary btn-sm btn-block" id="applySuggestion" type="button" disabled>Use the suggested loop</button>
+          <label class="toggle-row">
+            <span class="toggle-copy"><strong>Mirror</strong><small>Reflect across the YZ plane and swap the Left/Right bone pairs.</small></span>
+            <span class="switch"><input id="mirror" type="checkbox" role="switch" /><span></span></span>
+          </label>
+          <div class="toggle-row is-stacked">
+            <span class="toggle-copy" id="additiveLabel"><strong>Additive</strong><small>Write deltas over a reference pose, for an additive layer.</small></span>
+            <div class="seg" role="radiogroup" aria-labelledby="additiveLabel">
+              <label><input type="radio" name="additive" value="off" checked /><span>Off</span></label>
+              <label><input type="radio" name="additive" value="first" /><span>First frame</span></label>
+              <label><input type="radio" name="additive" value="bind" /><span>Bind pose</span></label>
+            </div>
+          </div>
+          <div class="control-group">
+            <h3>Root motion</h3>
+            <p class="note">Take the root's motion out of its track into the file's root_motion section.</p>
+            <div class="check-list">
+              <label class="check"><input type="checkbox" name="rootMotion" value="xz" /><span>Planar travel</span></label>
+              <label class="check"><input type="checkbox" name="rootMotion" value="y" /><span>Height</span></label>
+              <label class="check"><input type="checkbox" name="rootMotion" value="yaw" /><span>Yaw</span></label>
+            </div>
             <div class="select-row">
-              <label for="stack">Take</label>
-              <select id="stack" aria-label="Which take of the file" disabled><option>—</option></select>
+              <label for="rootBone">From</label>
+              <select id="rootBone" aria-label="The bone the root motion is taken from"><option value="">first root</option></select>
             </div>
-            <div class="toggle-row is-stacked">
-              <span class="toggle-copy" id="fpsLabel"><strong>Frame rate</strong><small>The file's, or one you set: a loop lands its loop frame on a frame at any rate.</small></span>
-              <div class="seg" role="radiogroup" aria-labelledby="fpsLabel">
-                <label><input type="radio" name="fpsMode" value="file" checked /><span>File's</span></label>
-                <label><input type="radio" name="fpsMode" value="custom" /><span>Set</span></label>
-              </div>
-            </div>
-            <label class="field fps-field" id="fpsField"><span>Frames per second</span><input id="fps" type="number" min="1" step="1" value="30" inputmode="numeric" /></label>
-            <p class="note" id="rateNote">The rate written, and what the engine's lerp misses between its frames.</p>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Loop</strong><small>A cycle: the file says so, and its loop frame lands on a frame at any rate.</small></span>
-              <span class="switch"><input id="loop" type="checkbox" role="switch" /><span></span></span>
-            </label>
-            <div class="select-row">
-              <label for="loopFrame">Loop frame</label>
-              <select id="loopFrame" aria-label="Where the loop frame sits: auto reads it off the take's ends"><option value="auto" selected>Auto</option><option value="append">Append</option><option value="never">Never</option></select>
-            </div>
-            <div class="field-grid range-grid">
-              <label class="field"><span>From (s)</span><input id="rangeStart" type="number" min="0" step="0.001" inputmode="decimal" placeholder="0" /></label>
-              <label class="field"><span>To (s)</span><input id="rangeStop" type="number" min="0" step="0.001" inputmode="decimal" placeholder="end" /></label>
-            </div>
-            <p class="note" id="rangeNote">The whole take · drag the handles on the timeline to trim.</p>
-            <div class="control">
-              <div class="control-head"><label for="loopBlend">Loop blend</label><output class="value" for="loopBlend" aria-live="off">0.00 s</output></div>
-              <input id="loopBlend" type="range" min="0" max="1" step="0.01" value="0" data-decimals="2" data-suffix=" s" aria-label="Seconds eased into the first frame at the end" />
-            </div>
-            <p class="note" id="loopNote">Where the take cycles appears here, dashed on the timeline.</p>
-            <button class="btn btn-secondary btn-sm btn-block" id="applySuggestion" type="button" disabled>Use the suggested loop</button>
-            <label class="toggle-row">
-              <span class="toggle-copy"><strong>Mirror</strong><small>Reflect across the YZ plane and swap the Left/Right bone pairs.</small></span>
-              <span class="switch"><input id="mirror" type="checkbox" role="switch" /><span></span></span>
-            </label>
-            <div class="toggle-row is-stacked">
-              <span class="toggle-copy" id="additiveLabel"><strong>Additive</strong><small>Write deltas over a reference pose, for an additive layer.</small></span>
-              <div class="seg" role="radiogroup" aria-labelledby="additiveLabel">
-                <label><input type="radio" name="additive" value="off" checked /><span>Off</span></label>
-                <label><input type="radio" name="additive" value="first" /><span>First frame</span></label>
-                <label><input type="radio" name="additive" value="bind" /><span>Bind pose</span></label>
-              </div>
-            </div>
-            <div class="control-group">
-              <h3>Root motion</h3>
-              <p class="note">Take the root's motion out of its track into the file's root_motion section.</p>
-              <div class="check-list">
-                <label class="check"><input type="checkbox" name="rootMotion" value="xz" /><span>Planar travel</span></label>
-                <label class="check"><input type="checkbox" name="rootMotion" value="y" /><span>Height</span></label>
-                <label class="check"><input type="checkbox" name="rootMotion" value="yaw" /><span>Yaw</span></label>
-              </div>
-              <div class="select-row">
-                <label for="rootBone">From</label>
-                <select id="rootBone" aria-label="The bone the root motion is taken from"><option value="">first root</option></select>
-              </div>
-            </div>
-          </section>
+          </div>
         </fieldset>
 
         <section class="rail-section" aria-labelledby="outputHeading">
           <div class="section-heading"><span>04</span><h2 id="outputHeading">Output</h2></div>
-          <button class="btn btn-primary btn-block" id="dlAnim" type="button" disabled>Download .anim</button>
+          <button class="btn btn-primary btn-block" id="dlAnim" type="button" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>venus .anim</button>
           <p class="note" id="outputNote">Byte-identical to venus-mesh-tool anim; the Summary tab shows the anim_clips.yaml entry.</p>
         </section>
       </aside>
 
       <section class="panel pane" aria-label="Preview">
         <div class="pane-head">
-          <div class="pane-title"><strong>Preview</strong><span class="mono-label" id="previewInfo">the rig, posed by the engine's own sampler</span></div>
+          <div class="pane-title"><strong>Preview</strong></div>
           <label class="check" title="Put the extracted root motion back: the rig walks off as a character would"><input type="checkbox" id="applyRoot" disabled /><span>Root motion</span></label>
           <label class="check"><input type="checkbox" id="wireframe" /><span>Wireframe</span></label>
           <label class="check"><input type="checkbox" id="cull" /><span>Cull</span></label>

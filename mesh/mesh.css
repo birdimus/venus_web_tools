@@ -4,13 +4,14 @@
   --wb-cols-md: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-/* Source: the file's facts under the drop, the geometry picker under those. */
+/* Transform: the axes the preset fills in, muted until Custom makes them editable. */
 .transform-grid { margin-bottom: var(--sp-3); }
 .axes-field { margin-bottom: var(--sp-2); }
 .axes-field input { font-family: var(--font-mono); }
 .axes-field input:read-only { color: var(--muted); }
 .axes-field.is-error input { border-color: var(--error); color: var(--error); }
-#importControls:disabled { opacity: .55; }
+/* Transform and Attributes are fieldsets, disabled until a source is open. */
+[data-import-controls]:disabled { opacity: .55; }
 
 /* The vertex inspector: a tap on the mesh lists every vertex the file keeps
    at that point; the columns follow the file's lanes, the cells that differ
@@ -40,3 +41,18 @@
 .bone-tree ul { padding-left: 14px; border-left: 1px solid var(--line-faint); margin-left: 4px; }
 .bone-tree li { padding: 2px 0; }
 .bone-tree li > span::before { content: "· "; color: var(--dim); }
+
+/* Three rail columns: Transform and Attributes are the tall sections, so they
+   take both rows of the second and third, and the Output stacks under the
+   Source, carrying the column rule down. The first row is only as tall as the
+   Source (a spanning item grows only the flexible row), so no gap opens between them. */
+@media (max-width: 940px) {
+  .toolrail { grid-template-rows: auto 1fr; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: span 2; }
+  .toolrail > .rail-section:last-child { border-right: 1px solid var(--line); }
+}
+@media (max-width: 700px) {
+  .toolrail { grid-template-rows: none; }
+  .toolrail > .rail-section:is(:nth-child(2), :nth-child(3)) { grid-row: auto; }
+  .toolrail > .rail-section:last-child { border-right: 0; }
+}

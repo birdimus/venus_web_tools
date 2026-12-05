@@ -1,4 +1,4 @@
-// ico normals — the Normal Map Generator (/normals/) without a browser.
+// ico normals — Normal Map from Image (/normals/) without a browser.
 //
 // Same modules as the page: normals/lib/heightfield.js drives heightfield.wasm
 // with the params controlParams() builds out of the control values, and

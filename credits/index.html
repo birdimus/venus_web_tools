@@ -20,11 +20,11 @@
   <header class="suitebar">
     <a class="suite-wordmark" href="/" aria-label="ICO Graphics home"><span>ICO</span><small>GRAPHICS</small></a>
     <nav class="suite-nav" aria-label="Tools">
-      <a href="/normals/">Normals</a>
-      <a href="/dxt/">BCn Export</a>
-      <a href="/sdf/">SDF</a>
-      <a href="/font/">Fonts</a>
       <a href="/bake/">Bake</a>
+      <a href="/normals/">Normals from Image</a>
+      <a href="/sdf/">SDF from Mask</a>
+      <a href="/font/">Font Atlas</a>
+      <a href="/dxt/">BCn Exporter</a>
       <a href="/mesh/">Mesh</a>
       <a href="/anim/">Anim</a>
     </nav>
@@ -41,7 +41,7 @@
         <dl>
           <dt><a href="https://github.com/Chlumsky/msdfgen" rel="noopener">msdfgen</a> <span class="mono-label">MIT License</span></dt>
           <dd>
-            The SDF Generator's three-channel (MSDF) output is a port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction (compiled into sdf.wasm). The Font Atlas Generator runs the same port on every glyph, compiled into font.wasm, extended with msdfgen's quadratic and cubic edge segments, its overlapping-contour combiner and its distance-checked error correction so a font's outline is evaluated exactly; its four-channel MTSDF adds the true distance as alpha, msdfgen's <code>generateMTSDF</code> layout. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
+            The three-channel (MSDF) output of SDF from Mask is a port of msdfgen 1.13 by Viktor Chlumský: the edge colouring, the perpendicular-distance selectors, the edge cache and the error correction (compiled into sdf.wasm). The Font Atlas Generator runs the same port on every glyph, compiled into font.wasm, extended with msdfgen's quadratic and cubic edge segments, its overlapping-contour combiner and its distance-checked error correction so a font's outline is evaluated exactly; its four-channel MTSDF adds the true distance as alpha, msdfgen's <code>generateMTSDF</code> layout. The method is from his thesis <cite>Shape Decomposition for Multi-channel Distance Fields</cite> (Czech Technical University in Prague, 2015).
             <details>
               <summary>License text</summary>
               <pre>MIT License
@@ -144,7 +144,7 @@ DEALINGS IN THE SOFTWARE.</pre>
 
       <section aria-labelledby="ai">
         <h2 id="ai">AI depth model and runtime</h2>
-        <p>The Normal Map Generator's <strong>Generate depth</strong> button loads these on first use: the fp16 model on GPUs with 16-bit shader support, the 8-bit quantized model otherwise. They come from this site when it carries its own copies, and from jsDelivr and Hugging Face otherwise. Either way the image itself is processed in your browser and never uploaded.</p>
+        <p>The <strong>Generate depth</strong> button in Normal Map from Image loads these on first use: the fp16 model on GPUs with 16-bit shader support, the 8-bit quantized model otherwise. They come from this site when it carries its own copies, and from jsDelivr and Hugging Face otherwise. Either way the image itself is processed in your browser and never uploaded.</p>
         <dl>
           <dt><a href="https://huggingface.co/depth-anything/Depth-Anything-V2-Small" rel="noopener">Depth Anything V2 Small</a> <span class="mono-label">Apache License 2.0</span></dt>
           <dd>Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng and Hengshuang Zhao, <cite>Depth Anything V2</cite>, arXiv:2406.09414, 2024. Served from this site as the ONNX conversion <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" rel="noopener">onnx-community/depth-anything-v2-small</a>, also Apache License 2.0.</dd>
@@ -159,7 +159,7 @@ DEALINGS IN THE SOFTWARE.</pre>
         <h2 id="papers">Papers and algorithms</h2>
         <dl>
           <dt>Chris Green, <cite>Improved Alpha-Tested Magnification for Vector Textures and Special Effects</cite></dt>
-          <dd>SIGGRAPH 2007 course <cite>Advanced Real-Time Rendering in 3D Graphics and Games</cite>, Valve. The two-channel sharp-corner field in the SDF Generator.</dd>
+          <dd>SIGGRAPH 2007 course <cite>Advanced Real-Time Rendering in 3D Graphics and Games</cite>, Valve. The two-channel sharp-corner field in SDF from Mask.</dd>
           <dt>Pedro F. Felzenszwalb and Daniel P. Huttenlocher, <cite>Distance Transforms of Sampled Functions</cite></dt>
           <dd><cite>Theory of Computing</cite> 8(19), 2012. The Euclidean distance transform behind every field.</dd>
           <dt>Peter Selinger, <cite>Potrace: a polygon-based tracing algorithm</cite></dt>
@@ -171,7 +171,7 @@ DEALINGS IN THE SOFTWARE.</pre>
           <dt>Jukka Jylänki, <cite>A Thousand Ways to Pack the Bin: A Practical Approach to Two-Dimensional Rectangle Bin Packing</cite></dt>
           <dd>2010. The skyline bottom-left heuristic that packs the glyph boxes into the font atlas.</dd>
           <dt>Bruce Walter, Stephen R. Marschner, Hongsong Li and Kenneth E. Torrance, <cite>Microfacet Models for Refraction through Rough Surfaces</cite></dt>
-          <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the Normal Map Generator's and the Texture Baker's lit previews.</dd>
+          <dd>Eurographics Symposium on Rendering, 2007. The GGX shading in the lit previews of Normal Map from Image and the Texture Baker.</dd>
           <dt>Tomas Möller and Ben Trumbore, <cite>Fast, Minimum Storage Ray-Triangle Intersection</cite></dt>
           <dd><cite>Journal of Graphics Tools</cite> 2(1), 1997. Every ray the Texture Baker casts.</dd>
           <dt>Ingo Wald, <cite>On fast Construction of SAH-based Bounding Volume Hierarchies</cite></dt>
